@@ -113,7 +113,7 @@ The `OrganizationSetting` model holds the organization's appointment reminder co
 | `appointmentReminders`             | The reminder schedule, as `{"daysAhead": int, "hourOfDay": int}`. Canvas sends reminders for appointments from tomorrow through `daysAhead` days ahead, starting at `hourOfDay` in the instance's time zone. |
 | `appointmentReminderCustomization` | The text Canvas adds to reminder messages. It can contain `{{...}}` template variables, which Canvas fills in when it sends the reminder.          |
 | `SCHEDULABLE_STAFF_ROLES`          | The role codes that make a staff member schedulable, as a list such as `["MD", "DO", "NP", "PA"]`. A staff member is schedulable when any of their [roles](/sdk/data-staff/#staffrole) has an `internal_code` in the list. |
-| `PRESCRIBER_STAFF_ROLES`           | The role codes Canvas treats as prescriber roles, as a list such as `["MD", "DO", "NP", "PA"]`. See [Finding staff who can e-prescribe](/sdk/data-staff/#finding-staff-who-can-e-prescribe). |
+| `PRESCRIBER_STAFF_ROLES`           | The role codes Canvas treats as [prescriber roles](/sdk/data-staff/#finding-staff-who-can-e-prescribe), as a list such as `["MD", "DO", "NP", "PA"]`. |
 
 When an instance has no `SCHEDULABLE_STAFF_ROLES` or `PRESCRIBER_STAFF_ROLES` setting, Canvas uses `MD`, `DO`, `NP`, and `PA`.
 
