@@ -316,17 +316,12 @@ such as `Claim.objects.filter(id__in=...)`.
 ### Which claims a queue click includes
 
 On a `CLAIM_QUEUE_HEADER` click, `claim_ids` lists the claims the queue is showing with its
-current filters applied, including **Latest remit**. It includes only claims for patients
-the user is allowed to see.
+current filters applied, including **Latest remit**.
 
 `claim_ids` holds at most 5,000 claims, oldest first. `claim_count` is the total number of
 claims that matched, so when `claim_count` is greater than the length of `claim_ids`, your
 handler received only part of the queue. The user can narrow the queue's filters to bring
 it under the limit.
-
-Clicks on either claim location require the user to have the
-[Revenue access](/guides/roles-and-permissions/#feature-and-workflow-access) role. A click from a user without it is
-refused, and your handler does not run.
 
 This button appears only on the `QueuedForSubmission` queue. A click logs each claim it
 received, and notes when the queue held more claims than the click carried:
