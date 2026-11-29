@@ -165,22 +165,66 @@ for note in notes:
     print(note.body)
 ```
 
-The `command_uuid` in a command object matches the `id` field of the [Command](/sdk/data-command/) model. It is present on the command lines of every note, so use it to retrieve the full command:
+#### Reading a note's commands
+
+To work with the commands in a note, use the note's `commands` relation rather than walking `body`. It returns the note's [Command](/sdk/data-command/) records in a single query, the same way for every note:
 
 ```python
 from canvas_sdk.v1.data.note import Note
-from canvas_sdk.v1.data.command import Command
 
 note = Note.objects.get(id="89992c23-c298-4118-864a-26cb3e1ae822")
 
-# Find all command references in the note body
-for item in note.body:
-    if item.get("type") == "command":
-        command_uuid = item["data"]["command_uuid"]
-        command = Command.objects.get(id=command_uuid)
-        print(f"Command type: {command.schema_key}")
-        print(f"Command data: {command.data}")
+for command in note.commands.all():
+    print(f"Command type: {command.schema_key}")
+    print(f"Command data: {command.data}")
 ```
+
+`commands` includes commands that were entered in error; leave them out with `note.commands.exclude(state="entered_in_error")`. It never includes [Private Notes commands](/sdk/data-command/#introduction), which only their author can see. Its results are not in the order the commands appear in the note. When order matters, take the order from `body`, whose command lines carry a `command_uuid` matching each command's `id`, and still load the commands in one query:
+
+```python
+from canvas_sdk.v1.data.note import Note
+
+note = Note.objects.get(id="89992c23-c298-4118-864a-26cb3e1ae822")
+
+commands = {str(command.id): command for command in note.commands.all()}
+commands_in_order = [
+    commands[line["data"]["command_uuid"]]
+    for line in note.body
+    if line.get("type") == "command" and line["data"]["command_uuid"] in commands
+]
+```
+
+<!-- source: discussion #1022 -->
+### Fetch command details from a command lifecycle event
+
+When a command lifecycle event such as `LAB_ORDER_COMMAND__POST_COMMIT` fires, `self.target` contains the command's `id`. Use that ID to load the [`Command`](/sdk/data-command/) data record and read its `data` JSON — either to act on it inside the listener, or to expose it through a [`SimpleAPIRoute`](/sdk/handlers-simple-api-http/#simpleapiroute) endpoint your application can query later by command ID:
+
+```python
+import json
+from http import HTTPStatus
+
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.simple_api import JSONResponse, Response
+from canvas_sdk.handlers.simple_api import APIKeyCredentials, SimpleAPIRoute
+from canvas_sdk.v1.data.command import Command
+
+
+class CommandAPI(SimpleAPIRoute):
+    PATH = "/routes/commands/<id>"
+
+    def authenticate(self, credentials: APIKeyCredentials) -> bool:
+        ...
+
+    def get(self) -> list[Response | Effect]:
+        command_id = self.request.path_params["id"]
+        command = Command.objects.get(id=command_id)
+
+        return [
+            JSONResponse(json.dumps(command.data), status_code=HTTPStatus.OK)
+        ]
+```
+
+Your application would then GET `https://<your-instance>.canvasmedical.com/plugin-io/api/<plugin_name>/routes/commands/<id>`.
 
 ### Retrieve the audit history for a note
 
@@ -236,11 +280,16 @@ if CurrentNoteStateEvent.objects.filter(note=note, state=NoteStates.LOCKED).exis
     pass
 ```
 
-### Retrieve the PDF of a locked note
+<!-- source: discussion #1021 -->
+### Retrieve the PDF of a locked or signed note
 
-Locking a note captures it as a PDF showing the note at the moment of the lock. The file is stored on a [DocumentReference](/sdk/data-document-reference/#the-related-object) pointing back at the [NoteStateChangeEvent](/sdk/data-note/#notestatechangeevent) that recorded the lock, so you get there through the note's state history rather than from the note itself.
+Finalizing a note captures it as a PDF showing the note at that moment. A note type that does not require a signature is captured when the note is locked, and a note type with `is_sig_required` set is captured when the note is signed. The file is stored on a [DocumentReference](/sdk/data-document-reference/#the-related-object) pointing back at the [NoteStateChangeEvent](/sdk/data-note/#notestatechangeevent) that recorded the lock or signature, so you reach it through the note's state history rather than from the note itself.
 
-Resolve the [ContentType](/sdk/data-content-type/) at runtime from its stable `app_label` and `model` — never hardcode the per-environment `dbid` — and match `object_id` against the lock event's `dbid`:
+{% include alert.html type="info" content="Only notes whose note type has a <a href='/sdk/data-note/#notetypecategories'>category</a> of <code>ENCOUNTER</code>, <code>INPATIENT</code>, or <code>REVIEW</code> are captured this way; notes in any other category have no PDF. A note can be finalized more than once. Each time captures its own PDF and Canvas supersedes the earlier ones, so filter on <code>CURRENT</code> for the version that is in force, or drop the status filter to see every captured version." %}
+
+#### Look up a note's PDF
+
+Resolve the [ContentType](/sdk/data-content-type/) at runtime from its stable `app_label` and `model` rather than hardcoding the per-environment `dbid`, and match `object_id` against the `dbid` of the note's lock and signature events:
 
 ```python
 from canvas_sdk.v1.data import ContentType, DocumentReference, DocumentReferenceStatus
@@ -248,7 +297,7 @@ from canvas_sdk.v1.data.note import Note, NoteStates
 
 note = Note.objects.get(id="d2194110-5c9a-4842-8733-ef09ea5ead11")
 
-lock_events = note.state_history.filter(state=NoteStates.LOCKED)
+finalized_events = note.state_history.filter(state__in=[NoteStates.LOCKED, NoteStates.SIGNED])
 
 content_type = ContentType.objects.filter(
     app_label="api", model="notestatechangeevent"
@@ -256,14 +305,70 @@ content_type = ContentType.objects.filter(
 
 document = DocumentReference.objects.filter(
     content_type=content_type,
-    object_id__in=[event.dbid for event in lock_events],
+    object_id__in=[event.dbid for event in finalized_events],
     status=DocumentReferenceStatus.CURRENT,
 ).first()
 
 url = document.document_url if document else None
 ```
 
-{% include alert.html type="info" content="A note can be locked more than once. Each lock captures its own PDF, and Canvas supersedes the earlier ones — so filter on <code>CURRENT</code> for the version that is in force, or drop the status filter to see every captured version. Only encounter, inpatient, and review note types are captured this way; other note types have no PDF." %}
+#### React when a PDF is captured
+
+The PDF is generated in the background after the note is locked or signed, so it does not exist yet when the state change itself fires. Listen for [`DOCUMENT_REFERENCE_CREATED`](/sdk/events/#document-references) instead. Canvas creates the note's DocumentReference once the PDF is ready, with `related_object` already pointing at the lock or signature event, so `document_url` can be read straight away:
+
+```python
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.v1.data import DocumentReference
+from canvas_sdk.v1.data.note import NoteStateChangeEvent
+from logger import log
+
+
+class NotePdfCaptured(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.DOCUMENT_REFERENCE_CREATED)
+
+    def compute(self):
+        document = DocumentReference.objects.get(id=self.event.target.id)
+        state_change = document.related_object
+        if not isinstance(state_change, NoteStateChangeEvent):
+            return []  # a document reference that is not a note PDF
+
+        log.info(f"Note {state_change.note.id} PDF: {document.document_url}")
+        return []
+```
+
+`document_url` is a presigned link that expires after an hour. To export the PDF to an external system, either fetch the file within that window, or send only the note ID and let your application request a fresh link later through a [SimpleAPI](/sdk/handlers-simple-api-http/) endpoint you stand up in Canvas.
+
+<!-- source: discussion #1533 -->
+### Determine if a note is signed
+
+For note types where `is_sig_required` is `True`, the terminal state is `SGN` (Signed) rather than `LKD` (Locked). To check whether a note is currently signed, retrieve its [`CurrentNoteStateEvent`](/sdk/data-note/#currentnotestateevent) and compare against `NoteStates.SIGNED`:
+
+```python
+from canvas_sdk.v1.data.note import Note, CurrentNoteStateEvent, NoteStates
+
+note = Note.objects.get(id="89992c23-c298-4118-864a-26cb3e1ae822")
+current_state = CurrentNoteStateEvent.objects.filter(note=note).first()
+is_signed = current_state is not None and current_state.state == NoteStates.SIGNED
+```
+
+Because a note can be signed, amended, and re-signed, the full state history lives in [`NoteStateChangeEvent`](/sdk/data-note/#notestatechangeevent). To get the signer and the timestamp of the most recent signature, query for the latest `SGN` event and read its `originator` (the [`CanvasUser`](/sdk/data-canvasuser) who signed) and `created` timestamp:
+
+```python?partial=true
+from canvas_sdk.v1.data.note import NoteStateChangeEvent, NoteStates
+
+# `note` is the Note from the previous example
+sign_event = NoteStateChangeEvent.objects.filter(
+    note=note,
+    state=NoteStates.SIGNED,
+).order_by("-created").first()
+
+if sign_event:
+    signed_at = sign_event.created
+    signed_by = sign_event.originator  # CanvasUser who signed
+```
+
+{% include alert.html type="info" content="The PDF reached here through <code>DocumentReference</code> (<code>document_url</code>) is one of the consumer-read copies described under <a href=\"/sdk/data-note/#notestatechangeevent\">NoteStateChangeEvent</a>. On an instance with the exclusion setting enabled, the PDF omits entered-in-error commands — see that section." %}
 
 ### Find all open notes
 
@@ -323,7 +428,8 @@ claim = note.get_claim()
 
 ### Get the NoteType of a given note
 
-To get the note type for a specific note, use the `note_type_version` attribute which provides access to the related `NoteType` object:
+<!-- source: discussion #1150 -->
+A note's type is available through its `note_type_version` attribute, which returns the related [NoteType](#notetype) object:
 
 ```python
 from canvas_sdk.v1.data.note import Note
@@ -337,6 +443,20 @@ note_type_name = note.note_type_version.name
 note_type_display = note.note_type_version.display
 note_type_code = note.note_type_version.code
 note_type_system = note.note_type_version.system
+```
+
+### Find the contacts who took part in a note
+
+A note's `participants` are the patient's contacts who took part in it. Each `NoteParticipant` links to one of the patient's current [contacts](/sdk/data-patient/#patientcontactperson):
+
+```python
+from canvas_sdk.v1.data.note import Note
+from logger import log
+
+note = Note.objects.get(id="89992c23-c298-4118-864a-26cb3e1ae822")
+
+for participant in note.participants.select_related("patient_contact_person"):
+    log.info(f"Participant: {participant.patient_contact_person.name}")
 ```
 
 ## Filtering
@@ -387,13 +507,14 @@ patient_office_visits = Note.objects.filter(patient=patient, note_type_version=n
 | originator          | [CanvasUser](/sdk/data-canvasuser)     |                                                                                                                                                                                                      |
 | provider            | [Staff](/sdk/data-staff/#staff)        |                                                                                                                                                                                                      |
 | supervising_provider | [Staff](/sdk/data-staff/#staff)       | The note's supervising provider, if one has been set                                                                                                                                                 |
-| last_modified_by_staff | [Staff](/sdk/data-staff/#staff)      | The staff member who last modified the note                                                                                                                                                          |
+| last_modified_by_staff | [Staff](/sdk/data-staff/#staff)      | The staff member who last edited the note or changed its state, such as locking or signing it. In the [revamped note](/product-updates/note-revamp/), editing a command doesn't change this field. When a plugin effect updates the note or changes its state, this is the staff member who triggered the effect, or Canvas Bot if no user triggered it. |
 | checksum            | String                                 |                                                                                                                                                                                                      |
 | billing_note        | String                                 |                                                                                                                                                                                                      |
 | related_data        | JSON                                   | Can contain one key, `roomNumber`, if the Note is an inpatient stay.                                                                                                                                 |
 | datetime_of_service | DateTime                               |                                                                                                                                                                                                      |
 | place_of_service    | String                                 |                                                                                                                                                                                                      |
 | encounter           | [Encounter](/sdk/data-encounter)       |                                                                                                                                                                                                      |
+| inpatient_stay      | [InpatientStay](/sdk/data-inpatient-stay/#inpatientstay) | The inpatient stay the note was written during, as a rounding note (nullable) |
 | location            | [PracticeLocation](/sdk/data-practicelocation/#practicelocation) | The practice location associated with the note                                                                                                                             |
 | commands            | QuerySet[[Command](/sdk/data-command)] | All commands associated with this note                                                                                                                                                               |
 | clipboards          | QuerySet[[Clipboard](/sdk/data-clipboard/#clipboard)] | All clipboard commands recorded on this note                                                                                                                                          |
@@ -412,6 +533,8 @@ patient_office_visits = Note.objects.filter(patient=patient, note_type_version=n
 | goals               | QuerySet[[Goal](/sdk/data-goal/#goal)] | All goals associated with this note                                                                                                                                                          |
 | updategoals         | QuerySet[[UpdateGoal](/sdk/data-goal/#updategoal)] | All goal updates and closures recorded on this note                                                                                                                          |
 | instructions        | QuerySet[[Instruction](/sdk/data-instruction/#instruction)] | All instructions associated with this note                                                                                                                              |
+| consolidated_immunizations | QuerySet[[ConsolidatedImmunization](/sdk/data-immunization/#consolidatedimmunization)] | All immunizations and immunization statements recorded on this note, in one list |
+| participants        | QuerySet[[NoteParticipant](#noteparticipant)] | The patient's contacts who took part in this note |
 | immunizations       | QuerySet[[Immunization](/sdk/data-immunization/#immunization)] | All immunizations associated with this note                                                                                                                           |
 | claims              | QuerySet[[Claim](/sdk/data-claim/#claim)] | All claims associated with this note (see the `get_claim()` method)                                                                                                                       |
 | letter              | [Letter](/sdk/data-letter/#letter) | The letter associated with this note, if any                                                                                                                                                        |
@@ -422,6 +545,7 @@ patient_office_visits = Note.objects.filter(patient=patient, note_type_version=n
 | procedures          | QuerySet[[Procedure](/sdk/data-procedure/#procedure)] | All procedures recorded on this note                                                                                                                                                 |
 | family_histories    | QuerySet[[FamilyHistory](/sdk/data-family-history/#familyhistory)] | All family history records recorded on this note                                                                                                        |
 | plans               | QuerySet[[Plan](/sdk/data-plan/#plan)] | All plans recorded on this note |
+| dme_orders          | QuerySet[[DmeOrder](/sdk/data-dme/#dmeorder)] | All Order DME commands signed on this note |
 | follow_ups          | QuerySet[[FollowUp](/sdk/data-follow-up/#followup)] | All follow-ups recorded on this note |
 | reasons_for_visit   | QuerySet[[ReasonForVisit](/sdk/data-reason-for-visit/#reasonforvisit)] | All reasons for visit recorded on this note |
 | assessed_coding_gaps | QuerySet[[AssessCodingGapEvent](/sdk/data-coding-gap-event/#assesscodinggapevent)] | All coding gaps assessed on this note |
@@ -473,6 +597,49 @@ patient_office_visits = Note.objects.filter(patient=patient, note_type_version=n
 | is_sig_required                             | Boolean                                            |
 | notes                                       | QuerySet[[Note](#note)]                            |
 | appointments                                | QuerySet[[Appointment](/sdk/data-appointment/#appointment)] |
+| possible_durations                          | QuerySet[[ScheduleDuration](#scheduleduration)]    |
+
+`possible_durations` holds the durations an administrator configured for this note type. Canvas offers them as options when a user selects the note type while scheduling. Each `duration` is a `datetime.timedelta`:
+
+```python
+from canvas_sdk.v1.data import NoteType
+
+note_type = NoteType.objects.get(id="5f8d3c2a-1b4e-4a7f-9c6d-2e8b0a1f3d57")
+minutes = [
+    int(option.duration.total_seconds() // 60)
+    for option in note_type.possible_durations.order_by("duration")
+]
+```
+
+### ScheduleDuration
+
+A length of time offered when scheduling appointments or schedule events. Reach the note types that offer a duration through its `note_types` attribute.
+
+| Field Name                     | Type                                  |
+| ------------------------------ | ------------------------------------- |
+| dbid                           | Integer                               |
+| created                        | DateTime                              |
+| modified                       | DateTime                              |
+| duration                       | Duration (`datetime.timedelta`)       |
+| is_appointment_duration_option | Boolean                               |
+| note_types                     | QuerySet[[NoteType](#notetype)]       |
+
+### NoteTypePossibleDuration
+
+The join between a [NoteType](#notetype) and a [ScheduleDuration](#scheduleduration). Reach the durations through the note type's `possible_durations` attribute rather than querying this model.
+
+```python
+from canvas_sdk.v1.data.note import NoteType
+
+note_type = NoteType.objects.get(id="b5a0c1d2-e3f4-5678-9abc-def012345678")
+durations = [option.duration for option in note_type.possible_durations.order_by("duration")]
+```
+
+| Field Name        | Type                                  |
+| ----------------- | ------------------------------------- |
+| dbid              | Integer                               |
+| note_type         | [NoteType](#notetype)                 |
+| schedule_duration | [ScheduleDuration](#scheduleduration) |
 
 ### NoteMetadata
 
@@ -512,6 +679,8 @@ for metadata in note_metadata:
 | note_state_document | String                                  |
 | note_state_html     | String                                  |
 
+{% include alert.html type="info" content="The <code>note_state_document</code> and <code>note_state_html</code> fields hold the snapshot captured when a note is locked. The FHIR <code>DocumentReference</code> PDF content is copied from <code>note_state_document</code> at that same time, so all three are the copies consumers read. By default they include commands that were entered in error, which appear struck through in <code>note_state_html</code> as <code>Entered in Error/Removed on …</code> entries. When Canvas Support enables the opt-in setting (<code>EXCLUDE_ENTERED_IN_ERROR_FROM_NOTE_DOCUMENTS</code>, off by default) on an instance, these read copies instead omit entered-in-error commands — the field names and the <code>DocumentReference</code> schema are unchanged, only each copy's content differs. The full audit copy that keeps entered-in-error commands remains available from the note-footer PDF link served by <code>/api/NoteStateChangeEventDocument/{id}.pdf</code>." %}
+
 ### CurrentNoteStateEvent
 
 | Field Name | Type                                    |
@@ -520,6 +689,15 @@ for metadata in note_metadata:
 | dbid       | Integer                                 |
 | state      | [NoteState](/sdk/data-note/#notestates) |
 | note       | [Note](/sdk/data-note/)                 |
+
+### NoteParticipant
+
+| Field Name             | Type                                                          |
+| ---------------------- | ------------------------------------------------------------- |
+| id                     | UUID                                                          |
+| dbid                   | Integer                                                       |
+| note                   | [Note](#note)                                                 |
+| patient_contact_person | [PatientContactPerson](/sdk/data-patient/#patientcontactperson) |
 
 ## Enumeration types
 

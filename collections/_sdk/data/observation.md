@@ -37,6 +37,37 @@ patient_id = "1eed3ea2a8d546a1b681a2a45de1d790"
 observations = Observation.objects.for_patient(patient_id)
 ```
 
+<!-- source: discussion #720 -->
+## Accessing questionnaire scores
+
+The `QuestionnaireResult` model, and the `score` on it, is not exposed in the SDK data module. When Canvas scores a questionnaire, it records the score on an `Observation` created alongside the result, so you read scores through the patient's observations. Each scored questionnaire produces one observation:
+
+| Attribute | Value |
+| --- | --- |
+| `name` | The questionnaire's name, such as `PHQ-9` |
+| `value` | The score, as a string |
+| `category` | `survey` |
+| `note_id` | The `dbid` of the note the questionnaire was completed in |
+| [`codings`](#codings) | The questionnaire's scoring code, such as LOINC `44261-6` for the PHQ-9 total score. A questionnaire that could not be scored, such as one left incomplete, has no coding. |
+
+To find a patient's scores for one questionnaire, filter on its coding. `effective_datetime` is not set on these observations, so order by `created`:
+
+```python
+from canvas_sdk.v1.data.observation import Observation
+
+phq9_scores = (
+    Observation.objects.for_patient("b80b1cdc2e6a4aca90ccebc02e683f35")
+    .committed()
+    .filter(category="survey", codings__system="http://loinc.org", codings__code="44261-6")
+    .order_by("-created")
+)
+
+for observation in phq9_scores:
+    print(observation.name, observation.value, observation.created)
+```
+
+To get the scores recorded in a specific note, filter on `note_id` with the note's `dbid` instead of the coding.
+
 ## Codings
 
 The codings for an observation can be accessed with the `codings` attribute on an `Observation` object:
@@ -71,7 +102,20 @@ for component in observation.components.all():
 
 ### Component codings
 
-Component codings can be accessed similarly to codings on the observation, by using the `codings` attribute on an `ObservationComponent` object.
+Component codings can be accessed similarly to codings on the observation, by using the `codings` attribute on an `ObservationComponent` object. A component's coded values can be accessed with the `value_codings` attribute:
+
+```python
+from canvas_sdk.v1.data.observation import Observation
+from logger import log
+
+observation = Observation.objects.get(id="b80b1cdc-2e6a-4aca-90cc-ebc02e683f35")
+
+for component in observation.components.all():
+    for value_coding in component.value_codings.all():
+        log.info(f"system:  {value_coding.system}")
+        log.info(f"code:    {value_coding.code}")
+        log.info(f"display: {value_coding.display}")
+```
 
 ## Filtering
 
@@ -121,6 +165,7 @@ observations = Observation.objects.find(Weight)
 | note_id            | Integer                                             |
 | name               | String                                              |
 | effective_datetime | DateTime                                            |
+| specimen           | [LabOrderSpecimen](/sdk/data-labs/#laborderspecimen) (nullable) |
 | codings            | [ObservationCoding](#observationcoding)[]           |
 | members            | [Observation](#observation)[]                       |
 | components         | [ObservationComponent](#observationcomponent)[]     |
@@ -152,6 +197,7 @@ observations = Observation.objects.find(Weight)
 | value_quantity_unit | String                                                      |
 | name                | String                                                      |
 | codings             | [ObservationComponentCoding](#observationcomponentcoding)[] |
+| value_codings       | [ObservationComponentValueCoding](#observationcomponentvaluecoding)[] |
 
 ### ObservationComponentCoding
 
@@ -166,6 +212,20 @@ observations = Observation.objects.find(Weight)
 | display               | String                              |
 | user_selected         | Boolean                             |
 | observation_component | [ObservationComponent](#observation) |
+
+### ObservationComponentValueCoding
+
+| Field Name            | Type                                          |
+|-----------------------|-----------------------------------------------|
+| dbid                  | Integer                                       |
+| created               | DateTime                                      |
+| modified              | DateTime                                      |
+| system                | String                                        |
+| version               | String                                        |
+| code                  | String                                        |
+| display               | String                                        |
+| user_selected         | Boolean                                       |
+| observation_component | [ObservationComponent](#observationcomponent) |
 
 ### ObservationValueCoding
 

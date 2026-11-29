@@ -11,7 +11,11 @@ The Canvas SDK provides effects to facilitate creating, updating, and managing *
 
 The `Note` effect facilitates the creation and updating of visit notes for patients.
 
+Build a `Note` with the attributes the operation needs, then return one of its methods from your handler. Each section below covers one method and lists its attributes: [`create()`](#create-note), [`update()`](#update-note), [`push_charges()`](#push-charges), [`lock()`](#lock), [`sign()`](#sign), [`unlock()`](#unlock), [`check_in()`](#check-in), [`no_show()`](#no-show), [`delete()`](#delete), [`undelete()`](#undelete), [`discharge()`](#discharge), and [`upsert_metadata()`](#upsert-metadata). Faxing a note uses a separate `FaxNoteEffect`, covered under [Fax Note](#fax-note).
+
 ### Create Note
+
+`create() → Effect`
 
 Creates a new note. Can be passed an optional UUID as `instance_id` from the `uuid.uuid4` library, or will be assigned one if not present. Passing a user-set UUID as the `instance_id` allows for [assigning commands to the note](/sdk/commands/#chaining-methods-with-a-user-set-uuid) in the same plugin action.
 
@@ -35,6 +39,9 @@ Creates a new note. Can be passed an optional UUID as `instance_id` from the `uu
 - Verifies that the practice location and provider are valid
 - If `supervising_provider_id` is provided, validates that the Staff record exists
 
+<!-- source: discussion #1612 -->
+{% include alert.html type="info" content="You can set a custom <code>title</code> on any non–Schedule Event note type, regardless of the note type's <code>allow_custom_title</code> value. The <code>allow_custom_title</code> field on <code>NoteType</code> only applies to Schedule Event (Event Type) note types — it controls whether a custom description can be set on those events (stored on <code>note.description</code>) and is only enforced by the <a href='#scheduleevent-effect'>ScheduleEvent effect</a>. It is not checked when the <code>Note</code> effect creates a chart note, so there is no need to gate the <code>title</code> on <code>allow_custom_title</code>." %}
+
 #### Example Usage
 
 ```python
@@ -57,7 +64,38 @@ class MyHandler(BaseHandler):
         return [note_effect.create()]
 ```
 
+<!-- source: discussion #742 -->
+To create a note and add commands to it in the same `compute()`, give the note an `instance_id` you generate, use that same value as each command's `note_uuid`, and return the note's `create()` effect before the command effects. Canvas applies a handler's effects in the order they are returned, so the note exists by the time the commands are originated:
+
+```python
+import datetime
+import uuid
+
+from canvas_sdk.commands import PlanCommand
+from canvas_sdk.effects.note.note import Note
+from canvas_sdk.handlers.base import BaseHandler
+
+
+class MyHandler(BaseHandler):
+    def compute(self):
+        note_id = str(uuid.uuid4())
+
+        note_effect = Note(
+            instance_id=note_id,
+            note_type_id="note-type-uuid",
+            datetime_of_service=datetime.datetime.now(),
+            patient_id="patient-uuid",
+            practice_location_id="practice-location-uuid",
+            provider_id="provider-uuid",
+        )
+        plan = PlanCommand(note_uuid=note_id, narrative="Follow up in two weeks")
+
+        return [note_effect.create(), plan.originate()]
+```
+
 ### Update Note
+
+`update() → Effect`
 
 Updates an existing note. Only certain fields can be modified after creation.
 
@@ -73,6 +111,8 @@ Updates an existing note. Only certain fields can be modified after creation.
 | `supervising_provider_id`  | `str` or `None`     | Staff identifier for the supervising provider  | No       | Yes       |
 
 **Note**: `patient_id` and `note_type_id` cannot be updated after creation.
+
+Canvas records the staff member who triggered the effect as the note's [`last_modified_by_staff`](/sdk/data-note/#note), or Canvas Bot if no user triggered it. Setting `provider_id` doesn't change `last_modified_by_staff`.
 
 #### Example Usage
 
@@ -92,9 +132,49 @@ class MyHandler(BaseHandler):
         return [note_effect.update()]
 ```
 
+#### Restricting a note's supervising provider
+
+The supervising provider list in the note header's provider form shows all staff, and no plugin event can filter that list or stop the change from saving. The supervising provider search events (`PRESCRIBE__SUPERVISING_PROVIDER__PRE_SEARCH` and the matching Refill and Adjust Prescription events) apply only to those commands' fields.
+
+A plugin can still enforce an approved list after the fact. [`NOTE_SUPERVISING_PROVIDER_CHANGED`](/sdk/events/#notes) fires once the new value is saved, and its context carries the previous value. When the new supervising provider isn't approved, return an update that restores the previous one if it's approved, or clears the field otherwise. The update fires the event again. This time the supervising provider is approved or empty, so the handler returns nothing. Don't restore a previous value that isn't approved: the two values would keep replacing each other.
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.note.note import Note as NoteEffect
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers.base import BaseHandler
+from canvas_sdk.v1.data import Note, Staff
+
+
+class RestrictSupervisingProvider(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.NOTE_SUPERVISING_PROVIDER_CHANGED)
+
+    def compute(self) -> list[Effect]:
+        note = Note.objects.select_related("supervising_provider").get(id=self.event.target.id)
+        current = note.supervising_provider
+        if current is None or self.is_approved(current.id):
+            return []
+
+        previous_id = (self.event.context.get("previous") or {}).get("id")
+        note_effect = NoteEffect(instance_id=str(note.id))
+        if previous_id and self.is_approved(previous_id):
+            note_effect.supervising_provider_id = previous_id
+        else:
+            note_effect.supervising_provider_id = None
+        return [note_effect.update()]
+
+    def is_approved(self, staff_id: str) -> bool:
+        # Approved: anyone who is some staff member's default supervising provider.
+        return Staff.objects.filter(id=staff_id, supervising_team__isnull=False).exists()
+```
+
 ### Fax Note
 
+`FaxNoteEffect.apply() → Effect`
+
 Sends an existing note via fax to a specified recipient. This effect allows you to transmit patient notes to external healthcare providers or facilities.
+
+To fax a referral, imaging order, lab order or letter without the rest of its note, use the [fax effects](/sdk/effect-fax/).
 
 #### Attributes
 
@@ -160,7 +240,27 @@ class MyHandler(BaseHandler):
         return [fax_effect.apply()]
 ```
 
+### Note state transitions
+
+The state change effects below (push charges, lock, sign, unlock, check in, no show, delete, undelete, and discharge) each move a note to a new [state](/sdk/data-note/#notestates), and each is accepted only from certain current states. Which transitions a note allows depends on its note type's category, and on whether the type is billable or requires a signature. An effect applied from any other state raises `ValueError: Invalid state transition`.
+
+| Effect | Moves the note to | Allowed from |
+| --- | --- | --- |
+| `push_charges()` | `PSH` | `NEW`, `CVD`, `PSH`, `ULK`, `UND`. Billable encounter note types only, and only when the Push charges button is enabled. |
+| `lock()` | `LKD` | `NEW`, `CVD`, `ULK`, `UND`, and also `PSH` for encounter notes. Appointment notes lock only from `NSW`. |
+| `sign()` | `SGN` | `LKD`, or `SGN` to sign again. Note types with `is_sig_required` only. |
+| `unlock()` | `ULK` | `LKD`, and also `SGN` for note types with `is_sig_required`. On appointment notes, unlocking moves `LKD` back to `NSW`. |
+| `check_in()` | `CVD` | `BKD`, `RVT`, `NSW`. Appointment notes only. |
+| `no_show()` | `NSW` | `BKD`, `RVT`. Appointment notes only. |
+| `delete()` | `DLT` | `NEW`, `CVD`, `ULK`, `UND`, and also `PSH` for encounter notes. Appointment notes delete only from `SCH`. |
+| `undelete()` | `UND` | `DLT`. Not available for appointment notes. |
+| `discharge()` | `DSC` | `NEW`, `CVD`, `ULK`, `UND`. Inpatient notes only. |
+
+Notes in the remaining categories, such as message, letter, data, and search notes, accept none of these effects.
+
 ### Push Charges
+
+`push_charges() → Effect`
 
 Pushes the charges from the Note to its associated Claim in the Revenue module. Has the exact same effect as clicking on the `Push charges` button in the Note footer.
 
@@ -189,7 +289,16 @@ class MyHandler(BaseHandler):
 
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
+<!-- source: discussion #1107 -->
+To change the charge amount on a claim that already exists, use the [`UpdateClaimLineItem`](/sdk/effect-claims/#updateclaimlineitem) effect. Alternatively, add [BillingLineItems](/sdk/effect-billing-line-items/) to the patient's note and then push charges so the claim is updated appropriately. The FHIR Claim API only supports changing the queue or adding a comment, so charge amounts cannot be edited there.
+
+<!-- source: discussion #1251 -->
+<!-- source: discussion #1201 -->
+To move a claim into a specific revenue queue from a plugin — for example, to route contract-based claims that do not go through a clearinghouse into a queue your team works manually — use [`ClaimEffect.move_to_queue()`](/sdk/effect-claims/#move-to-queue).
+
 ### Lock
+
+`lock() → Effect`
 
 Locks an existing note, preventing further modifications. Has the exact same effect as clicking on the `Lock` button in the Note footer.
 
@@ -216,7 +325,45 @@ class MyHandler(BaseHandler):
 
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
+#### Validating before a note is locked or signed
+
+<!-- source: discussion #786 -->
+<!-- source: discussion #644 -->
+To conditionally allow or block a note from being locked or signed — for example, requiring that a specific command or CPT code is present, that the signer is on the patient's care team, or that the signer holds a matching state license — use the [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/effect-event-validation-error/) validation-error effect. When the validation fails, the effect prevents the state change and surfaces an error to the user. See the [`pre-lock-validation` example plugin](https://github.com/Medical-Software-Foundation/canvas/tree/main/extensions/pre-lock-validation/pre_lock_validation).
+
+<!-- source: discussion #1299 -->
+For example, to block a lock until the note has a billing line item:
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.validation import EventValidationError
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.v1.data.billing import BillingLineItem, BillingLineItemStatus
+
+
+class RequireCptBeforeLock(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.NOTE_STATE_CHANGE_EVENT_PRE_CREATE)
+
+    def compute(self) -> list[Effect]:
+        if self.event.context.get("state") != "LKD":
+            return []
+
+        has_line_item = BillingLineItem.objects.filter(
+            note__id=self.event.context["note_id"],
+            status=BillingLineItemStatus.ACTIVE,
+        ).exists()
+        if has_line_item:
+            return []
+
+        error = EventValidationError()
+        error.add_error("Add a CPT code before locking this note.")
+        return [error.apply()]
+```
+
 ### Sign
+
+`sign() → Effect`
 
 Signs an existing note, marking it as reviewed and approved by the provider. Has the exact same effect as clicking on the `Sign` button in the Note footer.
 
@@ -227,6 +374,9 @@ Signs an existing note, marking it as reviewed and approved by the provider. Has
 | `instance_id` | `UUID` or `str` | Identifier of the note to sign   | Yes      |
 
 **Note**: `instance_id` must be a valid, existing Note that is not already signed.
+
+<!-- source: discussion #1428 -->
+{% include alert.html type="warning" content="A note must be <b>locked before it can be signed</b>. Only certain note state transitions are allowed, and <code>SGN</code> is not reachable directly from <code>ULK</code> or <code>CVD</code> — calling <code>sign()</code> on an unlocked note raises <code>ValueError: Invalid state transition</code>. The Canvas UI combines both actions into the <code>Sign</code> button (which is why you'll see two note-state-change events in the audit history). A plugin must do the same and sequence a <code>lock()</code> effect before the <code>sign()</code> effect." %}
 
 #### Example Usage
 
@@ -241,9 +391,20 @@ class MyHandler(BaseHandler):
         return [note_effect.sign()]
 ```
 
+<!-- source: discussion #1428 -->
+To lock and sign a note in a single plugin action, return the `lock()` effect before the `sign()` effect:
+
+```python?partial=true
+# inside compute()
+note = Note(instance_id="existing-note-uuid")
+return [note.lock(), note.sign()]
+```
+
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
 ### Unlock
+
+`unlock() → Effect`
 
 Unlocks a previously locked/signed note, allowing modifications again. Has the exact same effect as clicking on the `Unlock/Amend` button in the Note footer.
 
@@ -272,6 +433,8 @@ class MyHandler(BaseHandler):
 
 ### Check In
 
+`check_in() → Effect`
+
 Marks a patient as checked in for their appointment. Has the exact same effect as clicking on the `Check In` button in the Appointment note.
 
 #### Attributes
@@ -298,6 +461,8 @@ class MyHandler(BaseHandler):
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
 ### No Show
+
+`no_show() → Effect`
 
 Marks an appointment as a no-show when the patient does not arrive. Has the exact same effect as marking an appointment as `No Show` in the Appointment note.
 
@@ -326,6 +491,8 @@ class MyHandler(BaseHandler):
 
 ### Delete
 
+`delete() → Effect`
+
 Deletes an existing note. Has the exact same effect as clicking on the `Delete` button in the Note footer.
 
 #### Attributes
@@ -352,6 +519,8 @@ class MyHandler(BaseHandler):
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
 ### Undelete
+
+`undelete() → Effect`
 
 Restores a previously deleted note. Has the exact same effect as clicking on the `Restore` button on a deleted note.
 
@@ -380,6 +549,8 @@ class MyHandler(BaseHandler):
 
 ### Discharge
 
+`discharge() → Effect`
+
 Locks and discharges an inpatient note. Has the exact same effect as clicking on the `Lock and discharge` button in the Inpatient note footer.
 
 #### Attributes
@@ -407,6 +578,8 @@ class MyHandler(BaseHandler):
 
 ### Upsert Metadata
 
+`upsert_metadata(key: str, value: str) → Effect`
+
 Creates or updates a metadata entry for the specified note. For detailed documentation on note metadata management, see [NoteMetadata Effect](/sdk/effect-note-metadata/).
 
 #### Parameters
@@ -433,6 +606,12 @@ class MyHandler(BaseHandler):
 ## ScheduleEvent Effect
 
 The `ScheduleEvent` effect enables creating, updating, and deleting schedule events for providers, with optional patient association.
+
+Build a `ScheduleEvent` with the attributes the operation needs, then return one of its methods from your handler: `create()`, covered here, or [`update()`](#update-schedule-event), [`reschedule()`](#reschedule-schedule-event), or [`delete()`](#delete-schedule-event).
+
+`create() → Effect` creates a schedule event with the attributes below.
+
+{% include alert.html type="info" content="Canvas doesn't check the provider's availability when a plugin creates, updates, or reschedules a schedule event. The double booking setting and <a href='/product-updates/google-calendar-sync/'>Google Calendar Sync</a> busy time don't block the effect, so check for conflicts in your plugin before booking." %}
 
 ### Attributes
 
@@ -481,6 +660,8 @@ class MyHandler(BaseHandler):
 
 ### Update Schedule Event
 
+`update() → Effect`
+
 Updates an existing schedule event in place.
 
 #### Attributes
@@ -521,6 +702,8 @@ class MyHandler(BaseHandler):
 
 ### Reschedule Schedule Event
 
+`reschedule() → Effect`
+
 Reschedules an existing schedule event by creating a new event and cancelling the original. This maintains the event history and ensures proper tracking of rescheduled events.
 
 #### Attributes
@@ -558,6 +741,8 @@ class MyHandler(BaseHandler):
 
 ### Delete Schedule Event
 
+`delete() → Effect`
+
 Marks a schedule event as cancelled.
 
 #### Example Usage
@@ -582,6 +767,12 @@ class MyHandler(BaseHandler):
 
 The `Appointment` effect facilitates creating, updating, and cancelling patient appointments with providers.
 
+Build an `Appointment` with the attributes the operation needs, then return one of its methods from your handler: `create()`, covered here, or [`update()`](#update-appointment), [`reschedule()`](#reschedule-appointment), [`cancel()`](#cancel-appointment), or [`revert()`](#revert-appointment).
+
+`create() → Effect` creates an appointment with the attributes below.
+
+{% include alert.html type="info" content="Canvas doesn't check the provider's availability when a plugin creates, updates, or reschedules an appointment. The double booking setting and <a href='/product-updates/google-calendar-sync/'>Google Calendar Sync</a> busy time don't block the effect, so check for conflicts in your plugin before booking." %}
+
 ### Attributes
 
 | Attribute                  | Type                                    | Description                                                                                 | Required |
@@ -601,6 +792,7 @@ The `Appointment` effect facilitates creating, updating, and cancelling patient 
 - Validates that the appointment note type exists, is of category `ENCOUNTER`, and is scheduleable
 - Ensures the patient exists in the system
 - Verifies that the practice location and provider exist
+- Records one `SCH` (Scheduling) and one `BKD` (Booked) entry in the appointment note's [state history](/sdk/data-note/#notestatechangeevent). Both entries have the user who triggered the effect as their `originator`, or Canvas Bot if no user triggered it. The note's own `originator` is the appointment's provider.
 
 ### Example Usage
 
@@ -627,6 +819,8 @@ class MyHandler(BaseHandler):
 
 ### Update Appointment
 
+`update() → Effect`
+
 Updates an existing appointment in place.
 
 #### Attributes
@@ -646,9 +840,11 @@ Updates an existing appointment in place.
 
 #### Example Usage
 
+<!-- source: discussion #1017 -->
 ```python
 import datetime
 
+from canvas_sdk.effects.note import AppointmentIdentifier
 from canvas_sdk.effects.note.appointment import Appointment
 from canvas_sdk.handlers.base import BaseHandler
 
@@ -659,11 +855,16 @@ class MyHandler(BaseHandler):
         appointment_effect.start_time = datetime.datetime.now() + datetime.timedelta(hours=2)
         appointment_effect.duration_minutes = 45
         appointment_effect.meeting_link = "https://new-meeting-link.com"
+        appointment_effect.external_identifiers = [
+            AppointmentIdentifier(system="my_external_system", value="appt-12345")
+        ]
 
         return appointment_effect.update()
 ```
 
 ### Reschedule Appointment
+
+`reschedule() → Effect`
 
 Reschedules an existing appointment by creating a new appointment and cancelling the original. This maintains the appointment history and ensures proper tracking of rescheduled appointments.
 
@@ -681,6 +882,12 @@ Reschedules an existing appointment by creating a new appointment and cancelling
 | `external_identifiers`     | `list[AppointmentIdentifier]` or `None` | Updated external identifiers         | No       |
 
 **Note**: At least one field (besides `instance_id`) must be modified. `patient_id` cannot be updated after creation.
+
+`reschedule()` works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
+
+To change the time of a checked-in visit, set `datetime_of_service` with [`Note.update()`](#update-note). It makes the same change as **Change date of service** in the note's menu, and moves the appointment's start time and the note's date of service together.
+
+Rescheduling adds a `BKD` (Booked) entry to the appointment note's [state history](/sdk/data-note/#notestatechangeevent). The entry has the user who triggered the effect as its `originator`, or Canvas Bot if no user triggered it.
 
 #### Example Usage
 
@@ -701,6 +908,8 @@ class MyHandler(BaseHandler):
 ```
 
 ### Cancel Appointment
+
+`cancel() → Effect`
 
 Cancels an existing appointment and updates its status.
 
@@ -727,6 +936,8 @@ class MyHandler(BaseHandler):
 ```
 
 ### Revert Appointment
+
+`revert() → Effect`
 
 Reverts a booked or checked-in appointment back to a state where it can be checked in, cancelled, rescheduled, or marked as no-show.
 

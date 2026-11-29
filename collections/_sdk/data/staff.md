@@ -17,6 +17,28 @@ from canvas_sdk.v1.data.staff import Staff
 staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
 ```
 
+<!-- source: discussion #548 -->
+To list every staff member, use `Staff.objects.all()`. When you need a stable cross-system mapping, prefer the immutable `dbid` (integer) and `id` (UUID) attributes over names, which can change:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+staff = Staff.objects.all()
+
+staff_dbids = [s.dbid for s in staff]
+staff_ids = [s.id for s in staff]
+```
+
+<!-- source: discussion #780 -->
+A command's `committer` is a [`CanvasUser`](/sdk/data-canvasuser), not a `Staff` record, so its `dbid` is the user's `dbid` — not the staff `dbid`. To resolve a committer back to the `Staff` record, look it up by `user`, not `dbid`:
+
+```python?partial=true
+from canvas_sdk.v1.data.staff import Staff
+
+# command_instance.committer is a CanvasUser
+staff = Staff.objects.get(user=command_instance.committer)
+```
+
 `Staff` objects are commonly used in related models, for example the `Task` model.
 To see all of a staff member's assigned or created tasks, the following code can be used:
 
@@ -74,6 +96,43 @@ staff.licenses.all()
 # <QuerySet [<StaffLicense: CA License for Larry Weed>]>
 
 ```
+
+## Finding staff who can e-prescribe
+
+Canvas treats a staff member as able to e-prescribe when all three are true:
+
+- **Active:** `active` is `True`.
+- **Set up with Surescripts:** `spi_number` is set. This is the staff member's Surescripts prescriber ID.
+- **A prescriber role:** the `internal_code` of their [`top_clinical_role`](#staffrole) is one of your instance's prescriber roles. By default those are `MD`, `DO`, `NP`, and `PA`.
+
+The same rule decides who can be [assigned a refill request](/sdk/effect-update-refill-request/#choosing-an-assignee). To list these staff members:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+PRESCRIBER_ROLES = {"MD", "DO", "NP", "PA"}
+
+
+def can_eprescribe(staff: Staff) -> bool:
+    role = staff.top_clinical_role
+    return bool(
+        staff.active
+        and staff.spi_number
+        and role is not None
+        and role.internal_code in PRESCRIBER_ROLES
+    )
+
+
+prescribers = [
+    staff
+    for staff in Staff.objects.filter(active=True)
+    .exclude(spi_number="")
+    .prefetch_related("roles")
+    if can_eprescribe(staff)
+]
+```
+
+`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them. If your instance uses different prescriber roles, change `PRESCRIBER_ROLES` to match.
 
 ## Accessing the staff signature
 
@@ -133,7 +192,7 @@ url = staff.signature_url
 | schedule_column_ordering     | Integer                                                                                         |                                                                                                                                                     |
 | state                        | JSON                                                                                            |                                                                                                                                                     |
 | user                         | [CanvasUser](/sdk/data-canvasuser)                                                              |                                                                                                                                                     |
-| signature                    | String                                                                                          |                                                                                                                                                     |
+| signature                    | File (S3 key)                                                                                   |                                                                                                                                                     |
 | supervising_team             | [Staff](#staff)[]                                                                               |                                                                                                                                                     |
 | default_supervising_provider | [Staff](#staff)                                                                                 |                                                                                                                                                     |
 | notes                        | Note[]                                                                                          |                                                                                                                                                     |
@@ -151,19 +210,29 @@ url = staff.signature_url
 | roles                        | [StaffRole](#staffrole)[]                                                                       |                                                                                                                                                     |
 | licenses                     | [StaffLicense](#stafflicense)[]                                                                 |                                                                                                                                                     |
 | letters                      | [Letter](/sdk/data-letter/#letter)[]                                                            |                                                                                                                                                     |
+| interventions                | [Intervention](/sdk/data-campaign/#intervention)[]                                              |                                                                                                                                                     |
 | imaging_orders               | [ImagingOrder](/sdk/data-imaging/#imagingorder)[]                                               |                                                                                                                                                     |
+| service_requests             | [ServiceRequest](/sdk/data-service-request/#servicerequest)[]                                   | The service requests this staff member requested                                                                                                    |
+| dme_orders                   | [DmeOrder](/sdk/data-dme/#dmeorder)[]                                                           |                                                                                                                                                     |
+| detected_issue_mitigations   | [DetectedIssueMitigation](/sdk/data-detected-issue/#detectedissuemitigation)[]                  |                                                                                                                                                     |
 | immunizations_given          | [Immunization](/sdk/data-immunization/#immunization)[]                                          |                                                                                                                                                     |
+| consolidated_immunizations_given| [ConsolidatedImmunization](/sdk/data-immunization/#consolidatedimmunization)[]                  |                                                                                                                                                     |
 | supervising_prescriptions    | [Prescription](/sdk/data-prescription/#prescription)[]                                          |                                                                                                                                                     |
 | refill_requests              | [RefillRequest](/sdk/data-refill-request/#refillrequest)[]                                      |                                                                                                                                                     |
 | default_patients             | [Patient](/sdk/data-patient/#patient)[]                                                         |                                                                                                                                                     |
 | medication_history_responses | [MedicationHistoryResponse](/sdk/data-medication-history/#medicationhistoryresponse)[]          |                                                                                                                                                     |
 | transmissions_delivered      | [MessageTransmission](/sdk/data-message/#messagetransmission)[]                                 |                                                                                                                                                     |
 | integration_task_reviews     | [IntegrationTaskReview](/sdk/data-integration-task/#integrationtaskreview)[]                    |                                                                                                                                                     |
+| document_annotations         | [DocumentAnnotation](/sdk/data-document-annotation/#documentannotation)[]                       | The document annotations the staff member saved |
+| signed_document_annotations  | [DocumentAnnotation](/sdk/data-document-annotation/#documentannotation)[]                       | The document annotations that carry the staff member's signature |
 | assignee_note_tasks          | [NoteTask](/sdk/data-task/#notetask)[]                                                          |                                                                                                                                                     |
+| assigned_claims              | [Claim](/sdk/data-claim/#claim)[]                                                               |                                                                                                                                                     |
 | appointment_set              | [Appointment](/sdk/data-appointment/#appointment)[]                                             |                                                                                                                                                     |
 | prescription_set             | [Prescription](/sdk/data-prescription/#prescription)[]                                          |                                                                                                                                                     |
 | note_set                     | [Note](/sdk/data-note/#note)[]                                                                  |                                                                                                                                                     |
 | prescription_change_requests | [PrescriptionChangeRequest](/sdk/data-prescription-change-request/#prescriptionchangerequest)[] |                                                                                                                                                     |
+| google_calendar_busy_blocks  | [GoogleCalendarBusyBlock](/sdk/data-google-calendar/#googlecalendarbusyblock)[]                 |                                                                                                                                                     |
+| google_calendar_connection   | [GoogleCalendarConnection](/sdk/data-google-calendar/#googlecalendarconnection)                 |                                                                                                                                                     |
 | full_name                    | String (computed)                                                                               | The staff member's first and last name, for example `Larry Weed`                                                                                    |
 | credentialed_name            | String (computed)                                                                               | The staff member's full name suffixed with their topmost credential abbreviation, for example `Larry Weed MD`                                       |
 | top_clinical_role            | [StaffRole](#staffrole) (computed)                                                              | The staff member's highest-ranking clinical role, selected by privilege level when they hold more than one, or `None` if they have no clinical role |
@@ -283,6 +352,9 @@ for identifier in staff.external_identifiers.all():
     log.info(f"Staff external identifier: {identifier.system}, {identifier.value}")
     # https://www.example.com - employee-001
 ```
+
+<!-- source: discussion #1684 -->
+`StaffExternalIdentifier` is the supported way to store and read an external system's ID on a Staff/Practitioner record (the equivalent of `PatientExternalIdentifier` for staff). Plugins read it from this data module and write to it with the [`CreateStaffExternalIdentifier`](/sdk/effect-staff-external-identifier/) effect. The FHIR `Practitioner.identifier` field carries only the NPI: Canvas stores the first identifier's value as the practitioner's NPI and ignores the rest, so an external ID sent there would replace the NPI. Use `StaffExternalIdentifier` instead.
 
 ### StaffMetadata
 
