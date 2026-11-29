@@ -23,13 +23,13 @@ To upgrade the Canvas CLI if you installed using `uv`, execute `uv tool upgrade 
 `canvas` installs the CLI and what [`canvas validate`](#canvas-validate) and [`canvas deploy`](#canvas-deploy) need to load a plugin in the sandbox. The packages a running plugin runner uses come with the `runner` extra. Install it when you:
 
 - Run plugins on your machine with `canvas run-plugin`, `canvas run-plugins`, or `canvas emit`. Without the extra, these commands exit with code 1 and print the command that installs it.
-- Validate or deploy a plugin that imports a package only the extra installs, such as `snowflake.connector`, `rapidfuzz`, `defusedxml`, or `jwt`, or that uses the SDK's Stripe client or HTML sanitizer. See [Sandbox-load validation](#sandbox-load-validation).
+- [Validate](#sandbox-load-validation) or deploy a plugin that imports a package only the extra installs, such as `snowflake.connector`, `rapidfuzz`, `defusedxml`, or `jwt`, or that uses the SDK's Stripe client or HTML sanitizer.
 
 ```console
 $ pip install 'canvas[runner]'
 ```
 
-With `uv`, execute `uv tool install 'canvas[runner]'`. The [`test-utils` extra](/sdk/testing-utils/) for plugin test suites includes the runner's packages.
+With `uv`, execute `uv tool install 'canvas[runner]'`. The [`test-utils` extra](/sdk/testing-utils/#plugin-testing-with-pytest) for plugin test suites includes the runner's packages.
 
 ### Signing in to Canvas Platform
 
