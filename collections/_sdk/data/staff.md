@@ -149,7 +149,7 @@ url = staff.signature_url
 
 ## Reading the auth groups a role assigns
 
-A `Role` is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the auth groups Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
 
 Each of a staff member's [StaffRole](#staffrole) records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
 

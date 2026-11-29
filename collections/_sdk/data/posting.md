@@ -57,7 +57,7 @@ for remark in posting.remark_codes.all():
 
 {% include alert.html type="warning" content="<b>Deprecation Notice:</b> The <code>billing_line_item</code> attribute on <code>NewLineItemPayment</code>, <code>NewLineItemAdjustment</code>, and <code>LineItemTransfer</code> is deprecated. It can return an unrelated charge, because the stored ID belongs to a claim line item, not a billing line item. Use <code>claim_line_item.billing_line_item</code> instead. <code>billing_line_item_id</code> holds the same claim line item ID as <code>claim_line_item_id</code>." %}
 
-To see the card charges behind a payment collection, and whether each one went through:
+To see the [card charges](#creditcardcharge) behind a [payment collection](#paymentcollection), and whether each one went through:
 
 ```python
 from canvas_sdk.v1.data import CreditCardChargeState, PaymentCollection
@@ -273,10 +273,10 @@ A card charge made through a payment provider for a payment collection. Deleted 
 | payment\_method      | [PaymentCard](/sdk/data-payment-card/#paymentcard)    | The card charged, or `None` when the card has since been removed |
 | state                | [CreditCardChargeState](#creditcardchargestate)       | Defaults to `Pending` |
 | provider             | String                                                | The payment provider, for example `stripe` |
-| originator           | [CanvasUser](/sdk/data-canvasuser/)                   | |
-| editors              | Integer[]                                             | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/) who edited the charge |
-| committer            | [CanvasUser](/sdk/data-canvasuser/)                   | |
-| entered\_in\_error   | [CanvasUser](/sdk/data-canvasuser/)                   | |
+| originator           | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
+| editors              | Integer[]                                             | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge |
+| committer            | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
+| entered\_in\_error   | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
 | deleted              | Boolean                                               | |
 
 ### NewLineItemPayment
