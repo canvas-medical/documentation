@@ -6,12 +6,12 @@ Developer documentation site for Canvas Medical's SDK, FHIR API, implementation 
 
 ## Tech Stack
 
-- **Site generator:** Jekyll 4.4 (Ruby 3.1)
+- **Site generator:** Jekyll 4.4 (Ruby 4.0, version in `.ruby-version`)
 - **Assets:** Webpack 5, SCSS, Babel
 - **Python tooling:** uv, Python 3.11+ (code block validation, context generation)
-- **Package managers:** Yarn 3.x (frontend), Bundler 2.x (Ruby), uv (Python)
+- **Package managers:** Yarn 3.x (frontend), Bundler 4.x (Ruby), uv (Python)
 - **Search:** Algolia
-- **Hosting:** AWS Amplify
+- **Hosting:** AWS Amplify, building in a custom image (`build-image/Dockerfile`)
 
 ## Quick Start
 
@@ -149,21 +149,28 @@ Models follow Django ORM conventions:
 Python code blocks in markdown are validated by `test-code-blocks.py`:
 - Extracts fenced Python blocks from all `collections/**/*.md` files
 - Validates imports and variable references via AST parsing
-- Runs on every PR via GitHub Actions (Python 3.11, 3.12, 3.13)
+- Runs on every PR via GitHub Actions (Python 3.11, 3.12, 3.13, 3.14), and all four are required checks on `main`
 - Unfenced or unlabeled code blocks are flagged as errors
 - Mark blocks as `python?partial=true` if they intentionally omit imports
 
-Run locally:
+Run locally the way CI does, against the newest `canvas` SDK (examples use symbols that only exist there), then discard the `uv.lock` change:
 ```sh
+XDG_CONFIG_HOME="$(mktemp -d)" uv lock --upgrade-package canvas
 uv run ./test-code-blocks.py
+git checkout -- uv.lock
 ```
+An empty `XDG_CONFIG_HOME` keeps a personal `uv.toml` `exclude-newer` window from holding `canvas` back, which shows up as dozens of import failures.
 
 ## CI/CD
 
-- **test-code-blocks.yml** — validates Python code examples on PRs
+- **test-code-blocks.yml** — validates Python code examples on PRs and on `main`'s merge queue (`merge_group`)
+  - `main` requires a merge queue, so PRs merge with "Merge when ready" rather than "Update branch". The release merge action merges directly with `--admin` through the App on the ruleset's bypass list, since a queue entry made with `GITHUB_TOKEN` starts no checks.
+  - That App's `APP_ID` and `APP_PRIVATE_KEY` live in the `github-app` environment, which only `main` can deploy from; every job that mints its token declares `environment: github-app`.
 - **generate-context.yml** — builds AI context files (`sdk-context.txt`, `fhir-context.txt`) on push to main
 - **update-algolia.yml** — updates search index
 - **merge-release-branch.yml** — auto-merges release branches
+- **build-image.yml** — on a `.ruby-version` or `build-image/` change, pushes the Amplify build image (Ruby from `.ruby-version`, Node, uv) to ECR Public `docs-build:latest`
+  - Amplify builds use that image, and `amplify.yml` fails a build whose image Ruby doesn't match `.ruby-version`, so a Ruby bump's first Amplify build fails until the image push finishes; rerun it.
 
 ## AI / LLM access
 
@@ -181,6 +188,7 @@ The older `sdk-context.txt` / `fhir-context.txt` (used by the Canvas Plugin Assi
 ```sh
 yarn build          # Production build → _site/ (also emits llms.txt, llms-full.txt, .md mirrors)
 yarn build:llms     # Regenerate llms.txt/llms-full.txt/.md mirrors from an existing _site/
+yarn build:minify   # Minify _site/ HTML in place (minify-html, run last by yarn build)
 yarn build:pwa      # With service worker + manifest
 yarn serve:dist     # Serve built output locally
 yarn clean:project  # Remove _site and generated assets
