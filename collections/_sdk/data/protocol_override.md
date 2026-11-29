@@ -7,7 +7,7 @@ hidden: false
 
 ## Introduction
 
-The `ProtocolOverride` model represents an instance of a protocol being snoozed for a patient. The `ProtocolOverrideSnoozeReason` model represents a reason a protocol can be snoozed for.
+The `ProtocolOverride` model represents an instance of a protocol being snoozed for a patient. The [ProtocolOverrideSnoozeReason](#protocoloverridesnoozereason) model represents a reason a protocol can be snoozed for.
 
 ## Basic usage
 
