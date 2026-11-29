@@ -18071,6 +18071,7 @@ shape only; dynamic per-field entries appear alongside.
   </tbody>
 </table>
 
+<a id="prescribe_command__pre_send"></a>
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIBE_COMMAND__PRE_SEND</th></tr>
@@ -18083,7 +18084,7 @@ shape only; dynamic per-field entries appear alongside.
     </tr>
     <tr>
       <td><pre>"id": prescription_id
-"type": <a href='/sdk/data-prescription'>Prescription</a></pre></td>
+"type": <a href='/sdk/data-prescription/#prescription'>Prescription</a></pre></td>
       <td><pre>"prescription":
   "id": prescription_id
 "patient":
