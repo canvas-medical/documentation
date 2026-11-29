@@ -735,8 +735,8 @@ The choice is saved as the condition's categories, which the [FHIR Condition](/a
 An encounter diagnosis is still one assessed condition, not a copy:
 
 - Plan commands and billing in the note can use it.
-- In the chart, an active condition that's an encounter diagnosis only is left off the Conditions list and out of the condition search in Update Diagnosis and Resolve Condition, and an [UpdateDiagnosis](#updatediagnosis) command can't name it by code.
-- Clinicians can still pick it as a Prescribe indication.
+- In the chart, an active condition that's an encounter diagnosis only is left off the Conditions list and out of the condition search in [Update Diagnosis](#updatediagnosis) and [Resolve Condition](#resolve-condition), and an [UpdateDiagnosis](#updatediagnosis) command can't name it by code.
+- Clinicians can still pick it as a [Prescribe](#prescribe) indication.
 
 **Category domain**
 
