@@ -302,7 +302,7 @@ The `ProviderMenuConfiguration` effect allows you to define which items appear i
 
 The effect replaces the default set of items, so every item that should stay visible has to be listed. Anything you omit is not rendered. If no installed plugin emits the effect, the menu renders unchanged.
 
-Passing an empty list is allowed and hides every native item except [Identity verification](#identity-verification) — useful if your plugin replaces the menu entirely with its own items.
+Passing an empty list is allowed and hides every native item except [Identity verification](#identity-verification). Use an empty list when your plugin replaces the menu entirely with its own items.
 
 ```python
 from canvas_sdk.effects import Effect
@@ -350,7 +350,7 @@ If more than one installed plugin responds with a `ProviderMenuConfiguration`, t
 
 Sets the native items shown in the provider menu.
 
-- `items` is required; an empty list hides every native item except Identity verification.
+- `items` is required; an empty list hides every native item except [Identity verification](#identity-verification).
 
 ### Attributes
 
