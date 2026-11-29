@@ -214,7 +214,8 @@ Custom commands support two versions of content:
 ## Limitations
 
 - Custom commands are read-only and cannot capture user input
-- Interactive elements (forms, buttons, input fields) are not supported
+- Interactive elements (forms, buttons, input fields) are not supported, and the `content` frame stops responding to clicks once the command is committed or the note is locked.
+- A custom command is committed as soon as it's originated, so `set_custom_html` can't be applied to one, and there's no supported way to make a custom command's content collapsible.
 - Commands must be configured in the manifest before use
 - The `schema_key` must be unique across every plugin installed on the Canvas instance. Installing a plugin whose `schema_key` is already owned by another installed plugin will fail with a validation error.
 

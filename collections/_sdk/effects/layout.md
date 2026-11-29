@@ -399,6 +399,8 @@ Hiding `SCHEDULE` also leaves the Appointments filter in the side panel in place
 
 Omitting `SETTINGS` or `MULTI_FACTOR_AUTHENTICATION` hides the links to the admin site and to multi-factor authentication setup, so make sure your users have another route to them if they need one.
 
+Listing `SETTINGS` doesn't show it to a user whose role carries the permission that [removes admin console access](/guides/roles-and-permissions/#removing-admin-console-access).
+
 <br/>
 <br/>
 
@@ -434,7 +436,7 @@ Launches the modal for the user whose action triggered the handler. See [Where M
 - `RIGHT_CHART_PANE_LARGE`: Like above, but a bit wider. A right chart pane opened in a patient's chart stays open while the user moves around that chart. This includes the chart, Profile, Documents, application tabs, and diagnostics. The content inside the pane isn't reloaded, so it keeps its state. The pane closes when the user opens a different patient or leaves the chart.
 - `PAGE`: Opens the content as a full page.
 - `NOTE`: Opens the content within a note tab (used with Note Applications).
-- `DOCKED_PANE`: Opens the content in a persistent pane pinned to an edge of the window. This target is returned by a [Docked Application](/sdk/handlers-embedded-applications/#docked-applications), which sets `DOCK_EDGE` and `DOCK_SIZE`.
+- `DOCKED_PANE`: Opens the content in a persistent pane pinned to an edge of the window. This target is returned by a [Docked Application](/sdk/handlers-embedded-applications/#docked-applications), which sets `DOCK_EDGE` and `DOCK_SIZE`, or by a [Portal Docked Application](/sdk/handlers-embedded-applications/#portal-docked-applications), which adds a band to the top or bottom of the patient portal.
 
 ### Example
 
@@ -654,6 +656,40 @@ class PortalWidgetHandler:
 
         return [portal_widget.apply()]
 ```
+
+#### Rendering untrusted data safely
+
+`render_to_string` escapes every {% raw %}`{{ value }}`{% endraw %} by default. That escaping is what stops text from a patient, an integration, or an external API from running as script in the browser of the staff member who opens your page.
+
+- Never use `|safe`, {% raw %}`{% autoescape off %}`{% endraw %}, or `mark_safe` on data from patients, integrations, notes, messages, questionnaires, FHIR API input, or any external API.
+- For HTML that has to keep its formatting, such as a message body, use the `sanitize_html` filter: {% raw %}`{{ message.content|sanitize_html }}`{% endraw %}. It keeps a small set of formatting tags and removes everything else. The same function is available in Python as [`sanitize_html`](/sdk/utils/#sanitizing-untrusted-html).
+- To pass data to JavaScript, use Django's `json_script` filter instead of printing JSON into a `<script>` block. `json.dumps` does not escape `</script>`, so a value containing it closes your script tag and whatever follows runs as HTML.
+- Never put [secrets](/sdk/secrets/) in template context or in any HTML or JavaScript response: anything sent to the browser can be read there. Call the external API server-side from a [SimpleAPI route](/sdk/handlers-simple-api-http/) and have your page call that route.
+
+Instead of this, which breaks out of the script tag when any value contains `</script>`:
+
+{% raw %}
+
+```html
+<script>
+  const vitals = {{ vitals_json|safe }};
+</script>
+```
+
+{% endraw %}
+
+pass the Python object itself (not a `json.dumps` string) in the context and let `json_script` serialize it:
+
+{% raw %}
+
+```html
+{{ vitals|json_script:"vitals-data" }}
+<script>
+  const vitals = JSON.parse(document.getElementById("vitals-data").textContent);
+</script>
+```
+
+{% endraw %}
 
 ## Additional Configuration
 

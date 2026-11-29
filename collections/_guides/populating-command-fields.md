@@ -119,7 +119,7 @@ staff = Staff.objects.first()  # the prescriber
 prescribe = PrescribeCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
     fdb_code=fdb_code,               # utils: medication search
-    icd10_codes=["E119"],            # from the patient's active problem list
+    icd10_codes=["E119"],            # from the patient's active conditions
     pharmacy=ncpdp_id,               # utils: pharmacy search
     prescriber_id=staff.id,          # data module: Staff reference table
     substitutions=PrescribeCommand.Substitutions.ALLOWED,  # enum
@@ -146,6 +146,7 @@ This is opt-in: only add it if your workflow charts medications programmatically
 - **Match the UI's scoping.** If a field references something on the chart, query it `for_patient(...)` so you don't attach another patient's record.
 - **Handle "no match."** A search or query can come back empty. Decide what your plugin should do (skip the field, raise, or fall back) rather than passing a guess.
 - **Don't hard-code codes you can't verify.** Terminologies change; look values up so you stay in sync with what the chart would offer.
+- **Send only the date you know.** Fields such as a condition's onset or a history item's date take an [approximate date](/sdk/commands/#approximatedate), so pass a year (`"2023"`) or a month (`"06/2025"`) instead of inventing a day. Canvas records it the same way as one typed into the chart.
 
 <br/>
 <br/>

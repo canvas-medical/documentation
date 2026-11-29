@@ -104,6 +104,7 @@ Many events include common contextual information to help you understand the sco
 - **Patient context**: Most patient-related events include `"patient": {"id": pt_id}` in the context, allowing you to identify which patient the event relates to.
 - **Note context**: Command lifecycle events (PRE_COMMIT, POST_COMMIT, etc.) include `"note": {"uuid": note_id}` in the context, indicating the note where the command was executed.
 - **User context**: All command-related PRE_SEARCH and POST_SEARCH events include `"user": {"staff": staff_key}` in the context, containing the staff key of the user performing the search. This allows you to customize search results based on user-specific preferences, roles, or permissions.
+- **Search results context**: Command POST_SEARCH events include `"results"`, the list the search returned. Command PRE_SEARCH events fire before the search runs, so their context holds only `search_term` and `user`. To modify the results a search returns, respond to the POST_SEARCH event. When several handlers respond to the same PRE_SEARCH event, a handler that runs after one that returned an `AUTOCOMPLETE_SEARCH_RESULTS` effect finds those results in `"results"`.
 
 ```python
 from canvas_sdk.events import EventType
@@ -318,7 +319,7 @@ These events fire as a result of records being created, updated, or deleted.
 <table>
   <thead>
     <tr><th colspan="2">PATIENT_CONTACT_PERSON_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when one of a patient's contacts is updated.</td></tr>
+    <tr><td colspan="2">Occurs when one of a patient's contacts is updated: a change to its name, phone number, email, comments, or linked patient. Adding or removing one of the contact's categories, including its relationship and emergency contact or release-of-information designations, doesn't send this event.</td></tr>
   </thead>
   <tbody>
   <tr>
@@ -750,7 +751,7 @@ To keep an external system in sync with appointment changes made in the Canvas U
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT_LABEL_ADDED</th></tr>
-    <tr><td colspan="2">Occurs when one or more labels are added to an appointment.</td></tr>
+    <tr><td colspan="2">Occurs when a label is added to an appointment. Adding several labels at once fires one event per label. <strong>Note:</strong> the target of this event is the <code>TaskLabel</code> that was added, <em>not</em> the appointment. Read the appointment's ID from the context object as <code>appointment.id</code> (for example, <code>Appointment.objects.get(id=self.event.context["appointment"]["id"])</code>). The <code>appointment</code> and <code>patient</code> keys are present only when the appointment has a patient.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -758,11 +759,13 @@ To keep an external system in sync with appointment changes made in the Canvas U
       <td>Context object</td>
     </tr>
     <tr>
-       <td><pre>"id": appointment_id
-"type": None</pre></td>
-      <td><pre>"patient":
-    "id": pt_id
-"label": label_name</pre></td>
+       <td><pre>"id": task_label_id
+"type": <a href='/sdk/data-task/#tasklabel'>TaskLabel</a></pre></td>
+      <td><pre>"label": label_name
+"appointment":  # present only when the appointment has a patient
+    "id": appointment_id
+"patient":  # present only when the appointment has a patient
+    "id": pt_id</pre></td>
     </tr>
   </tbody>
 </table>
@@ -770,7 +773,7 @@ To keep an external system in sync with appointment changes made in the Canvas U
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT_LABEL_REMOVED</th></tr>
-    <tr><td colspan="2">Occurs when one or more labels are removed from an appointment.</td></tr>
+    <tr><td colspan="2">Occurs when a label is removed from an appointment. Removing several labels at once fires one event per label. As with <code>APPOINTMENT_LABEL_ADDED</code>, the target is the <code>TaskLabel</code> that was removed, and the appointment's ID is in the context object as <code>appointment.id</code>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -778,11 +781,13 @@ To keep an external system in sync with appointment changes made in the Canvas U
       <td>Context object</td>
     </tr>
     <tr>
-       <td><pre>"id": appointment_id
-"type": None</pre></td>
-      <td><pre>"patient":
-    "id": pt_id
-"label": label_name</pre></td>
+       <td><pre>"id": task_label_id
+"type": <a href='/sdk/data-task/#tasklabel'>TaskLabel</a></pre></td>
+      <td><pre>"label": label_name
+"appointment":  # present only when the appointment has a patient
+    "id": appointment_id
+"patient":  # present only when the appointment has a patient
+    "id": pt_id</pre></td>
     </tr>
   </tbody>
 </table>
@@ -1253,6 +1258,26 @@ To keep an external system in sync with appointment changes made in the Canvas U
 
 <table>
   <thead>
+    <tr><th colspan="2">CLAIM_ASSIGNEE_CHANGED</th></tr>
+    <tr><td colspan="2">Occurs when a claim is assigned to a staff member or team, reassigned, or unassigned, including through <a href="/sdk/effect-claims/#assign"><code>ClaimEffect.assign</code></a> and <a href="/sdk/effect-claims/#unassign"><code>ClaimEffect.unassign</code></a>. It also fires when a claim is created with an owner, with both <code>previous</code> values <code>null</code>. The context holds the assignment from before the change. A claim has one owner at a time, so at most one of <code>assignee</code> and <code>team</code> is set, and both are <code>null</code> when the claim was unassigned. To read the new assignment, get the claim and check its <a href="/sdk/data-claim/#claim"><code>assignee</code> and <code>team</code></a> attributes.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": claim_id
+"type": <a href='/sdk/data-claim/#claim'>Claim</a></pre></td>
+      <td><pre>"previous":
+  "assignee": <a href='/sdk/data-staff/#staff'>staff_id</a> | null
+  "team": <a href='/sdk/data-team/#team'>team_id</a> | null</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
     <tr><th colspan="2">CLAIM_BALANCE_CHANGED</th></tr>
     <tr><td colspan="2">Occurs when a claim's patient balance or aggregate coverage balance changes. Use it to follow payments as they post and to see when the amount the patient or their insurance owes changes. A balance can change from:
 <ul>
@@ -1475,7 +1500,7 @@ These events fire during the lifecycle of documents in the <a href="https://canv
 <!-- source: discussion #1662 -->
 Use `DOCUMENT_RECEIVED` to automate inbound-document intake, such as inbound faxes. It fires when a new `IntegrationTask` is created, from any channel (fax, document upload, lab, and so on).
 
-- **Getting the file:** the event context carries the file URL as `document["content_url"]`. The `IntegrationTask` data class doesn't include the file, so this event is where you get it. Fetch it with `requests.get(document["content_url"])`, and check `document["channel"]` first if you only want one channel.
+- **Getting the file:** the event context carries the file URL as `document["content_url"]`. The `IntegrationTask` data class doesn't include the file, so this event is where you get it. Fetch it with `requests.get(document["content_url"], timeout=30)`, and check `document["channel"]` first if you only want one channel.
 - **Following one document:** every event in this family uses the `IntegrationTask` UUID as its `target` and `document["id"]`, so you can match one document across `DOCUMENT_RECEIVED`, `DOCUMENT_LINKED_TO_PATIENT`, `DOCUMENT_CATEGORIZED`, `DOCUMENT_REVIEWER_ASSIGNED`, `DOCUMENT_REVIEWED`, and `DOCUMENT_DELETED`.
 - **After it's filed to a chart:** use the <a href="/sdk/data-document-reference/">DocumentReference</a> data class, which has a presigned `document_url`.
 
@@ -1752,14 +1777,16 @@ Use `DOCUMENT_RECEIVED` to automate inbound-document intake, such as inbound fax
   </tbody>
 </table>
 
-#### Document Review Delegation
+<a id="document-review-delegation"></a>
 
-The `DOCUMENT_DELEGATED` event fires when an uncategorized clinical document's review is delegated to another staff member or team, or routed back to its owner. It is a review-workflow event, separate from the Data Integration document-lifecycle events above.
+#### Document Hand-off
+
+These events fire when staff hand off a Lab, Imaging, Consult/Referral, or Uncategorized review from the document review screen or the document's card. They are review-workflow events, separate from the Data Integration document-lifecycle events above. They fire for documents created in the chart as well as for inbound documents. Each hand-off is also recorded as a [DocumentHistoryEvent](/sdk/data-document-history-event/).
 
 <table>
   <thead>
-    <tr><th colspan="2">DOCUMENT_DELEGATED</th></tr>
-    <tr><td colspan="2">Occurs when an uncategorized clinical document review is delegated to another staff member or team from the document review surface, or routed back to its owner. This is distinct from DOCUMENT_REVIEWER_ASSIGNED, which fires only for Data Integration reviewer changes. <code>signature_consent</code> indicates whether the recipient may apply the owner's signature; <code>routed_back</code> is true when the document was returned to its owner; <code>comment</code> carries the delegator's instructions.</td></tr>
+    <tr><th colspan="2">DOCUMENT_REASSIGNED</th></tr>
+    <tr><td colspan="2">Occurs when a reviewable document's reviewer or team changes, whether through the Reassign modal or the card's reviewer and team dropdowns. This is distinct from DOCUMENT_REVIEWER_ASSIGNED, which fires only for Data Integration reviewer changes. <code>reviewer</code> and <code>team</code> hold the new assignment, and either can be null. <code>reassigned_by</code> is null when the change came from outside a staff session, such as an API client or a plugin. It also fires when staff send a form to a provider for signature, with <code>sent_for_signature</code> set to true, and when Canvas returns a signed form. Both of those hand-offs also fire DOCUMENT_DELEGATED.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -1767,9 +1794,109 @@ The `DOCUMENT_DELEGATED` event fires when an uncategorized clinical document's r
       <td>Context object</td>
     </tr>
     <tr>
-      <td><pre>"id": document_id
-"type": <a href="/sdk/data-integration-task/">IntegrationTask</a></pre></td>
-      <td><pre>"document": <a href="/sdk/data-uncategorized-clinical-document/">UncategorizedClinicalDocument</a>
+      <td><pre>"id": report_id
+"type": one of
+  <a href="/sdk/data-labs/#labreport">LabReport</a>
+  <a href="/sdk/data-imaging/#imagingreport">ImagingReport</a>
+  <a href="/sdk/data-referral/#referralreport">ReferralReport</a>
+  <a href="/sdk/data-uncategorized-clinical-document/">UncategorizedClinicalDocument</a></pre></td>
+      <td><pre>"report":
+  "id": report_id
+  "type": str, one of
+    "LabReport"
+    "ImagingReport"
+    "ReferralReport"
+    "UncategorizedClinicalDocument"
+"reassigned_at": datetime str
+"reassigned_by": <a href="/sdk/data-staff/#staff">Staff</a>
+  "type": str ("STAFF")
+  "id": staff_id
+  "name": str
+"reviewer": <a href="/sdk/data-staff/#staff">Staff</a>
+  "type": str ("STAFF")
+  "id": staff_id
+  "name": str
+"team": <a href="/sdk/data-team/#team">Team</a>
+  "type": str ("TEAM")
+  "id": team_id
+  "name": str
+"previous_reviewer": <a href="/sdk/data-staff/#staff">Staff</a>
+  "type": str ("STAFF")
+  "id": staff_id
+  "name": str
+"previous_team": <a href="/sdk/data-team/#team">Team</a>
+  "type": str ("TEAM")
+  "id": team_id
+  "name": str
+"comment": str
+"sent_for_signature": bool
+"patient": <a href="/sdk/data-patient/#patient">Patient</a>
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">DOCUMENT_COMMENT_ADDED</th></tr>
+    <tr><td colspan="2">Occurs when staff add a comment to a reviewable document without changing who holds it.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": report_id
+"type": one of
+  <a href="/sdk/data-labs/#labreport">LabReport</a>
+  <a href="/sdk/data-imaging/#imagingreport">ImagingReport</a>
+  <a href="/sdk/data-referral/#referralreport">ReferralReport</a>
+  <a href="/sdk/data-uncategorized-clinical-document/">UncategorizedClinicalDocument</a></pre></td>
+      <td><pre>"report":
+  "id": report_id
+  "type": str, one of
+    "LabReport"
+    "ImagingReport"
+    "ReferralReport"
+    "UncategorizedClinicalDocument"
+"commented_at": datetime str
+"commented_by": <a href="/sdk/data-staff/#staff">Staff</a>
+  "type": str ("STAFF")
+  "id": staff_id
+  "name": str
+"comment": str
+"patient": <a href="/sdk/data-patient/#patient">Patient</a>
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">DOCUMENT_DELEGATED</th></tr>
+    <tr><td colspan="2">Occurs when staff select <b>SEND FOR SIGNATURE</b> to send a reviewable document to a provider, and again when the provider selects <b>SIGN FORM</b> and Canvas returns the signed form. It does not fire for <b>REASSIGN</b> or the card's reviewer and team dropdowns; those fire DOCUMENT_REASSIGNED. A signed form goes back to whoever sent it for signature. When that person can't take it, because they're the provider, are inactive, or can no longer see the patient, it goes to the staff member who created the document. When no one can take it, the form stays with the provider and this event doesn't fire. A DOCUMENT_REASSIGNED event fires for the same hand-off. The target is always the report. <code>document</code> holds the inbound document metadata when the report came in through Data Integration, and is null otherwise, such as for a document created in the chart or an electronic lab report. <code>delegated_by</code> is the sender, or the provider returning the signed form. <code>delegated_to</code> is the provider asked to sign, or the staff member the signed form returns to. <code>on_behalf_of</code> is the staff member who sent the form for signature, or, on a route-back, the staff member it returns to. <code>routed_back</code> is true when the signed form went back to its sender or creator. <code>comment</code> carries the comment left with the request. <code>signature_consent</code> is always false, because each staff member places only their own signature. <code>delegated_to_team</code> is null for these hand-offs.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": report_id
+"type": one of
+  <a href="/sdk/data-labs/#labreport">LabReport</a>
+  <a href="/sdk/data-imaging/#imagingreport">ImagingReport</a>
+  <a href="/sdk/data-referral/#referralreport">ReferralReport</a>
+  <a href="/sdk/data-uncategorized-clinical-document/">UncategorizedClinicalDocument</a></pre></td>
+      <td><pre>"report":
+  "id": report_id
+  "type": str, one of
+    "LabReport"
+    "ImagingReport"
+    "ReferralReport"
+    "UncategorizedClinicalDocument"
+"document":
   "id": document_id
   "channel": str
   "status": str
@@ -1786,6 +1913,10 @@ The `DOCUMENT_DELEGATED` event fires when an uncategorized clinical document's r
 "delegated_to": <a href="/sdk/data-staff/#staff">Staff</a> or <a href="/sdk/data-team/#team">Team</a>
   "type": str ("STAFF" or "TEAM")
   "id": staff_or_team_id
+  "name": str
+"delegated_to_team": <a href="/sdk/data-team/#team">Team</a>
+  "type": str ("TEAM")
+  "id": team_id
   "name": str
 "on_behalf_of": <a href="/sdk/data-staff/#staff">Staff</a>
   "type": str ("STAFF")
@@ -1859,10 +1990,11 @@ The `DOCUMENT_DELEGATED` event fires when an uncategorized clinical document's r
   </tbody>
 </table>
 
+<a id="condition_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">CONDITION_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a condition is updated for a patient.</td></tr>
+    <tr><td colspan="2">Occurs when a condition is updated for a patient, including when committing an <a href="/sdk/commands/#assess">Assess</a> command moves it onto or off the problem list.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2667,6 +2799,11 @@ To be notified when lab results (documents and individual records) are added to 
 
 The following events fire when a prescription's status changes during the e-prescribing lifecycle. These events always fire alongside a `PRESCRIPTION_CREATED` or `PRESCRIPTION_UPDATED` event. For example, when a prescription is first created, both `PRESCRIPTION_CREATED` and `PRESCRIPTION_OPENED` will fire. When a prescription's status is updated to "transmitted", both `PRESCRIPTION_UPDATED` and `PRESCRIPTION_TRANSMITTED` will fire.
 
+These events don't form one sequence that every prescription passes through. Which ones fire depends on how the prescription is sent:
+
+- Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`.
+- `PRESCRIPTION_RECEIVED`, `PRESCRIPTION_SIGNED`, `PRESCRIPTION_INQUEUE`, `PRESCRIPTION_TRANSMITTED`, and `PRESCRIPTION_DELIVERED` fire only for controlled-substance prescriptions, which Canvas sends through DrFirst for electronic prescribing of controlled substances (EPCS). Each time Canvas updates one of these prescriptions from DrFirst, it records only the most recent status DrFirst reports, so a prescription can skip some of these events. Don't rely on them arriving in a fixed order.
+
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_OPENED</th></tr>
@@ -2803,7 +2940,7 @@ The following events fire when a prescription's status changes during the e-pres
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_RECEIVED</th></tr>
-    <tr><td colspan="2">Occurs when a prescription has been received by the e-prescribing network.</td></tr>
+    <tr><td colspan="2">Occurs when DrFirst has received a controlled-substance prescription.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2822,7 +2959,7 @@ The following events fire when a prescription's status changes during the e-pres
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_SIGNED</th></tr>
-    <tr><td colspan="2">Occurs when a prescription has been signed.</td></tr>
+    <tr><td colspan="2">Occurs when DrFirst reports a controlled-substance prescription was signed.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2841,7 +2978,7 @@ The following events fire when a prescription's status changes during the e-pres
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_INQUEUE</th></tr>
-    <tr><td colspan="2">Occurs when a prescription is in queue for transmission.</td></tr>
+    <tr><td colspan="2">Occurs when DrFirst reports a controlled-substance prescription is in queue for transmission.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2860,7 +2997,7 @@ The following events fire when a prescription's status changes during the e-pres
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_TRANSMITTED</th></tr>
-    <tr><td colspan="2">Occurs when a prescription has been transmitted to the pharmacy.</td></tr>
+    <tr><td colspan="2">Occurs when DrFirst reports a controlled-substance prescription was transmitted to the pharmacy.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2879,7 +3016,7 @@ The following events fire when a prescription's status changes during the e-pres
 <table>
   <thead>
     <tr><th colspan="2">PRESCRIPTION_DELIVERED</th></tr>
-    <tr><td colspan="2">Occurs when a prescription has been delivered to the pharmacy.</td></tr>
+    <tr><td colspan="2">Occurs when DrFirst reports a controlled-substance prescription was delivered to the pharmacy. Non-controlled prescriptions reach ultimately accepted instead, which fires <code>PRESCRIPTION_ACCEPTED</code>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -2891,6 +3028,65 @@ The following events fire when a prescription's status changes during the e-pres
 "type": <a href='/sdk/data-prescription'>Prescription</a></pre></td>
       <td><pre>"patient":
    "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+#### Refill requests
+
+<table>
+  <thead>
+    <tr><th colspan="2">REFILL_REQUEST_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when Canvas receives a refill request from a pharmacy.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refill_request_id
+"type": <a href='/sdk/data-refill-request/#refillrequest'>RefillRequest</a></pre></td>
+      <td><pre>"patient":  # present only when the request is filed on a chart
+   "id": <a href='/sdk/data-patient/#patient'>pt_id</a></pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">REFILL_REQUEST_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when a refill request is updated, such as when it's reassigned or ignored.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refill_request_id
+"type": <a href='/sdk/data-refill-request/#refillrequest'>RefillRequest</a></pre></td>
+      <td><pre>"patient":  # present only when the request is filed on a chart
+   "id": <a href='/sdk/data-patient/#patient'>pt_id</a></pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">REFILL_REQUEST_ASSIGNEE_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when a refill request is assigned to a different staff member, including through the <a href="/sdk/effect-update-refill-request/"><code>UpdateRefillRequest</code></a> effect. It fires only when the assignee changes, not when a request is first received. The context holds the assignee from before the change. Its <code>id</code> is <code>null</code> when the request had no assignee. To read the new assignee, get the refill request and check its <a href="/sdk/data-refill-request/#refillrequest"><code>staff</code></a> attribute.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refill_request_id
+"type": <a href='/sdk/data-refill-request/#refillrequest'>RefillRequest</a></pre></td>
+      <td><pre>"previous":
+  "id": <a href='/sdk/data-staff/#staff'>staff_id</a> | null</pre></td>
     </tr>
   </tbody>
 </table>
@@ -2957,6 +3153,37 @@ Surescripts response events fire when the platform receives a response from Sure
 "type": <a href='/sdk/data-message/#message'>Message</a></pre></td>
       <td><pre>"patient":
    "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">MESSAGE_TEAM_ASSIGNED</th></tr>
+    <tr><td colspan="2">Occurs when a message is created with a team, and each time a message's team is assigned, changed, or cleared, including by the <a href='/sdk/effect-messages/#assignmessageteam'><code>AssignMessageTeam</code></a> effect. Deleting a team emits this event for each of its messages, with <code>team</code> set to null. A save that leaves the team unchanged does not emit it. <code>team</code> is null when the message was unassigned, and <code>previous_team</code> is null when it had no team before. <code>patient</code> is the chart the message is filed on. For a message a family member sent through <a href='/sdk/patient-portal/#family-portal-access'>family portal access</a>, <code>sender</code> is the family member's own patient id, or null when they have no chart of their own.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": message_id
+"type": <a href='/sdk/data-message/#message'>Message</a></pre></td>
+      <td><pre>"message": <a href='/sdk/data-message/#message'>Message</a>
+  "id": message_id
+  "sender": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> or <a href='/sdk/data-staff/'>Staff</a> who sent it
+  "recipient": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> or <a href='/sdk/data-staff/'>Staff</a> it was sent to
+  "read": datetime str | null
+"team": <a href='/sdk/data-team/'>Team</a> | null
+  "id": team_id
+  "name": str
+"previous_team": <a href='/sdk/data-team/'>Team</a> | null
+  "id": team_id
+  "name": str
+"patient": <a href='/sdk/data-patient/'>Patient</a>
+  "id": pt_id
+"assigned_at": datetime str</pre></td>
     </tr>
   </tbody>
 </table>
@@ -3079,10 +3306,11 @@ Surescripts response events fire when the platform receives a response from Sure
   </tbody>
 </table>
 
+<a id="note_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">NOTE_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content.</td></tr>
+    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content, and when a staff member changes its state, such as locking or signing it. <code>user.id</code> is the id of the note's <a href="/sdk/data-note/#note"><code>last_modified_by_staff</code></a>, so after a state change it identifies the staff member who made it. The context has no <code>user</code> when the note has no last editor.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3147,7 +3375,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">NOTE_SUPERVISING_PROVIDER_CHANGED</th></tr>
-    <tr><td colspan="2">Occurs when a note's supervising provider is changed. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider.</td></tr>
+    <tr><td colspan="2">Occurs when a note's supervising provider is changed, including changes made in the note header's provider form and by a <a href="/sdk/effect-notes/#update-note">Note update effect</a>. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider. The event fires after the change is saved, and the note header's supervising provider list has no search hook, so a plugin can't filter that list or block the change. To keep notes to an approved set of supervisors, respond with a Note update effect that sets the value back; see <a href="/sdk/effect-notes/#restricting-a-notes-supervising-provider">Restricting a note's supervising provider</a>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3263,7 +3491,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">LETTER_ACTION_EVENT_CREATED</th></tr>
-    <tr><td colspan="2">Occurs when a letter action event is created.</td></tr>
+    <tr><td colspan="2">Occurs when a letter is printed or faxed. A print fires it only after the letter's PDF renders, so a print that fails to render fires nothing. For a fax, <code>delivered_by_fax</code> on the target is still <code>None</code>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3281,7 +3509,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">LETTER_ACTION_EVENT_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a letter action event is updated.</td></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether a letter fax was delivered, and again if a later report changes the outcome or its message. See <a href="/sdk/data-fax/#delivery-status">delivery status</a>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3291,6 +3519,195 @@ Surescripts response events fire when the platform receives a response from Sure
     <tr>
       <td><pre>"id": letter_action_event_id
 "type": <a href='/sdk/data-letter-action-event/'>LetterActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+#### Faxed Documents
+
+Canvas records an action event each time a note, referral, imaging order, lab order, or integration task is faxed, including faxes a plugin sends with the [Fax Note effect](/sdk/effect-notes/#fax-note). Letters have their own [letter action events](#letters).
+
+- The `_CREATED` event fires when the fax is submitted. `delivered_by_fax` on the target is still `None`.
+- The `_UPDATED` event fires when the faxing service reports the outcome. Read `delivered_by_fax` and `fax_result_msg` on the target; see [delivery status](/sdk/data-fax/#delivery-status).
+
+A later report that changes the outcome or its message fires `_UPDATED` again, so a plugin that retries failed faxes should retry each action event only once.
+
+<table>
+  <thead>
+    <tr><th colspan="2">NOTE_ACTION_EVENT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when a note is faxed.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": note_action_event_id
+"type": <a href='/sdk/data-fax/#noteactionevent'>NoteActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">NOTE_ACTION_EVENT_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether a note fax was delivered.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": note_action_event_id
+"type": <a href='/sdk/data-fax/#noteactionevent'>NoteActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">REFERRAL_ACTION_EVENT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when a referral is faxed.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": referral_action_event_id
+"type": <a href='/sdk/data-fax/#referralactionevent'>ReferralActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">REFERRAL_ACTION_EVENT_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether a referral fax was delivered.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": referral_action_event_id
+"type": <a href='/sdk/data-fax/#referralactionevent'>ReferralActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">IMAGING_ORDER_ACTION_EVENT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when an imaging order is faxed.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": imaging_order_action_event_id
+"type": <a href='/sdk/data-fax/#imagingorderactionevent'>ImagingOrderActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">IMAGING_ORDER_ACTION_EVENT_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether an imaging order fax was delivered.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": imaging_order_action_event_id
+"type": <a href='/sdk/data-fax/#imagingorderactionevent'>ImagingOrderActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">LAB_ORDER_ACTION_EVENT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when a lab order is faxed.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": lab_order_action_event_id
+"type": <a href='/sdk/data-fax/#laborderactionevent'>LabOrderActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">LAB_ORDER_ACTION_EVENT_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether a lab order fax was delivered.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": lab_order_action_event_id
+"type": <a href='/sdk/data-fax/#laborderactionevent'>LabOrderActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">INTEGRATION_TASK_ACTION_EVENT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when an integration task is faxed.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": integration_task_action_event_id
+"type": <a href='/sdk/data-fax/#integrationtaskactionevent'>IntegrationTaskActionEvent</a></pre></td>
+      <td><pre>empty</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">INTEGRATION_TASK_ACTION_EVENT_UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when the faxing service reports whether an integration task fax was delivered.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": integration_task_action_event_id
+"type": <a href='/sdk/data-fax/#integrationtaskactionevent'>IntegrationTaskActionEvent</a></pre></td>
       <td><pre>empty</pre></td>
     </tr>
   </tbody>
@@ -3320,7 +3737,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">OBSERVATION_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when an observation is updated.</td></tr>
+    <tr><td colspan="2">Occurs when an observation is updated. An <a href='/sdk/effect-observation/#update--effect'>Observation <code>update()</code> effect</a> that changes nothing doesn't send this event.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3332,6 +3749,90 @@ Surescripts response events fire when the platform receives a response from Sure
 "type": <a href='/sdk/data-observation/#observation'>Observation</a></pre></td>
       <td><pre>"patient":
    "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+#### Portal Invitations
+
+These events follow a patient portal invite or password reset link through its life. Each one targets the link's <a href='/sdk/data-portal-invitation/#portalinvitation'>PortalInvitation</a> record. They don't fire for portal notification links.
+
+<table>
+  <thead>
+    <tr><th colspan="2">PORTAL_INVITATION_CREATED</th></tr>
+    <tr><td colspan="2">Occurs when Canvas sends a portal invite or password reset link, or when a plugin mints one with <a href='/sdk/utils/#getting-a-patient-portal-login-link'><code>patient_portal_http.get_login_url()</code></a>. Canvas fires the event for a link it sends only after the text or email is accepted for delivery. If the send fails, or the patient has no phone number or email, the link's PortalInvitation record still exists but no event fires. A family member's or representative's invite or reset link goes to each email address and phone number Canvas has for them, and the event fires once for the link when at least one send is accepted. A minted link fires the event right away, because Canvas doesn't know whether the plugin delivers it.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": portal_invitation_id
+"type": <a href='/sdk/data-portal-invitation/#portalinvitation'>PortalInvitation</a></pre></td>
+      <td><pre>"user_dbid": int, the dbid of the <a href='/sdk/data-canvasuser/'>CanvasUser</a> the link signs in
+"patient_id": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> whose login it is, or null for a representative's login
+"origin": str, <code>native</code> when Canvas sent the link by SMS or email, or <code>utility</code> when it was minted for someone else to deliver</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+{% include alert.html type="warning" content="A handler for <code>PORTAL_INVITATION_CREATED</code> can't return <code>SendInviteEffect</code>. Sending an invite creates a new link, which would fire the event again. When a plugin returns that effect for this event, Canvas drops all the effects the plugin returned for it." %}
+
+<table>
+  <thead>
+    <tr><th colspan="2">PORTAL_INVITATION_OPENED</th></tr>
+    <tr><td colspan="2">Occurs the first time the link is opened successfully. Later opens of the same link don't send it again.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": portal_invitation_id
+"type": <a href='/sdk/data-portal-invitation/#portalinvitation'>PortalInvitation</a></pre></td>
+      <td><pre>"user_dbid": int, the dbid of the <a href='/sdk/data-canvasuser/'>CanvasUser</a> the link signs in
+"patient_id": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> whose login it is, or null for a representative's login</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">PORTAL_INVITATION_CLAIMED</th></tr>
+    <tr><td colspan="2">Occurs when the link is used to set a password.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": portal_invitation_id
+"type": <a href='/sdk/data-portal-invitation/#portalinvitation'>PortalInvitation</a></pre></td>
+      <td><pre>"user_dbid": int, the dbid of the <a href='/sdk/data-canvasuser/'>CanvasUser</a> the link signs in
+"patient_id": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> whose login it is, or null for a representative's login</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">PORTAL_INVITATION_REJECTED</th></tr>
+    <tr><td colspan="2">Occurs when someone opens the link and Canvas can't use it. <code>reason</code> says why, and is also stored on the invitation's <code>last_rejection_reason</code>. Reopening a link that was already used to set a password sends <code>already_claimed</code>, and a link that lapsed without being claimed sends <code>expired</code>. Either way, the patient sees the same expired-link screen.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": portal_invitation_id
+"type": <a href='/sdk/data-portal-invitation/#portalinvitation'>PortalInvitation</a></pre></td>
+      <td><pre>"user_dbid": int, the dbid of the <a href='/sdk/data-canvasuser/'>CanvasUser</a> the link signs in
+"patient_id": str | null, the id of the <a href='/sdk/data-patient/'>Patient</a> whose login it is, or null for a representative's login
+"reason": str, a <a href='/sdk/data-portal-invitation/#portalinvitationrejectionreason'>PortalInvitationRejectionReason</a> value: <code>expired</code>, <code>different_account</code>, or <code>already_claimed</code></pre></td>
     </tr>
   </tbody>
 </table>
@@ -3377,6 +3878,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">PROTOCOL_OVERRIDE_DELETED</th></tr>
+    <tr><td colspan="2">This event does not fire. When a protocol override is removed, Canvas sends <code>PROTOCOL_OVERRIDE_UPDATED</code> instead, and the override's <code>deleted</code> field is <code>true</code>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -4064,6 +4566,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4091,6 +4595,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4118,6 +4624,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4166,6 +4674,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4193,6 +4703,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4220,6 +4732,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4247,6 +4761,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4274,6 +4790,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4301,6 +4819,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4328,6 +4848,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4355,6 +4877,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4382,6 +4906,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4409,6 +4935,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4436,6 +4964,8 @@ class FollowUpDateInPlan(BaseHandler):
     "input": str
     "date": str
   "comments": str
+  "category_type": str
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -4459,8 +4989,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5006,8 +5535,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5048,8 +5576,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5090,8 +5617,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5132,8 +5658,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5174,8 +5699,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5216,8 +5740,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5659,8 +6182,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -5686,6 +6208,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5723,6 +6247,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5756,6 +6282,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5784,6 +6312,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5812,6 +6342,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5861,6 +6393,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5889,6 +6423,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5917,6 +6453,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5945,6 +6483,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -5973,6 +6513,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6001,6 +6543,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6029,6 +6573,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6057,6 +6603,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6085,6 +6633,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6113,6 +6663,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6141,6 +6693,8 @@ class FollowUpDateInPlan(BaseHandler):
   "approximate_date_of_onset":
     "input": str
     "date": str
+  "show_in_problem_list": bool
+  "category_domain": str
   "background": str
   "status": str
   "narrative": str
@@ -6167,8 +6721,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[<a href='#conditionsearchresult'>ConditionSearchResult</a>]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -6519,8 +7072,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -6906,8 +7458,7 @@ class FollowUpDateInPlan(BaseHandler):
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -7836,8 +8387,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -8272,8 +8822,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_id
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -8666,8 +9215,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_id
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -10092,8 +10640,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -10451,8 +10998,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -10493,8 +11039,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -10894,8 +11439,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -10936,8 +11480,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -11365,8 +11908,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -11407,8 +11949,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -12610,8 +13151,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -12652,8 +13192,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -12694,8 +13233,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -12736,8 +13274,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -13059,8 +13596,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -13101,8 +13637,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -13531,8 +14066,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -14009,8 +14543,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -14051,8 +14584,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -14093,8 +14625,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -14480,8 +15011,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -14979,8 +15509,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15021,8 +15550,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15063,8 +15591,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15105,8 +15632,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15428,8 +15954,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15470,8 +15995,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -15976,8 +16500,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -16018,8 +16541,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -16060,8 +16582,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -16447,11 +16968,647 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[<a href='#medicationsearchresult'>MedicationSearchResult</a>]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
+
+#### Order DME Command
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_COMMIT</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_DELETE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_ENTER_IN_ERROR</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__AVAILABLE_ACTIONS</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"actions":
+  "name": string
+"user":
+  "staff": staff_id
+</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_VALIDATION</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_EXECUTE_ACTION</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_ORIGINATE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_INSERTED_INTO_NOTE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__POST_UPDATE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_COMMIT</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_DELETE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_ENTER_IN_ERROR</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_EXECUTE_ACTION</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_ORIGINATE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME_COMMAND__PRE_UPDATE</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"fields":
+  "item": dict
+  "indications": list[dict]
+  "quantity": int
+  "length_of_need": str
+  "send_to": dict
+  "ordering_provider": dict
+"note":
+  "uuid": note_id
+"patient":
+  "id": pt_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__INDICATIONS__POST_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}
+"results": list[dict]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__INDICATIONS__PRE_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__ITEM__POST_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}
+"results": list[dict]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__ITEM__PRE_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__ORDERING_PROVIDER__POST_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}
+"results": list[dict]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__ORDERING_PROVIDER__PRE_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__SEND_TO__POST_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}
+"results": list[dict]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">ORDER_DME__SEND_TO__PRE_SEARCH</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": command_uuid
+"type": <a href='/sdk/data-command/'>Command</a></pre></td>
+      <td><pre>"search_term": str
+"user": {
+  "staff": staff_key
+}</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+Each pair of search events fires when a user searches in one of the command's fields:
+
+- `ORDER_DME__ITEM__*`: the item field, which searches the DME formulary.
+- `ORDER_DME__INDICATIONS__*`: the **Indications** field, which searches ICD-10 conditions.
+- `ORDER_DME__SEND_TO__*`: the **Send to** field, which searches for a supplier.
+- `ORDER_DME__ORDERING_PROVIDER__*`: the ordering provider field, which searches active staff who can prescribe.
+
+Reply to a `PRE_SEARCH` event with an [`AUTOCOMPLETE_SEARCH_RESULTS`](/sdk/effects/) effect to supply the results; returning nothing runs the normal search. Reply to a `POST_SEARCH` event with the same effect to replace or annotate the results.
+
+In `POST_SEARCH` events, each entry in `results` has `text`, `value`, `disabled`, `description`, `annotations`, and `extra` keys:
+
+- **Item results:** `text` is the product name, `annotations` holds the product's code system and code (for example, `HCPCS E0114`), and `extra` holds `dme_product_id`, `code`, and `code_system`. `code_system` is `HCPCS` or `INTERNAL`. The `value` and `extra.dme_product_id` IDs are Canvas's internal product IDs, not the external ID that the `OrderDmeCommand` `dme_product_id` parameter takes.
+
+  ```json
+  {
+    "text": "Standard wheelchair",
+    "disabled": false,
+    "description": null,
+    "annotations": ["HCPCS K0001"],
+    "extra": {
+      "dme_product_id": 12,
+      "code": "K0001",
+      "code_system": "HCPCS"
+    },
+    "value": "12"
+  }
+  ```
+
+  A product with no code has `null` in `annotations`.
+
+- **Ordering provider results:** `text` is the staff member's name with credentials. `value` is Canvas's internal staff ID, not the [Staff](/sdk/data-staff/#staff) `id` that the `OrderDmeCommand` `ordering_provider_key` parameter takes.
+
+  ```json
+  {
+    "text": "Jane Smith MD",
+    "disabled": false,
+    "description": null,
+    "annotations": null,
+    "extra": null,
+    "value": 42
+  }
+  ```
+
+- **Supplier results:** `text` is the supplier's name, `description` summarizes the supplier's phone, fax, and address, and `extra.contact` holds the contact record. Canvas searches suppliers in any specialty, using the service-area ZIP codes of the user's primary practice location.
+
+  ```json
+  {
+    "text": "Pacific Mobility (Pacific Mobility Supply), Durable Medical Equipment",
+    "disabled": false,
+    "description": "Phone: (415) 555-0142 Fax: (415) 555-0143 Address: 2037 Irving St, San Francisco, CA 94122",
+    "annotations": null,
+    "extra": {
+      "contact": {
+        "id": 8703,
+        "firstName": "Pacific",
+        "lastName": "Mobility",
+        "practiceName": "Pacific Mobility Supply",
+        "specialty": "Durable Medical Equipment",
+        "businessPhone": "4155550142",
+        "businessFax": "4155550143",
+        "businessAddress": "2037 Irving St, San Francisco, CA 94122",
+        "composeAddress": "2037 Irving St, San Francisco, CA 94122",
+        "notes": null,
+        "score": 0
+      }
+    },
+    "value": "8703"
+  }
+  ```
+
+  When the order is signed, Canvas saves the supplier from the selected result's `extra.contact`.
 
 #### Perform Command
 
@@ -16834,8 +17991,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -17207,8 +18363,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -18449,8 +19604,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -18491,8 +19645,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -18533,8 +19686,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[<a href='#medicationsearchresult'>MedicationSearchResult</a>]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -18575,8 +19727,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -18617,8 +19768,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -19004,8 +20154,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -19393,8 +20542,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -19878,8 +21026,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -19920,8 +21067,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -19962,8 +21108,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -20004,8 +21149,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -20657,8 +21801,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -20699,8 +21842,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -21991,8 +23133,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22033,8 +23174,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22075,8 +23215,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22117,8 +23256,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22159,8 +23297,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22546,8 +23683,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -22912,8 +24048,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -23313,8 +24448,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -23707,8 +24841,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -24100,8 +25233,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -24508,8 +25640,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -24881,8 +26012,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -25310,8 +26440,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -25767,8 +26896,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -25809,8 +26937,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -26202,8 +27329,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -26244,8 +27370,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -26694,8 +27819,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -27017,8 +28141,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -27059,8 +28182,7 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"search_term": str
 "user": {
   "staff": staff_key
-}
-"results": list[dict]</pre></td>
+}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -28049,7 +29171,8 @@ shape only; dynamic per-field entries appear alongside.
     <tr>
       <td><pre>patient_id</pre></td>
       <td><pre><a href='/sdk/data-patient/'>Patient</a></pre></td>
-      <td><pre>"slots_by_provider": {provider: {date: [{"start", "end"}]}} (JSON string)</pre></td>
+      <td><pre>"slots_by_provider": str, JSON
+    {provider: {date: [{"start", "end"}]}}</pre></td>
     </tr>
   </tbody>
 </table>
@@ -28199,7 +29322,7 @@ shape only; dynamic per-field entries appear alongside.
 <table>
   <thead>
     <tr><th colspan="3">PATIENT_PORTAL__DOCUMENT_DOWNLOADED</th></tr>
-    <tr><td colspan="3">Occurs when a patient downloads a clinical document from the Patient Portal. Use it to keep your own record of what a patient has received, such as whether they downloaded their after-visit summary. The event is queued asynchronously once the document is generated, so a handler can't delay or block the download. A signed-in patient downloads the after-visit summary of their own locked note at <code>/app/note/&lt;note_id&gt;/aftervisitsummary</code>, so a plugin can link a patient to their summary. Any other note ID returns a 404 error.</td></tr>
+    <tr><td colspan="3">Occurs when a patient downloads a clinical document from the Patient Portal. Use it to keep your own record of what a patient has received, such as an after-visit summary or a lab requisition. The event is queued asynchronously once the document is generated, so a handler can't delay or block the download. See <a href='/sdk/patient-portal/#track-document-downloads'>Track Document Downloads</a> for the documents that fire it and the context each one carries.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -28210,8 +29333,42 @@ shape only; dynamic per-field entries appear alongside.
     <tr>
       <td><pre>patient_id</pre></td>
       <td><pre><a href='/sdk/data-patient/'>Patient</a></pre></td>
-      <td><pre>"document": str["after_visit_summary"]
-"note_id": str</pre></td>
+      <td><pre>"document": str, one of
+    "after_visit_summary"
+    "lab_requisition"
+    "imaging_requisition"
+"note_id": str, the <a href='/sdk/data-note/#note'>Note</a> id
+    (after_visit_summary only)
+"order_id": str, the <a href='/sdk/data-labs/#laborder'>LabOrder</a> or
+    <a href='/sdk/data-imaging/#imagingorder'>ImagingOrder</a> id
+    (requisitions only)</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="3">PATIENT_PORTAL__GET_LOGIN_EMAIL</th></tr>
+    <tr><td colspan="3">Occurs each time Canvas emails a patient a portal login link: an invite or password reset sent from the patient's profile, a <a href='/sdk/patient-portal/#send-invite'><code>SendInviteEffect</code></a>, or a login link the patient requests from the portal login page. Return a <a href='/sdk/patient-portal/#customize-the-login-email'><code>LoginEmailContent</code></a> effect to replace the email's subject and body. See <a href='/sdk/patient-portal/#customize-the-login-email'>Customize the Login Email</a>.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Target type</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>patient_id</pre></td>
+      <td><pre><a href='/sdk/data-patient/'>Patient</a></pre></td>
+      <td><pre>"link_type": str, one of
+    "invite"
+    "reset"
+"login_url": str
+"practice_location_id": str,
+    the <a href='/sdk/data-practicelocation/'>PracticeLocation</a> id
+    the email is sent from
+"default_subject": str
+"default_body": str, HTML</pre></td>
     </tr>
   </tbody>
 </table>
@@ -28233,6 +29390,46 @@ shape only; dynamic per-field entries appear alongside.
       <td><pre>"login_method": str["credentials" |
                     "access_token" |
                     "registration"]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="patient_portal__widget_configuration"></a>
+<table>
+  <thead>
+    <tr><th colspan="3">PATIENT_PORTAL__WIDGET_CONFIGURATION</th></tr>
+    <tr><td colspan="3">Occurs when the Patient Portal landing page loads. See <a href="{% link _guides/custom-landing-page.md %}" target="_blank">Tailoring Portal Landing Page</a> for examples of how to use this event.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Target type</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>patient_id</pre></td>
+      <td><pre><a href='/sdk/data-patient/'>Patient</a></pre></td>
+      <td><pre>None</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="patient_portal__get_theme_configuration"></a>
+<table>
+  <thead>
+    <tr><th colspan="3">PATIENT_PORTAL__GET_THEME_CONFIGURATION</th></tr>
+    <tr><td colspan="3">Occurs when a Patient Portal page loads, including the login page. Return a <code>PatientPortalTheme</code> effect to theme the portal. See <a href='/sdk/patient-portal/#theme-the-patient-portal'>Theme the Patient Portal</a>.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Target type</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>None</pre></td>
+      <td><pre>None</pre></td>
+      <td><pre>"business_line_id": str | null</pre></td>
     </tr>
   </tbody>
 </table>
@@ -28644,6 +29841,23 @@ This `user` context is available in an `ActionButton`'s `visible()` and `handle(
   </tbody>
 </table>
 
+### Note Custom Content
+
+<table>
+  <thead>
+    <tr><th colspan="2">NOTE__GET_CUSTOM_CONTENT</th></tr>
+    <tr><td colspan="2">Occurs when a note renders on an instance in the <a href='/product-updates/note-revamp/'>revamped note beta program</a>. Plugins respond with custom content blocks to show above the note body or inside a note section. See the <a href='/sdk/effect-note-custom-content/'>Note Custom Content effect</a> for usage details.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td colspan="2">Target</td>
+    </tr>
+    <tr>
+      <td colspan="2"><pre>note_id</pre></td>
+    </tr>
+  </tbody>
+</table>
+
 ### Note Footer Configuration
 
 <table>
@@ -28752,6 +29966,57 @@ For more information on these events, see <a href="/sdk/handlers-applications" t
     </tr>
   </tbody>
 </table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">APPLICATION__ON_CONTEXT_CHANGE</th></tr>
+    <tr><td colspan="2">Occurs when a user navigates to a different URL while an application is open. Currently supported for revenue workflows.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>application_id</pre></td>
+      <td><pre>
+  "url": str
+  "patient":
+    "id": str
+  "user":
+    "id": str
+    "type": <a href='/sdk/data-staff/'>Staff</a> | <a href='/sdk/data-patient/'>Patient</a>
+  "claim": (optional)
+    "id": str
+  "claim_queue": (optional)
+    "dbid": str</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">APPLICATION__GET_NOTIFICATION_BADGE</th></tr>
+    <tr><td colspan="2">Occurs when Canvas loads applications and requests the current notification badge count. Respond by overriding <code>compute_notification_badge()</code> on your <a href="/sdk/handlers-applications/#notification-badges">Application</a> handler.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>application_id</pre></td>
+      <td><pre>
+  "staff":
+    "id": str
+    "type": <a href='/sdk/data-staff/'>Staff</a>
+  "patient":
+    "id": str
+    "type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
+    </tr>
+  </tbody>
+</table>
+
 
 ### Payment Processor Events
 
@@ -28907,58 +30172,6 @@ Apart from `success` and `error`, every value arrives as a string or `null`, inc
 "payment_card_id": str   # echoed, a <a href='/sdk/data-payment-card/'>PaymentCard</a> id under Stripe
 "claim_id": str          # echoed, a <a href='/sdk/data-claim/'>Claim</a> id, null when none
 "amount": str            # echoed, the dollar amount submitted</pre></td>
-    </tr>
-  </tbody>
-</table>
-
-### Patient Portal Events
-
-<table>
-  <thead>
-    <tr><th colspan="2">APPLICATION__ON_CONTEXT_CHANGE</th></tr>
-    <tr><td colspan="2">Occurs when a user navigates to a different URL while an application is open. Currently supported for revenue workflows.</td></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Target</td>
-      <td>Context object</td>
-    </tr>
-    <tr>
-      <td><pre>application_id</pre></td>
-      <td><pre>
-  "url": str
-  "patient":
-    "id": str
-  "user":
-    "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a> | <a href='/sdk/data-patient/'>Patient</a>
-  "claim": (optional)
-    "id": str
-  "claim_queue": (optional)
-    "dbid": str</pre></td>
-    </tr>
-  </tbody>
-</table>
-
-<table>
-  <thead>
-    <tr><th colspan="2">APPLICATION__GET_NOTIFICATION_BADGE</th></tr>
-    <tr><td colspan="2">Occurs when Canvas loads applications and requests the current notification badge count. Respond by overriding <code>compute_notification_badge()</code> on your <a href="/sdk/handlers-applications/#notification-badges">Application</a> handler.</td></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Target</td>
-      <td>Context object</td>
-    </tr>
-    <tr>
-      <td><pre>application_id</pre></td>
-      <td><pre>
-  "staff":
-    "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a>
-  "patient":
-    "id": str
-    "type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
     </tr>
   </tbody>
 </table>
@@ -29221,7 +30434,7 @@ For more information on these events, see <a href="/sdk/sso/" target="_blank">SS
     </tr>
     <tr>
       <td>PLUGIN_UPDATED</td>
-      <td>A plugin is enabled or when the plugin code has changed. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
+      <td>A plugin is enabled, its code changes, or <code>canvas config set</code> or <code>canvas config unset</code> through Canvas Platform changes one of its <a href="/sdk/secrets/#configuring-variables-from-the-cli">variables</a>. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
     </tr>
     <tr>
       <td>PATIENT_PROFILE__ADD_PHARMACY__POST_SEARCH</td>
@@ -29266,10 +30479,6 @@ For more information on these events, see <a href="/sdk/sso/" target="_blank">SS
 "results": list[dict]
 "user":
     "staff": str</pre></td>
-    </tr>
-    <tr>
-      <td>PATIENT_PORTAL__WIDGET_CONFIGURATION</td>
-      <td>Patient Portal landing page is loading. See <a href="{% link _guides/custom-landing-page.md %}" target="_blank">Tailoring Portal Landing Page</a> for examples of how to use this event.</td>
     </tr>
     <tr>
       <td>PATIENT_METADATA__GET_ADDITIONAL_FIELDS</td>
