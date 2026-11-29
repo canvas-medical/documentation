@@ -441,7 +441,7 @@ Returns a single medication object with the same fields as a search result, incl
 
 An id that doesn't match a medication returns a `404` status code.
 
-#### `GET /fdb/multi-grouped-medication/{med_medication_ids}/` — look up by multiple FDB codes
+#### `GET /fdb/multi-grouped-medication/{med_medication_ids}/`: look up by multiple FDB codes
 
 Fetch several medications by FDB code in one request.
 
@@ -460,7 +460,7 @@ response_json = ontologies_http.get_json(
 
 Returns a list of medication objects shaped like the single lookup above. The list leaves out ids that don't match a medication, and its order can differ from the order of the ids you pass, so match results to your ids by `med_medication_id`.
 
-#### `GET /fdb/standard-sig/{med_medication_id}/` — get a medication's standard sig
+#### `GET /fdb/standard-sig/{med_medication_id}/`: get a medication's standard sig
 
 Fetch only FDB's standard sig for a medication, without the rest of its details. The search and lookup endpoints above return the same value as `standard_sig`.
 
