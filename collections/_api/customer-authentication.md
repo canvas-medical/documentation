@@ -55,8 +55,8 @@ Your application can prove its identity with a short-lived JSON Web Token (JWT) 
 Before you begin, you need:
 
 - An application registered with the `client-credentials` grant type, as described in [Registering a third-party application on Canvas](#registering-a-third-party-application-on-canvas).
-- A signing key pair: an EC key on the P-384 curve, which signs with `ES384`, or an RSA key, which signs with `RS384`. Canvas accepts no other signing algorithms.
-- A JSON Web Key Set (JWKS) URL that serves your public key over HTTPS from a public address. Give each key in the set a `kid` (key ID).
+- A signing key pair: an EC key on the P-384 curve, which signs with `ES384`, or an RSA key, which signs with `RS384`.
+- A JSON Web Key Set (JWKS) URL that serves your public key over HTTPS. Give each key in the set a `kid` (key ID).
 
 #### Add your JWKS URL to the application
 
@@ -67,11 +67,7 @@ You add the JWKS URL after you register the application, because the registratio
 3. In **JSON Web Key Set URL**, enter your JWKS URL, such as `https://your-app.example.com/.well-known/jwks.json`.
 4. Select **Save**.
 
-Canvas fetches the key set from this URL each time it verifies an assertion, so a key you add to or remove from the set takes effect without changing the application. Canvas fetches it only under these conditions:
-
-- The URL uses `https`, and its host resolves only to public IP addresses. Canvas refuses a URL that resolves to any non-public address, such as a private or loopback address.
-- The URL returns the key set directly with `200 OK`. Canvas doesn't follow redirects.
-- The full response arrives within 5 seconds and is no larger than 64 KB.
+Canvas fetches the key set from this URL each time it verifies an assertion, so a key you add to or remove from the set takes effect without changing the application.
 
 #### Build the client assertion
 
@@ -93,9 +89,7 @@ The JWT must carry these claims:
 | `exp` | The expiration time, in seconds since the Unix epoch. Set it no more than five minutes after you create the assertion. |
 | `jti` | A unique identifier for this assertion, up to 255 characters, such as a random UUID. |
 
-Canvas rejects an assertion that is missing any of these claims. When it checks `exp`, and `iat` or `nbf` if you include them, Canvas allows up to 30 seconds of clock difference between your system and your Canvas instance. Canvas also rejects an assertion whose `exp` is more than 10 minutes in the future: the five-minute limit plus five minutes for clock difference.
-
-Canvas accepts each `jti` only once, to prevent replay. It remembers a `jti` until five minutes after the assertion's `exp`, so create a new assertion with a new `jti` for every token request.
+Include every claim in the table. Create a new assertion with a new `jti` for every token request.
 
 #### Request a token
 
@@ -110,7 +104,7 @@ curl --request POST '{YOUR_CANVAS_EHR_INSTANCE}/auth/token/' \
 --data-urlencode 'scope={SCOPES}'
 ```
 
-The `client_assertion_type` must be `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`. Canvas returns `400 Bad Request` with an `invalid_request` error for any other value. The response matches a client credentials response that used a client secret. The same [scope rules](#scopes) apply.
+Set `client_assertion_type` to `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`. The response matches a client credentials response that used a client secret. The same [scope rules](#scopes) apply.
 
 The following Python example builds the assertion with [PyJWT](https://pyjwt.readthedocs.io/) and requests a token. It needs the `pyjwt`, `cryptography`, and `requests` packages, and reads the private key from a PEM file:
 
@@ -152,16 +146,6 @@ response = requests.post(
 response.raise_for_status()
 access_token = response.json()["access_token"]
 ```
-
-If Canvas can't verify the assertion, it responds with `401 Unauthorized` and an `invalid_client` error. Check these causes:
-
-- The `iss` doesn't match a registered `Client ID`, or `sub` differs from `iss`.
-- The application has no **JSON Web Key Set URL**, or a `jku` header doesn't match it.
-- Canvas can't fetch the key set. For example, the URL isn't `https`, resolves to a non-public address, redirects, takes longer than 5 seconds, or returns more than 64 KB.
-- The key set has no signing key with the assertion's `kid`.
-- The signature doesn't verify, or the JWT uses an algorithm other than `ES384` or `RS384`.
-- The `aud` isn't the token endpoint URL, a required claim is missing, the assertion expired more than 30 seconds ago, or its `exp` is more than 10 minutes in the future.
-- The `jti` was already used.
 
 ## Authorization Code
 
