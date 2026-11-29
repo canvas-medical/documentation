@@ -730,7 +730,14 @@ Returns a page of matching conditions in `results`, with the total match count i
 }
 ```
 
-Each result's `end_effective_date` is the last day that result is valid (`YYYY-MM-DD`), or `null` while the result is current, so a `date` on its end date still returns it. One code can return several results: one for each SNOMED mapping, plus an end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one. A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
+Each result's `end_effective_date` is the last day that result is valid (`YYYY-MM-DD`), or `null` while the result is current. A `date` on the end date still returns the result.
+
+One code can return several results:
+
+- One result for each SNOMED mapping.
+- An end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one.
+
+A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
 
 When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
 
