@@ -66,8 +66,8 @@ full_name_and_specialty = service_provider.full_name_and_specialty
 
 ```
 
-For a practice or organization with no personal name, `full_name` returns its `practice_name`. This
-is also the `text` that [`as_search_result`](#search-results) shows in a provider search.
+For a practice or organization with no personal name, [`as_search_result`](#search-results) shows
+its `practice_name` as the `text` of a provider search result.
 
 ## Service Provider
 
@@ -86,6 +86,7 @@ is also the `text` that [`as_search_result`](#search-results) shows in a provide
 | business_address     | String  |                                                                             |
 | specialty            | String  | Free text                                                                   |
 | practice_name        | String  | Practice or organization name                                               |
+| full_name            | String (computed) | `first_name` and `last_name`, or `practice_name` when both are empty |
 | notes                | String  |                                                                             |
 | is_active            | Boolean | `False` once deactivated; the provider is kept, not deleted                  |
 | npi                  | String  | 10 digits                                                                   |
