@@ -183,16 +183,16 @@ for question in test.questions.all():
 
 Each practice location can have its own account number with a lab partner, and staff at that location can have their own account numbers under it. When Canvas sends an electronic lab order to Health Gorilla, it fills in two account numbers from these records:
 
-- **Organization account number:** the account number for the lab partner and the note's practice location. If the location has none, Canvas uses the lab partner's `default_lab_account_number`.
+- **Organization account number:** the account number for the lab partner and the note's practice location. If the location has none, Canvas uses the lab partner's [`default_lab_account_number`](#labpartner).
 - **Practitioner account number:** a staff account number under that location account that applies to all staff at the location or to the ordering provider. If none applies, Canvas uses the organization account number.
 
 A plugin can read these records to choose the account numbers it returns in a [`HealthGorillaLabOrderOverride`](/sdk/effect-health-gorilla-lab-order-override/) effect, which takes precedence over these defaults.
 
 Three models hold these account numbers:
 
-- `PracticeLocationLabAccountNumber`: a practice location's account number with a lab partner. A location has at most one per lab partner.
-- `StaffLabAccountNumber`: a staff account number under a practice location's account. It applies to every staff member at the location when `use_for_all_staff_at_location` is `True`, and otherwise to the staff members linked to it.
-- `StaffLabAccountNumberStaff`: the link between a `StaffLabAccountNumber` and each staff member it's assigned to.
+- [`PracticeLocationLabAccountNumber`](#practicelocationlabaccountnumber): a practice location's account number with a lab partner. A location has at most one per lab partner.
+- [`StaffLabAccountNumber`](#stafflabaccountnumber): a staff account number under a practice location's account. It applies to every staff member at the location when `use_for_all_staff_at_location` is `True`, and otherwise to the staff members linked to it.
+- [`StaffLabAccountNumberStaff`](#stafflabaccountnumberstaff): the link between a `StaffLabAccountNumber` and each staff member it's assigned to.
 
 ### Basic usage
 
@@ -228,7 +228,7 @@ if location_account:
             log.info(f"{staff_account.account_number}: {', '.join(names)}")
 ```
 
-`staff.lab_account_numbers` returns only the staff account numbers linked to that staff member. A staff account number with `use_for_all_staff_at_location` set to `True` also applies to staff members it isn't linked to. To find every staff account number that applies to a staff member at a practice location:
+[`staff.lab_account_numbers`](/sdk/data-staff/#staff) returns only the staff account numbers linked to that staff member. A staff account number with `use_for_all_staff_at_location` set to `True` also applies to staff members it isn't linked to. To find every staff account number that applies to a staff member at a practice location:
 
 ```python
 from django.db.models import Q
@@ -236,7 +236,7 @@ from django.db.models import Q
 from canvas_sdk.v1.data.lab import StaffLabAccountNumber
 from canvas_sdk.v1.data.staff import Staff
 
-staff = Staff.objects.get(id="your-staff-key-here")
+staff = Staff.objects.get(id="your-staff-id-here")
 
 staff_accounts = StaffLabAccountNumber.objects.filter(
     Q(use_for_all_staff_at_location=True) | Q(staff=staff),
