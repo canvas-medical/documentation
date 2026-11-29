@@ -103,8 +103,8 @@ The `ActionButton` class defines several locations where the button can be place
 | `CHART_SUMMARY_FAMILY_HISTORY_SECTION`      | The button will appear in the Family History section of the chart summary.      |
 | `CHART_SUMMARY_CODING_GAPS_SECTION`         | The button will appear in the Coding Gaps section of the chart summary.         |
 | `NOTE_BODY_AUTOMATION`                      | The button appears as an entry in the note body's "/" (slash) command list while a clinician documents a note. |
-| `CLAIM_QUEUE_HEADER`                        | The button appears at the top of a claim queue in Revenue, next to **Batch actions**. See [Claim buttons](#claim-buttons). |
-| `CLAIM_DETAILS`                             | The button appears on a claim's details page in Revenue, in a row below **Create a posting**, **Charges**, and **Diagnosis**. See [Claim buttons](#claim-buttons). |
+| `CLAIM_QUEUE_HEADER`                        | The button appears at the top of a claim queue in Revenue, next to **Batch actions**, as a [claim button](#claim-buttons). |
+| `CLAIM_DETAILS`                             | The button appears on a claim's details page in Revenue, in a row below **Create a posting**, **Charges**, and **Diagnosis**, as a [claim button](#claim-buttons). |
 
 
 ## Dynamic, state-responsive buttons
@@ -154,7 +154,7 @@ described in [Claim buttons](#claim-buttons).
 | `self.event.context["user"]`         | The logged-in user, as `{"type": "Staff", "id": "<staff id>"}`                                                              |
 | `self.event.context["note_id"]`      | The database id of the note the button was clicked from. Present only when the button lives on a note.                       |
 | `self.event.context["line_number"]`  | The note body line the clinician typed the trigger on. Present only for a `NOTE_BODY_AUTOMATION` entry.                      |
-| `self.event.target.id`               | The id of the patient the button was clicked from. For a claim location, the id of the claim queue or claim instead; see [Claim buttons](#claim-buttons). |
+| `self.event.target.id`               | The id of the [patient](/sdk/data-patient/#patient) the button was clicked from. For a [claim location](#claim-buttons), the id of the [claim queue](/sdk/data-claim/#claimqueue) or [claim](/sdk/data-claim/#claim) instead. |
 
 ### Reloading buttons
 
@@ -300,13 +300,15 @@ on them without reproducing the queue's filters.
 
 These locations have no patient and no note, so `note_id` is never present. Instead, the
 event's target is the claim queue or the claim, and `self.event.target.instance` returns
-the matching [`ClaimQueue` or `Claim`](/sdk/data-claim/) record. Both events also carry
-`self.event.context["user"]`, as every location does.
+the matching [`ClaimQueue`](/sdk/data-claim/#claimqueue) or [`Claim`](/sdk/data-claim/#claim) record. The
+[`SHOW_CLAIM_QUEUE_HEADER_BUTTON`](/sdk/events/#show_claim_queue_header_button) and
+[`SHOW_CLAIM_DETAILS_BUTTON`](/sdk/events/#show_claim_details_button) events and the click
+also carry `self.event.context["user"]`, as every location does.
 
 | Location             | Target                                  | Context on the show event and the click   | Added on the click only      |
 |----------------------|-----------------------------------------|-------------------------------------------|------------------------------|
-| `CLAIM_QUEUE_HEADER` | The claim queue (`ClaimQueue`)          | `queue`, as `{"id": "<queue id>", "name": "<queue name>"}`. `name` is the queue's internal name, such as `"NeedsClinicianReview"`; see [`ClaimQueues`](/sdk/data-claim/#claimqueues). | `claim_ids` and `claim_count` |
-| `CLAIM_DETAILS`      | The claim (`Claim`)                     | `claim_id`, the id of the claim           | Nothing                      |
+| `CLAIM_QUEUE_HEADER` | The claim queue ([`ClaimQueue`](/sdk/data-claim/#claimqueue)) | `queue`, as `{"id": "<queue id>", "name": "<queue name>"}`. `name` is the queue's internal name, a [`ClaimQueues`](/sdk/data-claim/#claimqueues) value such as `"NeedsClinicianReview"`. | `claim_ids` and `claim_count` |
+| `CLAIM_DETAILS`      | The claim ([`Claim`](/sdk/data-claim/#claim)) | `claim_id`, the id of the [claim](/sdk/data-claim/#claim) | Nothing                      |
 
 All of these ids are the SDK models' `id` values, so you can pass them straight to a query
 such as `Claim.objects.filter(id__in=...)`.
@@ -323,7 +325,7 @@ handler received only part of the queue. The user can narrow the queue's filters
 it under the limit.
 
 Clicks on either claim location require the user to have the
-[Revenue access](/guides/roles-and-permissions/) role. A click from a user without it is
+[Revenue access](/guides/roles-and-permissions/#feature-and-workflow-access) role. A click from a user without it is
 refused, and your handler does not run.
 
 This button appears only on the `QueuedForSubmission` queue. A click logs each claim it

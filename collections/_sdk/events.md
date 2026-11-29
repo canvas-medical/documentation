@@ -28322,6 +28322,7 @@ For more information on handling these events, see <a href="/sdk/handlers-action
   </tbody>
 </table>
 
+<a id="show_claim_queue_header_button"></a>
 <table>
   <thead>
     <tr><th colspan="3">SHOW_CLAIM_QUEUE_HEADER_BUTTON</th></tr>
@@ -28342,11 +28343,12 @@ For more information on handling these events, see <a href="/sdk/handlers-action
     "name": str
   "user":
     "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a></pre></td>
+    "type": <a href='/sdk/data-staff/#staff'>Staff</a></pre></td>
     </tr>
   </tbody>
 </table>
 
+<a id="show_claim_details_button"></a>
 <table>
   <thead>
     <tr><th colspan="3">SHOW_CLAIM_DETAILS_BUTTON</th></tr>
@@ -28360,12 +28362,12 @@ For more information on handling these events, see <a href="/sdk/handlers-action
     </tr>
     <tr>
       <td><pre>claim_id</pre></td>
-      <td><pre><a href='/sdk/data-claim/'>Claim</a></pre></td>
+      <td><pre><a href='/sdk/data-claim/#claim'>Claim</a></pre></td>
       <td><pre>
   "claim_id": str
   "user":
     "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a></pre></td>
+    "type": <a href='/sdk/data-staff/#staff'>Staff</a></pre></td>
     </tr>
   </tbody>
 </table>
@@ -28399,16 +28401,16 @@ For more information on handling these events, see <a href="/sdk/handlers-action
   "claim_count": int
   "user":
     "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a></pre><code>claim_ids</code> lists the claims the queue shows with its current filters, oldest first and capped at 5,000. <code>claim_count</code> is the total number of matching claims.</td>
+    "type": <a href='/sdk/data-staff/#staff'>Staff</a></pre><code>claim_ids</code> lists the claims the queue shows with its current filters, oldest first and capped at 5,000. <code>claim_count</code> is the total number of matching claims.</td>
     </tr>
     <tr>
-      <td><pre>claim_id</pre><code>CLAIM_DETAILS</code>, target type <a href='/sdk/data-claim/'>Claim</a></td>
+      <td><pre>claim_id</pre><code>CLAIM_DETAILS</code>, target type <a href='/sdk/data-claim/#claim'>Claim</a></td>
       <td><pre>
   "key": action_button_key
   "claim_id": str
   "user":
     "id": str
-    "type": <a href='/sdk/data-staff/'>Staff</a></pre></td>
+    "type": <a href='/sdk/data-staff/#staff'>Staff</a></pre></td>
     </tr>
   </tbody>
 </table>
