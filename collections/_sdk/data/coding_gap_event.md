@@ -83,7 +83,7 @@ assess_event = AssessCodingGapEvent.objects.get(id="0b2f2f8c-3c2c-4d9e-9a1a-2b6a
 conditions = assess_event.conditions.all()
 ```
 
-When a clinician accepts a coding gap with **Accept and Assess**, `conditions` holds one condition for each picked diagnosis, and the note gets an assessment of each one. In the command's data, this option's `status` value is `"accept and diagnose"`.
+When a clinician accepts a coding gap with **Accept and Assess**, [`conditions`](#assesscodinggapevent) holds one [condition](/sdk/data-condition/#condition) for each picked diagnosis, and the note gets an [assessment](/sdk/data-assessment/#assessment) of each one. In the command's data, this option's `status` value is `"accept and diagnose"`.
 
 - If the patient already has a charted condition with the diagnosis's ICD-10 code, the command uses that condition instead of adding a duplicate. A resolved or investigative condition becomes active again.
 - Otherwise, the command records a new condition.
