@@ -936,6 +936,6 @@ Canvas couldn't reach the plugin runner to authenticate the request, for example
 restarts. Your handler's code didn't run. Have your client wait the number of seconds in
 `Retry-After`, then send the request again.
 
-When the plugin runner is running but no loaded plugin answers the request, Canvas returns a 404
-instead. This happens when the plugin isn't installed, is disabled, or failed to load. See
-[A SimpleAPI endpoint returns 404](#a-simpleapi-endpoint-returns-404).
+When the plugin runner is running but no loaded plugin answers the request, Canvas
+[returns a 404](#a-simpleapi-endpoint-returns-404) instead. This happens when the plugin isn't
+installed, is disabled, or failed to load.
