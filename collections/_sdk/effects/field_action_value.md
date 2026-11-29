@@ -7,7 +7,7 @@ hidden: false
 
 Some command fields carry an action button that fills the field with suggested text. The sig field of a prescription shows **Use standard sig**, which fills in First Databank's (FDB) standard sig for the selected drug. Use the `FieldActionValue` effect to supply your own text for that button, such as your organization's preferred sig for a drug, or to hide the button.
 
-Return a `FieldActionValue` from a handler for the `COMMAND__FIELD_ACTION__VALUE` [event](/sdk/events/).
+Return a `FieldActionValue` from a handler for the [`COMMAND__FIELD_ACTION__VALUE`](/sdk/events/#command__field_action__value) event.
 
 ## Where field actions appear
 
@@ -29,6 +29,8 @@ Canvas sends `COMMAND__FIELD_ACTION__VALUE` when a command with a field action l
 - A `value` of `None` hides the button for that command.
 - When no handler returns a `FieldActionValue`, Canvas uses its own value: FDB's standard sig for the drug, or none when the drug has no FDB code or FDB has no sig for it.
 
+The [example](#example) below supplies a house sig for some drugs and leaves the rest to FDB.
+
 The button shows only when it has text to fill in, and hovering over it previews that text. When the field already holds different text, Canvas asks the user before replacing it. The button is hidden while the field can't be edited.
 
 ## Event context
@@ -44,23 +46,23 @@ The event target is the command, and `self.event.target.id` is its id. The conte
 
 The event also carries the [actor](/sdk/events/#event-actor), the user viewing the command.
 
-## Attributes
-
-| Attribute | Type          | Description                                                          | Required |
-|-----------|---------------|----------------------------------------------------------------------|----------|
-| `value`   | `str \| None` | The text the action fills into the field. `None` hides the action.  | Yes      |
-
 ## Methods
 
 ### apply() → Effect
 
 Returns the effect with the payload `{"data": {"value": ...}}`.
 
+## Attributes
+
+| Attribute | Type          | Description                                                          | Required |
+|-----------|---------------|----------------------------------------------------------------------|----------|
+| `value`   | `str \| None` | The text the action fills into the field. `None` hides the action.  | Yes      |
+
 ## Example
 
 The following handler fills Prescribe's sig with a house sig for drugs in a formulary, keyed by FDB code. For any other drug it returns nothing, so Canvas falls back to FDB's standard sig.
 
-```python
+```python?partial=true
 from canvas_sdk.effects import Effect
 from canvas_sdk.effects.field_action_value import FieldActionValue
 from canvas_sdk.events import EventType
