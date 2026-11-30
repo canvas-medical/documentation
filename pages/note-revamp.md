@@ -65,7 +65,7 @@ Plugins can also add their own content to the revamped note. Respond to the [`NO
 
 A claim's diagnosis codes follow the note body order in the beta. Plugins that read `ClaimDiagnosisCode.rank` can see how the order is set in [How diagnosis codes are ranked](/sdk/data-claim/#how-diagnosis-codes-are-ranked).
 
-HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows only while the command is open. A collapsed command's summary leaves it out.
+HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows on its own line below a collapsed command's summary, so the provider sees it without opening the command. An open command shows it under its title.
 
 ```python
 from canvas_sdk.effects.note_custom_content import NoteCustomContent
