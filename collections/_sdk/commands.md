@@ -297,6 +297,17 @@ The `command_uuid` field must be set on the command object before calling `set_c
 
 `set_custom_html` isn't available on [ApproveRefill](#approverefill) or [DenyRefill](#denyrefill) commands. Calling it on one raises a `ValueError`, because the provider sends the refill response from the command.
 
+While a revamped note is grouped into sections, its History section shows some commands as rows of a table instead of as cards. A row shows only the command's table columns, not its custom HTML. The HTML shows again when the provider views the whole note. These commands show as rows when their note section is History:
+
+- [AddCondition](#addcondition)
+- [MedicalHistory](#medicalhistory)
+- [Remove Past Medical History](#remove-past-medical-history)
+- [SurgicalHistory](#surgicalhistory)
+- [FamilyHistory](#familyhistory)
+- [Allergy](#allergy)
+- [RemoveAllergy](#removeallergy)
+- [MedicationStatement](#medicationstatement)
+
 | Parameter     | Type              | Description                                                      |
 |---------------|-------------------|------------------------------------------------------------------|
 | `custom_html` | _string_ or _None_ | The HTML content to set on the command, or `None` to clear it.  |
