@@ -49,6 +49,8 @@ A response answers its request once the provider sends it, unless it failed to r
 
 Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
 
+A send that ends without a clear answer from the pharmacy service, such as a timeout, a dropped connection, or a server error, may still have reached the pharmacy. The response keeps the `status` [`PrescriptionStatus.PENDING`](/sdk/data-prescription/#prescriptionstatus), records the failure in its `error_message`, and still answers its request. If the provider confirms with the pharmacy that nothing arrived, entering the response in error returns the request to the queue.
+
 ```python
 from canvas_sdk.v1.data.refill_request import RefillRequest
 
