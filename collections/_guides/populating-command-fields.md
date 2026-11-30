@@ -83,18 +83,19 @@ The richest autocompletes in the UI search a clinical terminology in real time: 
 | ImagingOrder image code | [Searching for imaging codes](/sdk/utils/#searching-for-imaging-codes) (Science) |
 | Refer / ImagingOrder / care-team service providers (including imaging centers) | [Searching for contacts and service providers](/sdk/utils/#searching-for-contacts-and-service-providers) (Science) |
 
-For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds:
+For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds. Passing today's `date` returns only codes that are current today, so the plugin doesn't pick a retired one:
 
 ```python
 import json
+from datetime import date
 from urllib.parse import urlencode
 from canvas_sdk.utils.http import ontologies_http
 from canvas_sdk.commands import AssessCommand
 
 response = ontologies_http.get(
-    f"/icd/condition/?{urlencode({'search': 'type 2 diabetes'})}"
+    f"/icd/condition/?{urlencode({'search': 'type 2 diabetes', 'date': date.today().isoformat()})}"
 )
-first = json.loads(response.text)[0]
+first = json.loads(response.text)["results"][0]
 
 assess = AssessCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
