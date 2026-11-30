@@ -19593,7 +19593,7 @@ The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search 
 
 A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and makes a resolved condition active again. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
 
-The **Indications** fields of [Refill](/sdk/commands/#refill) and [Adjust Prescription](/sdk/commands/#adjustprescription) work the same way and fire the [`REFILL__INDICATIONS__*`](#refill-prescription-command) and [`ADJUST_PRESCRIPTION__INDICATIONS__*`](#adjust-prescription-command) events.
+The **Indications** field of [Refill](/sdk/commands/#refill) works the same way and fires the [`REFILL__INDICATIONS__*`](#refill-prescription-command) events. [Adjust Prescription](/sdk/commands/#adjustprescription) has no **Indications** field, because its form shows **Change medication to** in that place. Its new indications come only from a plugin's [`icd10_codes`](/sdk/commands/#prescribe), and committing it records them the same way.
 
 <table>
   <thead>
