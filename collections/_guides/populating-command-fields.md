@@ -94,7 +94,7 @@ from canvas_sdk.commands import AssessCommand
 response = ontologies_http.get(
     f"/icd/condition/?{urlencode({'search': 'type 2 diabetes'})}"
 )
-first = json.loads(response.text)[0]
+first = json.loads(response.text)["results"][0]
 
 assess = AssessCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",

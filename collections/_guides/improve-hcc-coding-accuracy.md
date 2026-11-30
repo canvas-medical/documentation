@@ -140,7 +140,7 @@ The API can be leveraged to create coding gaps in various states. There are also
 
 - **Create Coding Gap** serves as a manual way to add coding gaps to the chart. Staff have the ability to create and validate in the same step. 
 - **Validate Coding Gap** allows the care team (often CDI Reviewers) to review the external date and confirm that the gap should be surfaced to a clinician. 
-- **Assess Coding Gap** allows clinicians to accept or refute the diagnose and choose the appropriate diagnosis to add to the visit. 
+- **Assess Coding Gap** allows clinicians to accept or refute the gap. **Accept and Assess** assesses each picked diagnosis on the visit, reusing the matching condition already on the chart or adding a new one, and **Show in problem list** decides whether those conditions go on the problem list or are recorded as encounter diagnoses. 
 - **Defer Coding Gap** allows clinicians to acknowledge the gap and snooze it for a period of time so that they can return to it at a later date. This may be necessary if the patient is unable to provide enough detail or they run out of time during a visit. When recapture rate is an important metric, this allow reporting to reflect an action was taken. 
 
 ## Annotate ICD-10 Codes
