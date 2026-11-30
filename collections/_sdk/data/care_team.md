@@ -31,6 +31,8 @@ The `CareTeamMembership` model connects patients, staff members and their associ
 [('Primary care physician', <Staff: Steven Magee>), ('Nurse practitioner', <Staff: Annalies Hines>), ('Physician assistant', <Staff: Erik McDonald>)]
 ```
 
+To add a staff member to a patient's care team or deactivate a member from a plugin, return a [CareTeamEffect](/sdk/effect-care-team/#careteameffect).
+
 ### External care team members
 
 A care team can also include external members — providers who are not [Staff](/sdk/data-staff#staff) on the Canvas instance. An external membership has no `staff`. Instead, its `organizational_entity` links to an [OrganizationalEntity](/sdk/data-organizational-entity/#organizationalentity) that describes the external provider. When that entity is a [ServiceProvider](/sdk/data-serviceprovider/#service-provider), the membership's `service_provider` property resolves directly to it, so you can read the provider's contact details — such as `business_fax` — without leaving the plugin.
