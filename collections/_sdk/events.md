@@ -19591,7 +19591,7 @@ The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search 
 - First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
 - Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
 
-A user can pick up to two indications. When the prescription is committed, Canvas records each ICD-10 pick as the patient's condition with that code, or as a new active encounter diagnosis kept off the problem list.
+A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and leaves its status as it is, so a resolved condition stays resolved. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
 
 The **Indications** fields of [Refill](/sdk/commands/#refill) and [Adjust Prescription](/sdk/commands/#adjustprescription) work the same way and fire the [`REFILL__INDICATIONS__*`](#refill-prescription-command) and [`ADJUST_PRESCRIPTION__INDICATIONS__*`](#adjust-prescription-command) events.
 
