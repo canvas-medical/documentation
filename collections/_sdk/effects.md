@@ -570,6 +570,7 @@ Check out the [Surescripts Effects](/sdk/effect-surescripts/) documentation.
 |---|---|
 | SEND_SURESCRIPTS_ELIGIBILITY_REQUEST | Can be used to send a Surescripts eligibility request. See [Eligibility](/sdk/effect-surescripts/#eligibility). |
 | SEND_SURESCRIPTS_BENEFITS_REQUEST | Can be used to send a Surescripts benefits request. See [Benefits](/sdk/effect-surescripts/#benefits). |
+| SEND_SURESCRIPTS_FORMULARY_REQUEST | Can be used to send a Surescripts [formulary request](/sdk/effect-surescripts/#formulary) for up to 100 medications under one plan. |
 | SEND_SURESCRIPTS_MEDICATION_HISTORY_REQUEST | Can be used to send a Surescripts medication history request. See [Medication History](/sdk/effect-surescripts/#medication-history). |
 
 
