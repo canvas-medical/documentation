@@ -3306,10 +3306,11 @@ Surescripts response events fire when the platform receives a response from Sure
   </tbody>
 </table>
 
+<a id="note_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">NOTE_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content.</td></tr>
+    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content, and when a staff member changes its state, such as locking or signing it. <code>user.id</code> is the id of the note's <a href="/sdk/data-note/#note"><code>last_modified_by_staff</code></a>, so after a state change it identifies the staff member who made it. The context has no <code>user</code> when the note has no last editor.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3374,7 +3375,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">NOTE_SUPERVISING_PROVIDER_CHANGED</th></tr>
-    <tr><td colspan="2">Occurs when a note's supervising provider is changed. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider.</td></tr>
+    <tr><td colspan="2">Occurs when a note's supervising provider is changed, including changes made in the note header's provider form and by a <a href="/sdk/effect-notes/#update-note">Note update effect</a>. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider. The event fires after the change is saved, and the note header's supervising provider list has no search hook, so a plugin can't filter that list or block the change. To keep notes to an approved set of supervisors, respond with a Note update effect that sets the value back; see <a href="/sdk/effect-notes/#restricting-a-notes-supervising-provider">Restricting a note's supervising provider</a>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -8413,6 +8414,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8441,6 +8444,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8469,6 +8474,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8497,6 +8504,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8525,6 +8534,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8553,6 +8564,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8581,6 +8594,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8609,6 +8624,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8637,6 +8654,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8665,6 +8684,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8693,6 +8714,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8721,6 +8744,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8749,6 +8774,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8777,6 +8804,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -30411,7 +30440,7 @@ For more information on these events, see <a href="/sdk/sso/" target="_blank">SS
     </tr>
     <tr>
       <td>PLUGIN_UPDATED</td>
-      <td>A plugin is enabled or when the plugin code has changed. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
+      <td>A plugin is enabled, its code changes, or <code>canvas config set</code> or <code>canvas config unset</code> through Canvas Platform changes one of its <a href="/sdk/secrets/#configuring-variables-from-the-cli">variables</a>. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
     </tr>
     <tr>
       <td>PATIENT_PROFILE__ADD_PHARMACY__POST_SEARCH</td>
