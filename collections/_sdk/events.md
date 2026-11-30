@@ -19588,7 +19588,7 @@ shape only; dynamic per-field entries appear alongside.
 
 The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search term in the **Indications** field, with that term in `search_term`. Canvas runs the search on the server for every term, so a `POST_SEARCH` handler sees the results for the current term. The results list:
 
-- First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's id as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
+- First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
 - Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
 
 A user can pick up to two indications. When the prescription is committed, Canvas records each ICD-10 pick as the patient's condition with that code, or as a new active encounter diagnosis kept off the problem list.
