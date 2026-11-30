@@ -2045,16 +2045,17 @@ Family History, Surgical History, Instruct concepts | [Searching clinical concep
 Prescribe pharmacy (`pharmacy`) | [Searching for pharmacies](/sdk/utils/#searching-for-pharmacies) (Pharmacy)  
 ImagingOrder image code | [Searching for imaging codes](/sdk/utils/#searching-for-imaging-codes) (Science)  
 Refer / ImagingOrder / care-team service providers (including imaging centers) | [Searching for contacts and service providers](/sdk/utils/#searching-for-contacts-and-service-providers) (Science)  
-For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds:
+For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds. Passing today's `date` returns only codes that are current today, so the plugin doesn't pick a retired one:
     ```python
     import json
+    from datetime import date
     from urllib.parse import urlencode
     from canvas_sdk.utils.http import ontologies_http
     from canvas_sdk.commands import AssessCommand
     response = ontologies_http.get(
-        f"/icd/condition/?{urlencode({'search': 'type 2 diabetes'})}"
+        f"/icd/condition/?{urlencode({'search': 'type 2 diabetes', 'date': date.today().isoformat()})}"
     )
-    first = json.loads(response.text)[0]
+    first = json.loads(response.text)["results"][0]
     assess = AssessCommand(
         note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
         icd10_code=first["icd10_code"],
@@ -4742,14 +4743,14 @@ Validate a plugin's manifest and that all handlers load in the sandbox.
   - `--help`: Show this message and exit.
 This command runs full pre-flight validation combining:
   1. **Manifest validation** — Schema checks, tag validation, handler resolution, and unreferenced handler warnings (everything `validate-manifest` does).
-  2. **Static lint** — Scans the plugin's source for sandbox-forbidden constructs and Custom Data mistakes before any code runs.
+  2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower.
   3. **Sandbox-load validation** — Imports every handler the way the plugin runner will, catching violations that would otherwise surface only at runtime on the instance.
 ####  Static lint 
 Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin — skipping directories like `tests`, `build`, and `dist` _within_ the plugin — for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
     ```console
     $ canvas validate my_plugin
       ⚠ my_plugin/handlers/protocol.py:42  [custom-model-id-vs-dbid]  Widget.objects.filter(id=…) — CustomModels use `dbid` as their primary key (only core SDK models have `id`). Use `dbid=…` instead.
-    These issues will fail on the instance (sandbox / Custom Data):
+    These issues must be fixed before the plugin can be installed:
       ✗ my_plugin/handlers/protocol.py:18  [type-blocked]  `type()` takes one argument in the sandbox. Declare classes with `class … :` rather than `type(name, bases, dict)`.
     ```
 **Sandbox constructs (errors).** These compile under RestrictedPython but are rejected when a handler runs on the instance, so a plain sandbox load can miss them. See [Sandboxing and Allowed Imports](/sdk/sandboxing-and-allowed-imports/#forbidden-constructs) for the full list and the allowed alternatives.
@@ -4774,6 +4775,11 @@ Rule code | Flags
 ---|---  
 `secret-compared-with-eq` | `==` or `!=` between a plugin secret (`self.secrets[...]`, `self.secrets.get(...)`, or a local variable assigned from one) and a value from the request (a `credentials` field, a header, a query parameter, or a path parameter). Compare secrets in constant time instead: use [`APIKeyAuthMixin`](/sdk/handlers-simple-api-http/#authentication-mixins), or `hmac.compare_digest(a.encode(), b.encode())`. A secret compared with a constant isn't flagged.  
 `requests-no-timeout` | A `requests.get`, `post`, `put`, `patch`, `delete`, `head`, `options`, or `request` call with no `timeout=` argument and no `**kwargs`. Without a timeout, `requests` waits for a slow server indefinitely, and the handler waits with it. Pass `timeout=`, or use [`Http`](/sdk/utils/#making-requests-with-http), which always sets one.  
+**Queries (warnings).** A query inside a loop returns correct results, but each item of the loop costs a database round trip, so the handler slows as the data grows:
+Rule code | Flags  
+---|---  
+`query-in-loop` | A database query inside a `for` loop or comprehension whose items come from a queryset (a `.objects` chain, or a local variable assigned from one) or from an HTTP response's `.json()`. It flags a `<Model>.objects` read and, in a loop over a queryset, a read through a relation of the loop variable, such as `patient.conditions.filter(...)`. Writes such as `create()`, `update()`, and `delete()` aren't flagged, and neither are `all()`, `count()`, and `exists()` on a relation the loop's queryset names in `prefetch_related(...)`. A `Prefetch(...)` with `to_attr=` stores its rows on that attribute, so reads through the relation itself are still flagged. Fetch the rows before the loop, with `prefetch_related(...)` or one `filter(<field>__in=[...])` read into a dict, and look them up inside it. On a relation that's already prefetched, other reads such as `first()` or `filter()` still run a query per item: read `.all()` and pick from it in Python instead.  
+The rule checks one function at a time. It doesn't follow a query into a helper function that the loop calls, and it doesn't check a loop over a function parameter.
 ####  Sandbox-load validation 
 After the static lint passes, sandbox-load validation executes each handler module in the plugin sandbox to catch:
   - **Disallowed imports** — Modules like `subprocess`, `socket`, or `os` that are blocked by the sandbox.
@@ -16179,6 +16185,11 @@ DeferCodingGapEvent | `deferred_coding_gap_events`
     assess_event = AssessCodingGapEvent.objects.get(id="0b2f2f8c-3c2c-4d9e-9a1a-2b6a4c7d8e90")
     conditions = assess_event.conditions.all()
     ```
+When a clinician accepts a coding gap with **Accept and Assess** , `conditions` holds one [condition](/sdk/data-condition/#condition) for each picked diagnosis, and the note gets an [assessment](/sdk/data-assessment/#assessment) of each one. In the command's data, this option's `status` value is `"accept and diagnose"`.
+  - If the patient already has a charted condition with the diagnosis's ICD-10 code, the command uses that condition instead of adding a duplicate. A resolved or investigative condition becomes active again.
+  - Otherwise, the command records a new condition.
+  - With **Show in problem list** on, which is the default, each condition becomes a problem list item. It takes the **Category Domain** picked in the command, and a charted condition keeps its own domain when none is picked. With the box off, each condition becomes an encounter diagnosis, with no domain.
+Entering the Assess Coding Gap command in error enters in error the conditions it recorded and the assessments it added. A charted condition it used stays on the chart, with its earlier categories and onset date. If the command made that condition active again, the condition is resolved again, unless an assessment committed afterward uses it.
 For a given condition, the assess events it was included in are reachable with the `assessed_coding_gaps` accessor on a `Condition` object:
     ```python
     from canvas_sdk.v1.data import Condition
@@ -20154,6 +20165,7 @@ Filter tasks by their source channel:
     uploads = IntegrationTask.objects.uploads()
     engine_tasks = IntegrationTask.objects.from_integration_engine()
     portal_tasks = IntegrationTask.objects.from_patient_portal()
+    lab_tasks = IntegrationTask.objects.electronic_labs()
     ```
 ###  By patient 
     ```python
@@ -20228,6 +20240,7 @@ fax | Fax
 document_upload | Document Upload  
 from_integration_engine | From Integration Engine  
 from_patient_portal | From Patient Portal  
+electronic_lab | Electronic Lab  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-integration-task/
 
 
@@ -20359,7 +20372,7 @@ e-mail | E-mail
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/data-lab-partner-and-test/
 ##  Introduction 
-The **LabPartner** , **LabPartnerTest** , **LabPartnerTestQuestion** , and **LabPartnerTestQuestionChoice** models represent external lab partners, the tests they offer, and the ask-at-order-entry (AOE) questions associated with each test within Canvas.
+The **LabPartner** , **LabPartnerTest** , **LabPartnerTestQuestion** , and **LabPartnerTestQuestionChoice** models represent external lab partners, the tests they offer, and the ask-at-order-entry (AOE) questions associated with each test within Canvas. The lab account number models hold the Health Gorilla account numbers configured for each practice location and staff member.
 * * *
 ##  LabPartner 
 The `LabPartner` model stores information about a lab partner
@@ -20402,6 +20415,7 @@ electronic_ordering_enabled | Boolean | Indicates if electronic ordering is enab
 keywords | Text | Keywords associated with the lab partner.  
 default_lab_account_number | String | The default lab account number used for orders.  
 available_tests | LabPartnerTest[] | The tests offered by this lab partner (reverse relation, accessible via `available_tests`).  
+location_account_numbers | PracticeLocationLabAccountNumber[] | The practice location account numbers configured for this lab partner.  
 ###  LabPartnerTest Attributes 
 Field Name | Type | Description  
 ---|---|---  
@@ -20475,6 +20489,76 @@ label | String | The display label for this choice (shown to the user).
 value | String | The value submitted when this choice is selected.  
 created | DateTime | When the record was created.  
 modified | DateTime | When the record was last modified.  
+* * *
+##  Lab account numbers 
+Each practice location can have its own account number with a lab partner, and staff at that location can have their own account numbers under it. When Canvas sends an electronic lab order to Health Gorilla, it fills in two account numbers from these records:
+  - **Organization account number:** the account number for the lab partner and the note's practice location. If the location has none, Canvas uses the lab partner's `default_lab_account_number`.
+  - **Practitioner account number:** a staff account number under that location account that applies to all staff at the location or to the ordering provider. If none applies, Canvas uses the organization account number.
+A plugin can read these records to choose the account numbers it returns in a [`HealthGorillaLabOrderOverride`](/sdk/effect-health-gorilla-lab-order-override/) effect, which takes precedence over these defaults.
+Three models hold these account numbers:
+  - `PracticeLocationLabAccountNumber`: a practice location's account number with a lab partner. A location has at most one per lab partner.
+  - `StaffLabAccountNumber`: a staff account number under a practice location's account. It applies to every staff member at the location when `use_for_all_staff_at_location` is `True`, and otherwise to the staff members linked to it.
+  - `StaffLabAccountNumberStaff`: the link between a `StaffLabAccountNumber` and each staff member it's assigned to.
+###  Basic usage 
+To list a practice location's account numbers, with the lab partner each one is for:
+    ```python
+    from canvas_sdk.v1.data.practicelocation import PracticeLocation
+    from logger import log
+    practice_location = PracticeLocation.objects.get(id="your-uuid-here")
+    for location_account in practice_location.lab_account_numbers.select_related("lab_partner"):
+        log.info(f"{location_account.lab_partner.name}: {location_account.account_number}")
+    ```
+To find the account number a practice location uses with a lab partner, and the staff account numbers under it:
+    ```python
+    from canvas_sdk.v1.data.lab import PracticeLocationLabAccountNumber
+    from logger import log
+    location_account = PracticeLocationLabAccountNumber.objects.filter(
+        lab_partner__name="Quest Diagnostics",
+        practice_location__id="your-uuid-here",
+    ).first()
+    if location_account:
+        for staff_account in location_account.staff_account_numbers.all():
+            if staff_account.use_for_all_staff_at_location:
+                log.info(f"{staff_account.account_number}: all staff at the location")
+            else:
+                names = [staff.full_name for staff in staff_account.staff.all()]
+                log.info(f"{staff_account.account_number}: {', '.join(names)}")
+    ```
+[`staff.lab_account_numbers`](/sdk/data-staff/#staff) returns only the staff account numbers linked to that staff member. A staff account number with `use_for_all_staff_at_location` set to `True` also applies to staff members it isn't linked to. To find every staff account number that applies to a staff member at a practice location:
+    ```python
+    from django.db.models import Q
+    from canvas_sdk.v1.data.lab import StaffLabAccountNumber
+    from canvas_sdk.v1.data.staff import Staff
+    staff = Staff.objects.get(id="your-staff-id-here")
+    staff_accounts = StaffLabAccountNumber.objects.filter(
+        Q(use_for_all_staff_at_location=True) | Q(staff=staff),
+        practice_location_lab_account__practice_location__id="your-uuid-here",
+    ).distinct()
+    ```
+###  PracticeLocationLabAccountNumber 
+Field Name | Type | Description  
+---|---|---  
+id | UUID | The universally unique identifier for the account number record.  
+dbid | Integer | The internal database identifier (primary key) for the account number record.  
+lab_partner | LabPartner | The lab partner the account is with (related name `location_account_numbers`).  
+practice_location | [PracticeLocation](/sdk/data-practicelocation/#practicelocation) | The practice location the account number belongs to (related name `lab_account_numbers`).  
+account_number | String | The practice location's account number with the lab partner.  
+staff_account_numbers | StaffLabAccountNumber[] | The staff account numbers under this account.  
+###  StaffLabAccountNumber 
+Field Name | Type | Description  
+---|---|---  
+id | UUID | The universally unique identifier for the staff account number record.  
+dbid | Integer | The internal database identifier (primary key) for the staff account number record.  
+practice_location_lab_account | PracticeLocationLabAccountNumber | The practice location account this staff account number belongs to (related name `staff_account_numbers`).  
+account_number | String | The staff account number.  
+use_for_all_staff_at_location | Boolean | `True` when the account number applies to every staff member at the practice location.  
+staff | [Staff](/sdk/data-staff/#staff)[] | The staff members linked to this account number (related name `lab_account_numbers`).  
+###  StaffLabAccountNumberStaff 
+Field Name | Type | Description  
+---|---|---  
+dbid | Integer | The internal database identifier (primary key) for the link record.  
+staff_lab_account_number | StaffLabAccountNumber | The staff account number.  
+staff | [Staff](/sdk/data-staff/#staff) | The staff member the account number is linked to.  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-lab-partner-and-test/
 
 
@@ -24382,6 +24466,7 @@ include_zz_qualifier | Boolean
 addresses | PracticeLocationAddress  
 settings | PracticeLocationSetting  
 telecom | PracticeLocationContactPoint  
+lab_account_numbers | [PracticeLocationLabAccountNumber](/sdk/data-lab-partner-and-test/#practicelocationlabaccountnumber)[]  
 ###  PracticeLocationAddress 
 Field Name | Type  
 ---|---  
@@ -26637,6 +26722,7 @@ addresses | StaffAddress[] |
 photos | StaffPhoto[] |   
 roles | StaffRole[] |   
 licenses | StaffLicense[] |   
+lab_account_numbers | [StaffLabAccountNumber](/sdk/data-lab-partner-and-test/#stafflabaccountnumber)[] | The staff lab account numbers linked to this staff member. Doesn't include those set to apply to all staff at a location  
 letters | [Letter](/sdk/data-letter/#letter)[] |   
 interventions | [Intervention](/sdk/data-campaign/#intervention)[] |   
 imaging_orders | [ImagingOrder](/sdk/data-imaging/#imagingorder)[] |   
@@ -27802,7 +27888,7 @@ Data module classes are Django ORM models, which allow easy retrieval of data at
 Access to these models is **read-only** , and mutations to them are allowed only via use of [Effects](/sdk/effects/) and the FHIR API.
 Use the [Custom Data](/sdk/custom-data/) features for creating and maintaining your plugin's own data.
 The pages below provide listings of the models, their attributes, and examples of usage.
-[ AllergyIntolerance Harmful or undesired physiological responses associated with exposure to a substance. ](/sdk/data-allergy-intolerance/) [ Application A plugin application. ](/sdk/data-application/) [ Appointment A scheduled meeting between a patient and a provider. ](/sdk/data-appointment/) [ AssessCodingGapEvent A record of a coding gap being assessed, with the conditions it was assessed against. ](/sdk/data-coding-gap-event/#assesscodinggapevent) [ Assessment Clinical assessment of a patient's condition. ](/sdk/data-assessment/) [ Authorization A payer's prior authorization for a patient, with the charges, diagnosis codes, and visits it covers. ](/sdk/data-authorization/) [ AuthorizationDiagnosisCode A diagnosis code a prior authorization covers. ](/sdk/data-authorization/#authorizationdiagnosiscode) [ BannerAlert An alert notification linked to a patient. ](/sdk/data-banner-alert/) [ BillingLineItem A billable code linked to a patient note. ](/sdk/data-billing-line-item/) [ BusinessLine A group of patients that share a common brand under an organization. ](/sdk/data-business-line/) [ Calendar Calendars associated with providers. ](/sdk/data-calendar/) [ Campaign Outreach campaigns built on a protocol, with their interventions. ](/sdk/data-campaign/) [ CancelPrescription A request to cancel a patient's prescription (the CancelPrescription command). ](/sdk/data-cancel-prescription/) [ CancelPrescriptionResponse The response to a CancelPrescription request. ](/sdk/data-cancel-prescription-response/) [ CanvasUser User accounts associated with other records. ](/sdk/data-canvasuser/) [ CarePlan A patient's care plans, with their status, intent, and category. ](/sdk/data-care-plan/) [ CareTeam Teams assigned for patient care. ](/sdk/data-care-team/) [ Change Medication A record of a Change Medication command, used to update a medication's directions (sig) without issuing a new prescription. ](/sdk/data-change-medication/) [ ChargeDescriptionMaster Billing charges in Canvas that can be added to the note footer. ](/sdk/data-charge-description-master/) [ ChartSectionReview Reviewed chart sections captured on a note, with their pre-rendered title and narrative content. ](/sdk/data-chart-section-review/) [ Claim A healthcare claim. ](/sdk/data-claim/) [ Clipboard Free-text content staged on a note by a clipboard command. ](/sdk/data-clipboard/) [ Command Structured units of documentation in a patient's chart. ](/sdk/data-command/) [ CommandTypeSetting Whether each command type is turned on for the instance. ](/sdk/data-command-type-setting/) [ CommonEnumerationTypes Common choice classes used in multiple models. ](/sdk/data-enumeration-types/) [ CompoundMedication Compound medications, which are custom-made medications tailored to a patient's specific needs. ](/sdk/data-compound-medication/) [ Condition Condition, diagnosis, or reason for seeking medical attention. ](/sdk/data-condition/) [ ContentType Django content type ids used for generic relations and permalink generation. ](/sdk/data-content-type/) [ Coverage Patient insurance coverage. ](/sdk/data-coverage/) [ CreateCodingGapEvent A record of a coding gap being created. ](/sdk/data-coding-gap-event/#createcodinggapevent) [ CustomCommand A plugin-defined read-only command recorded on a note (the custom command). ](/sdk/data-custom-command/) [ DeferCodingGapEvent A record of a coding gap being deferred. ](/sdk/data-coding-gap-event/#defercodinggapevent) [ DetectedIssue Actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient. ](/sdk/data-detected-issue/) [ Device Type of a manufactured item that is used in the provision of healthcare. ](/sdk/data-device/) [ DiagnosticView A saved set of lab tests and questionnaire codes whose timeseries can be embedded in a note with the Reference command. ](/sdk/data-diagnostic-view/) [ DME Durable medical equipment formulary products and the signed orders placed for them with the Order DME command. ](/sdk/data-dme/) [ DocumentAnnotation Annotated and signed versions of lab, imaging, and referral reports and other documents. ](/sdk/data-document-annotation/) [ DocumentHistoryEvent An entry in a reviewable document's history, such as a reassignment, comment, signature request, signature, or recorded review. ](/sdk/data-document-history-event/) [ DocumentReference References to documents stored in Canvas, with presigned URL support. ](/sdk/data-document-reference/) [ DocumentReviewDelegation A reviewable document sent to a provider for signature, or returned signed to whoever sent it. ](/sdk/data-document-review-delegation/) [ EducationalMaterial Patient educational material shared from a note via the Educational Material command. ](/sdk/data-educational-material/) [ EligibilityResponse A coverage eligibility (270/271) request and response, with the derived check status. ](/sdk/data-eligibility-response/) [ EligibilitySummary Summary of copay and coinsurance for a Coverage. ](/sdk/data-coverage/#eligibilitysummary) [ Encounter A patient Encounter connected to a Note in Canvas. ](/sdk/data-encounter/) [ ExternalEvent External clinical events from ADT feeds such as admissions, discharges, and transfers. ](/sdk/data-external-event/) [ Facility A location where healthcare services are provided. ](/sdk/data-facility/) [ FamilyHistory A patient's family medical history — conditions recorded for a relative. ](/sdk/data-family-history/) [ Fax Faxes sent or received through Canvas, and the action events that record a document's fax delivery status. ](/sdk/data-fax/) [ FaxStatusModel The status recorded when Canvas receives a fax. ](/sdk/data-fax/#faxstatusmodel) [ FollowUp A requested follow-up (recall) recorded on a note via the follow_up command. ](/sdk/data-follow-up/) [ Goal A goal for a patient. ](/sdk/data-goal/) [ Google Calendar Provider busy time and connection status from native Google Calendar sync. ](/sdk/data-google-calendar/) [ Group A stable external identifier linking a Team or PatientGroup, as surfaced by the FHIR Group resource. ](/sdk/data-group/) [ HistoryOfPresentIllness The History of Present Illness (HPI) narrative recorded on a note. ](/sdk/data-history-present-illness/) [ Imaging Analysis of imaging tests to obtain information about the health of a patient. ](/sdk/data-imaging/) [ ImagingOrderActionEvent Faxes of an imaging order, with their delivery status. ](/sdk/data-fax/#imagingorderactionevent) [ ImagingReportTemplate Templates used for imaging reports, defining fields and options. ](/sdk/data-imaging-report-template/) [ Immunization A record of a vaccination that is being administered to a patient, either now, in the past, or in the future. ](/sdk/data-immunization/) [ InpatientFacility A facility where a patient is admitted for an inpatient stay. ](/sdk/data-inpatient-stay/#inpatientfacility) [ InpatientStay A patient's admission to an inpatient facility, and the rounding notes written during it. ](/sdk/data-inpatient-stay/) [ Instruction An Instruct command committed in a patient's note — clinical guidance such as cessation counseling or dietary instructions. ](/sdk/data-instruction/) [ IntegrationTask Incoming documents that need processing, including faxes, uploads, and portal submissions. ](/sdk/data-integration-task/) [ IntegrationTaskActionEvent Faxes of an integration task, with their delivery status. ](/sdk/data-fax/#integrationtaskactionevent) [ Intervention One outreach step of a campaign, sent to its patients with a letter template. ](/sdk/data-campaign/#intervention) [ Invoice A patient statement generated for a patient or guarantor, with its total, delivery method, and status. ](/sdk/data-invoice/) [ LabOrderActionEvent Faxes of a lab order, with their delivery status. ](/sdk/data-fax/#laborderactionevent) [ LabOrderSpecimen A specimen collected for a lab order. ](/sdk/data-labs/#laborderspecimen) [ LabPartner Lab partners and the tests they offer within Canvas. ](/sdk/data-lab-partner-and-test/) [ LabReportTemplate Templates for point-of-care labs and custom lab reports, defining fields and options. ](/sdk/data-lab-report-template/) [ Labs Analysis of clinical specimens to obtain information about the health of a patient. ](/sdk/data-labs/) [ LabValuePerformer The lab that performed a lab result value. ](/sdk/data-labs/#labvalueperformer) [ Letter Patient correspondence letters created within Canvas. ](/sdk/data-letter/) [ LetterActionEvent Actions taken on a letter, such as printing or faxing. ](/sdk/data-letter-action-event/) [ LetterLanguageTemplate The header, content, and footer of a letter template in one language. ](/sdk/data-letter/#letterlanguagetemplate) [ LetterTemplate A reusable template for letters and messages. ](/sdk/data-letter/#lettertemplate) [ Medication A record of a medication that is being consumed by a patient, either now, in the past, or in the future. ](/sdk/data-medication/) [ Medication History A record of a patient's medication history, including medications that were taken in the past but are no longer active. ](/sdk/data-medication-history/) [ Medication Statement A record of a medication statement by a patient from the past. ](/sdk/data-medication-statement/) [ Message Messages sent to and from Canvas. ](/sdk/data-message/) [ Note Clinical notes on patient charts. ](/sdk/data-note/) [ NoteActionEvent Faxes of a note, with their delivery status. ](/sdk/data-fax/#noteactionevent) [ Observation Measurements and simple assertions made about a patient. ](/sdk/data-observation/) [ Organization The clinical organization present in the Canvas EMR. ](/sdk/data-organization/) [ OrganizationalEntity External entities, such as service providers, referenced by a patient's external care team members. ](/sdk/data-organizational-entity/) [ Patient Data used to categorize individuals for identification, records matching, and other purposes. ](/sdk/data-patient/) [ PatientAdministrativeDocument Patient-facing administrative documents, such as signed consent forms and statements. ](/sdk/data-patient-administrative-document/) [ PatientConsent Documented patient consents that ensure legal compliance and protect patient rights. ](/sdk/data-patient-consent/) [ PatientGroup A collection of patients. ](/sdk/data-patient-group/) [ PaymentCard A patient's stored payment card on file. ](/sdk/data-payment-card/) [ PayorSpecificCharge A billing charge specific to a certain transactor in Canvas. ](/sdk/data-payor-specific-charge/) [ Plan A Plan (plan of care) narrative recorded on a note. ](/sdk/data-plan/) [ PluginCommand Custom commands registered by plugins via the manifest configuration. ](/sdk/data-plugin-command/) [ PortalAccessGrant Family portal access given to a login for a patient's chart. ](/sdk/data-portal-access-grant/) [ PortalInvitation Patient portal invite and password reset links, with when each was opened, claimed, or refused. ](/sdk/data-portal-invitation/) [ Posting Payments and postings associated with healthcare claims. ](/sdk/data-posting/) [ PracticeLocation The practice locations present in the Canvas EMR. ](/sdk/data-practicelocation/) [ Prescription The practice locations present in the Canvas EMR. ](/sdk/data-prescription/) [ PrescriptionChangeRequest An incoming Surescripts request to change a prescription, with its medication codings. ](/sdk/data-prescription-change-request/) [ PrescriptionChangeResponse A response (approve/deny) to a Surescripts prescription change request. ](/sdk/data-prescription-change-response/) [ Procedure A procedure performed on or ordered for a patient, with its CPT codings. ](/sdk/data-procedure/) [ ProtocolCurrent The current state of clinical protocols applied to patients within Canvas. ](/sdk/data-protocol-current/) [ ProtocolOverride A record of a protocol being snoozed for a patient. ](/sdk/data-protocol-override/) [ Provenance Who created or updated a clinical record, and when. ](/sdk/data-provenance/) [ Questionnaire Groups of coded questions and the coded patient responses. ](/sdk/data-questionnaire/) [ ReasonForVisit The reason for a patient's visit. ](/sdk/data-reason-for-visit/) [ Receipt A Canvas-generated payment receipt for a payment collection. ](/sdk/data-receipt/) [ Reference The record of a diagnostic view embedded in a note, with a snapshot of its rendered table. ](/sdk/data-reference/) [ Referral A referral directing a specific patient to another provider or specialist. ](/sdk/data-referral/) [ ReferralActionEvent Faxes of a referral, with their delivery status. ](/sdk/data-fax/#referralactionevent) [ RefillRequest An incoming request to refill a patient's medication and its responding prescriptions. ](/sdk/data-refill-request/) [ RemoveAllergyEvent A record of an allergy being removed via the remove_allergy command. ](/sdk/data-remove-allergy-event/) [ RemovePastMedicalHistoryEvent A record of a past medical history entry being removed via the remove_past_medical_history command. ](/sdk/data-remove-past-medical-history-event/) [ ResolveConditionEvent A record of a condition being resolved via the resolve_condition command. ](/sdk/data-resolve-condition-event/) [ ServiceProvider Data associated with Service Providers. ](/sdk/data-serviceprovider/) [ ServiceRequest The FHIR ServiceRequest over an imaging order, lab order, referral, or procedure. ](/sdk/data-service-request/) [ Snapshot Images captured via the Canvas iOS application. ](/sdk/data-snapshot/) [ SpecialtyReportTemplate Templates for specialty and referral reports, including specialty taxonomy codes. ](/sdk/data-specialty-report-template/) [ Staff Data associated with Staff members. ](/sdk/data-staff/) [ Stop Medication Event A record of a Stop Medication Event, when a medication is removed from a patient's medication list. ](/sdk/data-stop-medication-event/) [ Task Data associated with Tasks. ](/sdk/data-task/) [ Team Data associated with Teams. ](/sdk/data-team/) [ Uncategorized Clinical Documents Data associated with uncategorized clinical documents and their reviews. ](/sdk/data-uncategorized-clinical-document/) [ Vaccine A vaccine in the instance's catalog and the lots of it held in inventory. ](/sdk/data-vaccine/) [ ValidateCodingGapEvent A record of a coding gap being validated. ](/sdk/data-coding-gap-event/#validatecodinggapevent) [ ValueSets Lists of codes and terms from various clinical coding systems grouped by a defining concept. ](/sdk/data-value-sets/) [ VisualExamFinding Visual exam findings captured on a note — a titled image with a narrative description. ](/sdk/data-visual-exam-finding/) [ VitalSignReading Vital-sign readings recorded via the vitals command — the reading anchor and its individual measurements. ](/sdk/data-vital-sign-reading/)
+[ AllergyIntolerance Harmful or undesired physiological responses associated with exposure to a substance. ](/sdk/data-allergy-intolerance/) [ Application A plugin application. ](/sdk/data-application/) [ Appointment A scheduled meeting between a patient and a provider. ](/sdk/data-appointment/) [ AssessCodingGapEvent A record of a coding gap being assessed, with the conditions it was assessed against. ](/sdk/data-coding-gap-event/#assesscodinggapevent) [ Assessment Clinical assessment of a patient's condition. ](/sdk/data-assessment/) [ Authorization A payer's prior authorization for a patient, with the charges, diagnosis codes, and visits it covers. ](/sdk/data-authorization/) [ AuthorizationDiagnosisCode A diagnosis code a prior authorization covers. ](/sdk/data-authorization/#authorizationdiagnosiscode) [ BannerAlert An alert notification linked to a patient. ](/sdk/data-banner-alert/) [ BillingLineItem A billable code linked to a patient note. ](/sdk/data-billing-line-item/) [ BusinessLine A group of patients that share a common brand under an organization. ](/sdk/data-business-line/) [ Calendar Calendars associated with providers. ](/sdk/data-calendar/) [ Campaign Outreach campaigns built on a protocol, with their interventions. ](/sdk/data-campaign/) [ CancelPrescription A request to cancel a patient's prescription (the CancelPrescription command). ](/sdk/data-cancel-prescription/) [ CancelPrescriptionResponse The response to a CancelPrescription request. ](/sdk/data-cancel-prescription-response/) [ CanvasUser User accounts associated with other records. ](/sdk/data-canvasuser/) [ CarePlan A patient's care plans, with their status, intent, and category. ](/sdk/data-care-plan/) [ CareTeam Teams assigned for patient care. ](/sdk/data-care-team/) [ Change Medication A record of a Change Medication command, used to update a medication's directions (sig) without issuing a new prescription. ](/sdk/data-change-medication/) [ ChargeDescriptionMaster Billing charges in Canvas that can be added to the note footer. ](/sdk/data-charge-description-master/) [ ChartSectionReview Reviewed chart sections captured on a note, with their pre-rendered title and narrative content. ](/sdk/data-chart-section-review/) [ Claim A healthcare claim. ](/sdk/data-claim/) [ Clipboard Free-text content staged on a note by a clipboard command. ](/sdk/data-clipboard/) [ Command Structured units of documentation in a patient's chart. ](/sdk/data-command/) [ CommandTypeSetting Whether each command type is turned on for the instance. ](/sdk/data-command-type-setting/) [ CommonEnumerationTypes Common choice classes used in multiple models. ](/sdk/data-enumeration-types/) [ CompoundMedication Compound medications, which are custom-made medications tailored to a patient's specific needs. ](/sdk/data-compound-medication/) [ Condition Condition, diagnosis, or reason for seeking medical attention. ](/sdk/data-condition/) [ ContentType Django content type ids used for generic relations and permalink generation. ](/sdk/data-content-type/) [ Coverage Patient insurance coverage. ](/sdk/data-coverage/) [ CreateCodingGapEvent A record of a coding gap being created. ](/sdk/data-coding-gap-event/#createcodinggapevent) [ CustomCommand A plugin-defined read-only command recorded on a note (the custom command). ](/sdk/data-custom-command/) [ DeferCodingGapEvent A record of a coding gap being deferred. ](/sdk/data-coding-gap-event/#defercodinggapevent) [ DetectedIssue Actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient. ](/sdk/data-detected-issue/) [ Device Type of a manufactured item that is used in the provision of healthcare. ](/sdk/data-device/) [ DiagnosticView A saved set of lab tests and questionnaire codes whose timeseries can be embedded in a note with the Reference command. ](/sdk/data-diagnostic-view/) [ DME Durable medical equipment formulary products and the signed orders placed for them with the Order DME command. ](/sdk/data-dme/) [ DocumentAnnotation Annotated and signed versions of lab, imaging, and referral reports and other documents. ](/sdk/data-document-annotation/) [ DocumentHistoryEvent An entry in a reviewable document's history, such as a reassignment, comment, signature request, signature, or recorded review. ](/sdk/data-document-history-event/) [ DocumentReference References to documents stored in Canvas, with presigned URL support. ](/sdk/data-document-reference/) [ DocumentReviewDelegation A reviewable document sent to a provider for signature, or returned signed to whoever sent it. ](/sdk/data-document-review-delegation/) [ EducationalMaterial Patient educational material shared from a note via the Educational Material command. ](/sdk/data-educational-material/) [ EligibilityResponse A coverage eligibility (270/271) request and response, with the derived check status. ](/sdk/data-eligibility-response/) [ EligibilitySummary Summary of copay and coinsurance for a Coverage. ](/sdk/data-coverage/#eligibilitysummary) [ Encounter A patient Encounter connected to a Note in Canvas. ](/sdk/data-encounter/) [ ExternalEvent External clinical events from ADT feeds such as admissions, discharges, and transfers. ](/sdk/data-external-event/) [ Facility A location where healthcare services are provided. ](/sdk/data-facility/) [ FamilyHistory A patient's family medical history — conditions recorded for a relative. ](/sdk/data-family-history/) [ Fax Faxes sent or received through Canvas, and the action events that record a document's fax delivery status. ](/sdk/data-fax/) [ FaxStatusModel The status recorded when Canvas receives a fax. ](/sdk/data-fax/#faxstatusmodel) [ FollowUp A requested follow-up (recall) recorded on a note via the follow_up command. ](/sdk/data-follow-up/) [ Goal A goal for a patient. ](/sdk/data-goal/) [ Google Calendar Provider busy time and connection status from native Google Calendar sync. ](/sdk/data-google-calendar/) [ Group A stable external identifier linking a Team or PatientGroup, as surfaced by the FHIR Group resource. ](/sdk/data-group/) [ HistoryOfPresentIllness The History of Present Illness (HPI) narrative recorded on a note. ](/sdk/data-history-present-illness/) [ Imaging Analysis of imaging tests to obtain information about the health of a patient. ](/sdk/data-imaging/) [ ImagingOrderActionEvent Faxes of an imaging order, with their delivery status. ](/sdk/data-fax/#imagingorderactionevent) [ ImagingReportTemplate Templates used for imaging reports, defining fields and options. ](/sdk/data-imaging-report-template/) [ Immunization A record of a vaccination that is being administered to a patient, either now, in the past, or in the future. ](/sdk/data-immunization/) [ InpatientFacility A facility where a patient is admitted for an inpatient stay. ](/sdk/data-inpatient-stay/#inpatientfacility) [ InpatientStay A patient's admission to an inpatient facility, and the rounding notes written during it. ](/sdk/data-inpatient-stay/) [ Instruction An Instruct command committed in a patient's note — clinical guidance such as cessation counseling or dietary instructions. ](/sdk/data-instruction/) [ IntegrationTask Incoming documents that need processing, including faxes, uploads, and portal submissions. ](/sdk/data-integration-task/) [ IntegrationTaskActionEvent Faxes of an integration task, with their delivery status. ](/sdk/data-fax/#integrationtaskactionevent) [ Intervention One outreach step of a campaign, sent to its patients with a letter template. ](/sdk/data-campaign/#intervention) [ Invoice A patient statement generated for a patient or guarantor, with its total, delivery method, and status. ](/sdk/data-invoice/) [ LabOrderActionEvent Faxes of a lab order, with their delivery status. ](/sdk/data-fax/#laborderactionevent) [ LabOrderSpecimen A specimen collected for a lab order. ](/sdk/data-labs/#laborderspecimen) [ LabPartner Lab partners and the tests they offer within Canvas. ](/sdk/data-lab-partner-and-test/) [ LabReportTemplate Templates for point-of-care labs and custom lab reports, defining fields and options. ](/sdk/data-lab-report-template/) [ Labs Analysis of clinical specimens to obtain information about the health of a patient. ](/sdk/data-labs/) [ LabValuePerformer The lab that performed a lab result value. ](/sdk/data-labs/#labvalueperformer) [ Letter Patient correspondence letters created within Canvas. ](/sdk/data-letter/) [ LetterActionEvent Actions taken on a letter, such as printing or faxing. ](/sdk/data-letter-action-event/) [ LetterLanguageTemplate The header, content, and footer of a letter template in one language. ](/sdk/data-letter/#letterlanguagetemplate) [ LetterTemplate A reusable template for letters and messages. ](/sdk/data-letter/#lettertemplate) [ Medication A record of a medication that is being consumed by a patient, either now, in the past, or in the future. ](/sdk/data-medication/) [ Medication History A record of a patient's medication history, including medications that were taken in the past but are no longer active. ](/sdk/data-medication-history/) [ Medication Statement A record of a medication statement by a patient from the past. ](/sdk/data-medication-statement/) [ Message Messages sent to and from Canvas. ](/sdk/data-message/) [ Note Clinical notes on patient charts. ](/sdk/data-note/) [ NoteActionEvent Faxes of a note, with their delivery status. ](/sdk/data-fax/#noteactionevent) [ Observation Measurements and simple assertions made about a patient. ](/sdk/data-observation/) [ Organization The clinical organization present in the Canvas EMR. ](/sdk/data-organization/) [ OrganizationalEntity External entities, such as service providers, referenced by a patient's external care team members. ](/sdk/data-organizational-entity/) [ Patient Data used to categorize individuals for identification, records matching, and other purposes. ](/sdk/data-patient/) [ PatientAdministrativeDocument Patient-facing administrative documents, such as signed consent forms and statements. ](/sdk/data-patient-administrative-document/) [ PatientConsent Documented patient consents that ensure legal compliance and protect patient rights. ](/sdk/data-patient-consent/) [ PatientGroup A collection of patients. ](/sdk/data-patient-group/) [ PaymentCard A patient's stored payment card on file. ](/sdk/data-payment-card/) [ PayorSpecificCharge A billing charge specific to a certain transactor in Canvas. ](/sdk/data-payor-specific-charge/) [ Plan A Plan (plan of care) narrative recorded on a note. ](/sdk/data-plan/) [ PluginCommand Custom commands registered by plugins via the manifest configuration. ](/sdk/data-plugin-command/) [ PortalAccessGrant Family portal access given to a login for a patient's chart. ](/sdk/data-portal-access-grant/) [ PortalInvitation Patient portal invite and password reset links, with when each was opened, claimed, or refused. ](/sdk/data-portal-invitation/) [ Posting Payments and postings associated with healthcare claims. ](/sdk/data-posting/) [ PracticeLocation The practice locations present in the Canvas EMR. ](/sdk/data-practicelocation/) [ PracticeLocationLabAccountNumber A practice location's Health Gorilla account number with a lab partner. ](/sdk/data-lab-partner-and-test/#practicelocationlabaccountnumber) [ Prescription The practice locations present in the Canvas EMR. ](/sdk/data-prescription/) [ PrescriptionChangeRequest An incoming Surescripts request to change a prescription, with its medication codings. ](/sdk/data-prescription-change-request/) [ PrescriptionChangeResponse A response (approve/deny) to a Surescripts prescription change request. ](/sdk/data-prescription-change-response/) [ Procedure A procedure performed on or ordered for a patient, with its CPT codings. ](/sdk/data-procedure/) [ ProtocolCurrent The current state of clinical protocols applied to patients within Canvas. ](/sdk/data-protocol-current/) [ ProtocolOverride A record of a protocol being snoozed for a patient. ](/sdk/data-protocol-override/) [ Provenance Who created or updated a clinical record, and when. ](/sdk/data-provenance/) [ Questionnaire Groups of coded questions and the coded patient responses. ](/sdk/data-questionnaire/) [ ReasonForVisit The reason for a patient's visit. ](/sdk/data-reason-for-visit/) [ Receipt A Canvas-generated payment receipt for a payment collection. ](/sdk/data-receipt/) [ Reference The record of a diagnostic view embedded in a note, with a snapshot of its rendered table. ](/sdk/data-reference/) [ Referral A referral directing a specific patient to another provider or specialist. ](/sdk/data-referral/) [ ReferralActionEvent Faxes of a referral, with their delivery status. ](/sdk/data-fax/#referralactionevent) [ RefillRequest An incoming request to refill a patient's medication and its responding prescriptions. ](/sdk/data-refill-request/) [ RemoveAllergyEvent A record of an allergy being removed via the remove_allergy command. ](/sdk/data-remove-allergy-event/) [ RemovePastMedicalHistoryEvent A record of a past medical history entry being removed via the remove_past_medical_history command. ](/sdk/data-remove-past-medical-history-event/) [ ResolveConditionEvent A record of a condition being resolved via the resolve_condition command. ](/sdk/data-resolve-condition-event/) [ ServiceProvider Data associated with Service Providers. ](/sdk/data-serviceprovider/) [ ServiceRequest The FHIR ServiceRequest over an imaging order, lab order, referral, or procedure. ](/sdk/data-service-request/) [ Snapshot Images captured via the Canvas iOS application. ](/sdk/data-snapshot/) [ SpecialtyReportTemplate Templates for specialty and referral reports, including specialty taxonomy codes. ](/sdk/data-specialty-report-template/) [ Staff Data associated with Staff members. ](/sdk/data-staff/) [ StaffLabAccountNumber A staff account number under a practice location's lab account. ](/sdk/data-lab-partner-and-test/#stafflabaccountnumber) [ Stop Medication Event A record of a Stop Medication Event, when a medication is removed from a patient's medication list. ](/sdk/data-stop-medication-event/) [ Task Data associated with Tasks. ](/sdk/data-task/) [ Team Data associated with Teams. ](/sdk/data-team/) [ Uncategorized Clinical Documents Data associated with uncategorized clinical documents and their reviews. ](/sdk/data-uncategorized-clinical-document/) [ Vaccine A vaccine in the instance's catalog and the lots of it held in inventory. ](/sdk/data-vaccine/) [ ValidateCodingGapEvent A record of a coding gap being validated. ](/sdk/data-coding-gap-event/#validatecodinggapevent) [ ValueSets Lists of codes and terms from various clinical coding systems grouped by a defining concept. ](/sdk/data-value-sets/) [ VisualExamFinding Visual exam findings captured on a note — a titled image with a narrative description. ](/sdk/data-visual-exam-finding/) [ VitalSignReading Vital-sign readings recorded via the vitals command — the reading anchor and its individual measurements. ](/sdk/data-vital-sign-reading/)
 ----- END PAGE https://docs.canvasmedical.com/sdk/data/
 
 
@@ -41500,6 +41586,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41518,6 +41606,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41536,6 +41626,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41554,6 +41646,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41572,6 +41666,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41590,6 +41686,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41608,6 +41706,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41626,6 +41726,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41644,6 +41746,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41662,6 +41766,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41680,6 +41786,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41698,6 +41806,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41716,6 +41826,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -41734,6 +41846,8 @@ Target object | Context object
       "background": str
       "approximate_date_of_onset": str
       "todays_assessment": str
+      "show_in_problem_list": bool
+      "category_domain": str
     "note":
       "uuid": note_id
     "patient":
@@ -64377,6 +64491,34 @@ The Canvas SDK offers a helper class for completing HTTP calls.
     from canvas_sdk.utils import Http
     http = Http()
     ```
+**Parameters** :
+Name | Type | Required | Description  
+---|---|---|---  
+`base_url` | _string_ | `false` | The URL that each request's path is joined to.  
+`client_cert` | _string_ | `false` | A PEM client certificate to present to `base_url` for mutual TLS. Requires `client_key`.  
+`client_key` | _string_ | `false` | The unencrypted PEM private key for `client_cert`. Requires `client_cert`.  
+With `base_url`, pass each method a path instead of a full URL. End `base_url` with `/` and leave the leading `/` off the path. A path with a leading `/`, or a `base_url` without a trailing `/`, resolves outside the base URL, and the request raises `ValueError`.
+###  Presenting a client certificate 
+Some APIs authenticate callers with a client certificate instead of a token, which is called mutual TLS. To call one, pass the certificate and its private key to `Http` as PEM strings. Store them as [sensitive variables](/sdk/secrets/) so they stay out of your plugin package and repository.
+    ```python
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.handlers import BaseHandler
+    from canvas_sdk.utils import Http
+    class VendorSync(BaseHandler):
+        def compute(self) -> list[Effect]:
+            http = Http(
+                "https://api.vendor.example/v1/",
+                client_cert=self.secrets["VENDOR_CLIENT_CERT"],
+                client_key=self.secrets["VENDOR_CLIENT_KEY"],
+            )
+            # Sent to https://api.vendor.example/v1/patients with the client certificate.
+            response = http.get("patients")
+            ...
+            return []
+    ```
+The client presents the certificate only to the scheme, host, and port of `base_url`, and verifies the server against public certificate authorities. Batched requests from the same client present it too.
+  - Pass `client_cert` and `client_key` together, with an `https` `base_url`. Otherwise, creating the client raises `ValueError`.
+  - The key must be unencrypted and must match the certificate. A key that doesn't match raises `ssl.SSLError` when you create the client.
 ###  get 
 Sends a GET request.
 **Parameters** :
@@ -64863,10 +65005,12 @@ Beyond medications and allergens, the ontologies service resolves coded concepts
 Search ICD-10 conditions by text, or resolve a specific code. This backs the condition/diagnosis autocompletes on commands such as [Diagnose](/sdk/commands/#diagnose), [Assess](/sdk/commands/#assess), and [Medical History](/sdk/commands/#medicalhistory). Query parameters:
 Parameter | Type | Description  
 ---|---|---  
-`search` | string | Full-text search over ICD-10 conditions.  
-`icd10_code` | string | Resolve an exact ICD-10 code instead of searching. Dots optional (`E119` / `E11.9`).  
-`date` | string | Optional. `YYYY-MM-DD`; resolves codes as of that date.  
-`limit` | int | Optional. Maximum number of results.  
+`search` | string | Full-text search over ICD-10 conditions. A code or code prefix, with or without dots, matches by code.  
+`icd10_code` | string | Resolve one exact ICD-10 code instead of searching. Pass the code without dots (`E119`).  
+`icd10_code__in` | string | Resolve several exact ICD-10 codes in one request. Pass a comma-separated list without dots (`E784,E7841`).  
+`date` | string | Optional. `YYYY-MM-DD`; returns only codes effective on that date.  
+`limit` | int | Optional. Number of results per page. Defaults to 1000.  
+`page` | int | Optional. Page number to return, starting at 1.  
     ```python
     from urllib.parse import urlencode
     from canvas_sdk.utils.http import ontologies_http
@@ -64878,20 +65022,35 @@ Parameter | Type | Description
     response_json = ontologies_http.get_json(
         f"/icd/condition/?{urlencode({'icd10_code': 'E119'})}"
     ).json()
+    # resolve several codes in one request
+    codes = ["E784", "E7841", "E119"]
+    response_json = ontologies_http.get_json(
+        f"/icd/condition/?{urlencode({'icd10_code__in': ','.join(codes)})}"
+    ).json()
     ```
-Returns a `results` list of matching conditions:
+Returns a page of matching conditions in `results`, with the total match count in `count`:
     ```json
     {
+      "count": 1,
+      "next": null,
+      "previous": null,
       "results": [
         {
-          "icd10_code": "E11.9",
+          "icd10_code": "E119",
           "icd10_text": "Type 2 diabetes mellitus without complications",
           "snomed_concept_id": "44054006",
-          "preferred_snomed_term": "Type 2 diabetes mellitus"
+          "preferred_snomed_term": "Type 2 diabetes mellitus",
+          "end_effective_date": null
         }
       ]
     }
     ```
+Each result's `end_effective_date` is the last day that result is valid (`YYYY-MM-DD`), or `null` while the result is current. A `date` on the end date still returns the result.
+One code can return several results:
+  - One result for each SNOMED mapping.
+  - An end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one.
+A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
+When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
 ####  `GET /cpt/immunization/` — search immunizations 
 **Used by:** [Immunization Statement](/sdk/commands/#immunizationstatement) (`cvx_code` / `cpt_code`).
 Search vaccines by name or code. Query parameters:
