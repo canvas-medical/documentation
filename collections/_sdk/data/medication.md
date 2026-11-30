@@ -53,11 +53,6 @@ for coding in medication.codings.all():
     log.info(f"display: {coding.display}")
 ```
 
-The codings depend on how the medication was recorded:
-
-- A medication recorded with a dose has an FDB coding (system `http://www.fdbhealth.com/`), plus an RxNorm coding when FDB links one.
-- A medication recorded without a dose, such as "warfarin oral", has one coding. Its system is `http://www.fdbhealth.com/routed-med-id`, and its code is the FDB [routed medication](/sdk/utils/#get-fdbrouted-medication--search-dose-agnostic-medications) ID. A [medication statement](/sdk/data-medication-statement/#medicationstatement) can record one. It has no FDB or RxNorm coding, so code that looks up a medication by FDB code or RxNorm code won't find it.
-
 ## Filtering
 
 Medications can be filtered by any attribute that exists on the model.
