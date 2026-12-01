@@ -64,6 +64,39 @@ jobs:
 
 The commit on Canvas Platform is authored as the service account, and its message names the commit and path it came from (`Monorepo-Commit` and `Monorepo-Path`). Give each plugin its own job, or loop over the plugins a merge changed.
 
+## Ship generated files and shared code
+
+A snapshot holds the package as committed at HEAD, so a file reaches Canvas Platform only when it is committed. `canvas install` builds from your working tree instead, which picks up files that a build step writes into a package without committing them. Examples are shared modules a script copies into several plugin packages, and vendored or compiled output. When git ignores such files, a snapshot handles them this way:
+
+- A Python file stops the deploy, as described in [When a snapshot stops](#when-a-snapshot-stops).
+- Any other file, such as JavaScript, CSS or a template, is left out of the snapshot without a warning.
+
+A plugin can import only its own package, even from a plugin it names in [`dependencies`](/sdk/canvas_manifest/#dependencies-and-bundles). Code that several plugins share has to be inside each package that uses it. You can ship it in either of two ways.
+
+**Commit the generated copies.** Commit the files the build step writes, and have CI run the step on each pull request and fail when it changes anything. Every snapshot then ships code your repository has reviewed, and the rollback check keeps working. Replace `./scripts/copy-shared-modules.sh` with your build step:
+
+```yaml
+on: pull_request
+
+jobs:
+  generated-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/copy-shared-modules.sh
+      - name: Fail if the committed copies are out of date
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+```
+
+**Commit them on the runner.** The deploy job runs the build step, force-adds its output with `git add -f`, commits it on the runner, and snapshots that commit without pushing it back to your repository. Unlike a snapshot, that commit needs a git identity on the runner. This keeps generated files out of your repository, at a cost:
+
+- `deploy` warns that HEAD is on no remote branch.
+- The snapshot's `Monorepo-Commit` trailer names a commit that later checkouts don't have. The next deploy says on standard error that it could not check for a rollback, and continues. So no deploy after a runner commit is checked for rolling the plugin back.
+
+Both are warnings, so the deploy still goes ahead.
+
 ## With Canvas Studio and gated release
 
 When your organization builds plugins in Canvas Studio with gated release pointed at your repository, Studio's work reaches your release instances only through your repository's review:
@@ -170,6 +203,7 @@ For the same flow as Studio users see it, share the Canvas help center's [Gated 
 `deploy --snapshot` exits non-zero without pushing when:
 
 - **The package has uncommitted changes**, or holds a git submodule, a symbolic link, or a file stored through a git filter such as Git LFS or git-crypt. Commit the changes, or replace those entries with regular files.
+- **Git ignores a Python file in the package**, so the snapshot would leave it out and the plugin would be missing that module on the instance. `deploy` prints `Git ignores these Python files in '<package folder>', so the push would leave them out` and names the files. Stop ignoring them in `.gitignore` and commit them, or move them out of the package. A file committed with `git add -f` passes, because git tracks it. For files a build step writes, see [Ship generated files and shared code](#ship-generated-files-and-shared-code).
 - **HEAD lacks changes `main` was last deployed with.** `deploy` lists the package files that the last deployed commit changed and HEAD does not, since deploying would roll them back. Update the checkout, for example with `git pull`, and deploy again. A branch that was deployed and then squash- or rebase-merged does not stop here, because HEAD carries its changes.
 - **`main` on Canvas Platform has changes the snapshot would replace**, such as an edit to the plugin's catalog listing made in Canvas Platform. `deploy` lists the files. To keep the changes, `canvas clone` the plugin, copy its versions of those files into your repository, commit them, and deploy again. To replace them, run the deploy at a terminal and confirm.
 
