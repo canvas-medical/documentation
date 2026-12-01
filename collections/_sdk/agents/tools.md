@@ -882,7 +882,22 @@ result = self.run_tool_loop(
   under [Reads](#reads).
   A section the visit didn't cover comes back as an empty string or an
   empty list. A problem, diagnosis, finding, or plan item appears only when
-  the clinician stated it. The result is a draft for a clinician to review.
+  the clinician stated it. The model is also told to keep these parts of
+  the visit:
+  - A worry the patient raised, or a question the clinician didn't answer,
+    goes in the history. A question or request the clinician answered goes,
+    with the answer, in the plan or under the problem it concerns.
+  - Each instruction keeps the reason the clinician gave for it, and stays
+    routine or conditional, as the clinician gave it.
+  - The review of systems lists only symptoms that were asked about or
+    mentioned, never a negative the visit didn't state.
+  - A medication goes by the name spoken, or by its kind when the visit
+    named only that.
+  - What bears on getting or taking a treatment, such as insurance,
+    pharmacy, delivery, travel, or storage, stays in the note. Small talk
+    is left out.
+
+  The result is a draft for a clinician to review.
   When the note is cut off at 8,192 tokens, the tool asks once more with
   room for 16,384 tokens before it reports that the model didn't finish.
 
