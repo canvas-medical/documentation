@@ -8305,6 +8305,7 @@ Name | Type | Required | Default | Description
 ---|---|---|---|---  
 `commit` | `bool` | No | `False` | When `True`, the command is automatically committed after origination. This is a simpler alternative to returning separate `originate()` and `commit()` effects. **Note:** This only applies to command types that support the COMMIT action. Commands that do not support committing (Reason For Visit, Prescribe, Refill, Adjust Prescription, Refer, and Order commands) will ignore this parameter. ApproveRefill and DenyRefill don't support `commit=True`. See the [command type table](/sdk/effects/#commands) for which commands support COMMIT.  
 `line_number` | `int` | No | `-1` | The line number in the note where the command should be inserted. By default the command will insert at the bottom of the note.  
+An originated command goes in its command type's own note section, such as Plan for a Plan command. An administrator can choose which note sections each command type can be added to. When those choices leave out the command type's own section, the command goes in the first allowed section in this order: Subjective, Objective, Assessment, Procedures, Plan, History, Internal. Commands from [Batch Originate Commands](/sdk/effect-batch-originate/) are placed the same way.
 **See also:** For efficiently inserting multiple commands at once, see [Batch Originate Commands](/sdk/effect-batch-originate/).
 **Examples** :
     ```python
@@ -8433,7 +8434,7 @@ Parameter | Type | Description
         return [existing_plan.upsert_metadata(key="priority", value="high")]
     ```
 ####  set_custom_html 
-Returns an effect that sets or clears custom HTML content on a command. The HTML is stored on the command and rendered alongside it in the note. In the [revamped note](/product-updates/note-revamp/), the HTML shows only while the command is open, not in a collapsed command's summary.
+Returns an effect that sets or clears custom HTML content on a command. The HTML is stored on the command and rendered alongside it in the note. In the [revamped note](/product-updates/note-revamp/), a collapsed command shows the HTML on its own line below the command's summary, so the provider sees it without opening the command. An open command shows the HTML under its title.
 The `command_uuid` field must be set on the command object before calling `set_custom_html`. The command must be in a staged (not committed) state. Calling this method on a committed command raises a validation error.
 `set_custom_html` isn't available on ApproveRefill or DenyRefill commands. Calling it on one raises a `ValueError`, because the provider sends the refill response from the command.
 Parameter | Type | Description  
@@ -8497,6 +8498,7 @@ Action | Description
 `carry_forward` | Populates the command with the last known data for this command type and patient, letting users quickly recreate a similar command from a previous entry.  
 How a printed note orders its commands depends on the note's format. A note in the older format, or any note on an instance outside the [revamped note beta program](/product-updates/note-revamp/), groups its commands by section in SOAP order, and this sorting can't be turned off. Within each section, commands print in a fixed order by command type, not in the order they were entered.
 A note in the revamped format prints the sections it shows on screen, History, Exam, and Assessment & Plan, in the note's SOAP or APSO order. Within each section, commands print in the order the provider arranged them in the note. Each Assess command prints with the commands [linked to it](/sdk/data-assessment/#commands-linked-to-an-assessment) indented below it. The Internal section isn't printed, and free text prints under a Notes heading after the sections. Faxed notes and the patient's entire-record print use the same layout.
+In either layout, a command prints under the section it was added to, which can differ from its command type's own section when an administrator allows the command in other sections. A note in the older format is the exception: its commands print under their command type's section.
 To control the print layout yourself, build a plugin that adds an [action button](/sdk/handlers-action-buttons/) with a custom print template. The [patient-visit-summary](https://github.com/medical-software-foundation/canvas/tree/main/extensions/patient-visit-summary) extension does this: staff choose and reorder the sections of a note, preview the result, and print it or save it as a PDF.
 > **Info:** The send action is the only command action available through the SDK, and only LabOrder, Prescribe, Refill and Adjust Prescription commands support it. 
 ###  Customizing Action Availability 
@@ -14129,6 +14131,18 @@ Listen for `APPOINTMENT_RESCHEDULED` rather than handling `APPOINTMENT_CREATED` 
   - The [Appointment effect](/sdk/effect-notes/#update-appointment)'s `update()` carrying a new `start_time`.
   - A FHIR API appointment update, which changes the appointment's attributes to comply with FHIR.
 The SDK can produce either shape, so which one your plugin sees depends on what the calling code chose. A plugin that has to catch every move of an appointment needs to handle both `APPOINTMENT_RESCHEDULED` and `APPOINTMENT_UPDATED`.
+##  Reading appointment reminders 
+Canvas records each reminder it sends, or tries to send, for an appointment as an AppointmentReminder. Read them through the appointment's `reminders` attribute, for example to find reminders that failed so your plugin can follow up another way:
+    ```python
+    from canvas_sdk.v1.data.appointment import Appointment, AppointmentReminderStatus
+    from logger import log
+    appointment = Appointment.objects.get(id="f53626e4-0683-43ac-a1b7-c52815639ce2")
+    for reminder in appointment.reminders.filter(status=AppointmentReminderStatus.FAILED):
+        log.info(f"Reminder to {reminder.phone_number or reminder.email} failed at {reminder.created}")
+    ```
+Canvas records one reminder for each channel it tries: `phone_number` is set for a text message, and `email` is set for an email. `status` is `None` while the send is in progress, and stays `None` if the attempt ended before Canvas recorded a result.
+For telehealth appointments, Canvas also records the connection instructions it sends before the visit, and any resend from the note, as reminders. A reminder doesn't record which of these messages it was.
+To find when and how far ahead Canvas sends reminders, and the text it adds to them, read the organization's [reminder settings](/sdk/data-organization/#organizationsetting).
 ##  Filtering 
 Appointments can be filtered by any attribute that exists on the model.
 Filtering for appointments is done with the `filter` method on the `Appointment` model manager.
@@ -14175,6 +14189,7 @@ children | Appointment[]
 appointment_rescheduled_to | Appointment[]  
 labels | [TaskLabel](/sdk/data-task/#tasklabel)[]  
 scheduled_together | Appointment[]  
+reminders | AppointmentReminder[]  
 ###  AppointmentExternalIdentifier 
 Field Name | Type  
 ---|---  
@@ -14233,6 +14248,24 @@ value | String
     for metadata in appointment_metadata:
        log.info(f"Appointment metadata: {metadata.key}, {metadata.value}")
     ```
+###  AppointmentReminder 
+Unlike most models, `dbid` is a UUID rather than an integer. It holds the same value as `id`.
+Field Name | Type  
+---|---  
+dbid | UUID  
+id | UUID  
+created | DateTime  
+modified | DateTime  
+appointment | Appointment  
+phone_number | String  
+email | String  
+status | AppointmentReminderStatus  
+##  Enumeration types 
+###  AppointmentReminderStatus 
+Value | Label  
+---|---  
+sent | Successfully sent  
+failed | Failed to send  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-appointment/
 
 
@@ -14633,6 +14666,36 @@ organization | [Organization](/sdk/data-organization)
 logo | File (S3 key)  
 logo_url | String (computed)  
 patients | QuerySet[[Patient](/sdk/data-patient/#patient)]  
+settings | QuerySet[BusinessLineSetting]  
+###  BusinessLineSetting 
+A business line's own settings, which Canvas uses for the business line's patients. Each setting has a `name` and a JSON `value`:
+Name | Value  
+---|---  
+`appointmentReminders` | A reminder schedule, in the same shape as the [organization's](/sdk/data-organization/#organizationsetting).  
+`appointmentReminderCustomization` | The text Canvas adds to reminder messages, in the same shape as the [organization's](/sdk/data-organization/#organizationsetting).  
+`phoneNumber` | The phone number Canvas sends the business line's patients text messages from, such as appointment reminders, as a string. Canvas assigns it when the business line is created with an area code.  
+Canvas uses a business line's `appointmentReminderCustomization` or `phoneNumber` for a patient when all of these are true:
+  - Business lines are enabled on the instance.
+  - The business line is active.
+  - The patient belongs to the business line.
+  - The business line's value isn't empty.
+Otherwise, Canvas uses the instance-wide value, such as the organization's `appointmentReminderCustomization`. The reminder schedule always comes from the organization's `appointmentReminders`.
+    ```python
+    from canvas_sdk.v1.data import Patient
+    patient = Patient.objects.get(id="aebe4d3f5d18410388dc69c4b5169fc3")
+    if patient.business_line:
+        customization = patient.business_line.settings.filter(
+            name="appointmentReminderCustomization"
+        ).first()
+    ```
+Field Name | Type  
+---|---  
+dbid | Integer  
+created | DateTime  
+modified | DateTime  
+business_line | BusinessLine  
+name | String  
+value | JSON  
 ##  Enumeration types 
 ###  BusinessLineState 
 Value | Label  
@@ -22801,6 +22864,7 @@ practice_locations | QuerySet[[PracticeLocation](/sdk/data-practicelocation/#pra
 addresses | QuerySet[OrganizationAddress]  
 telecom | QuerySet[OrganizationContactPoint]  
 business_lines | QuerySet[[BusinessLine](/sdk/data-business-line/#businessline)]  
+settings | QuerySet[OrganizationSetting]  
 ##  OrganizationAddress 
 The `OrganizationAddress` model represents a physical or mailing address associated with an Organization. Multiple addresses can be linked to a single Organization, each with its own type and details.
 ###  Attributes 
@@ -22842,6 +22906,33 @@ use | [ContactPointUse](/sdk/data-enumeration-types/#contactpointuse)
 use_notes | String  
 rank | Integer  
 state | [ContactPointState](/sdk/data-enumeration-types/#contactpointstate)  
+##  OrganizationSetting 
+The `OrganizationSetting` model holds the organization's appointment reminder configuration and the staff roles Canvas treats as schedulable or as prescribers. Each setting has a `name` and a JSON `value`:
+Name | Value  
+---|---  
+`appointmentReminders` | The reminder schedule, as `{"daysAhead": int, "hourOfDay": int}`. Canvas sends reminders for appointments from tomorrow through `daysAhead` days ahead, starting at `hourOfDay` in the instance's time zone.  
+`appointmentReminderCustomization` | The text Canvas adds to reminder messages.  
+`SCHEDULABLE_STAFF_ROLES` | The role codes that make a staff member schedulable, as a list such as `["MD", "DO", "NP", "PA"]`. A staff member is schedulable when any of their [roles](/sdk/data-staff/#staffrole) has an `internal_code` in the list.  
+`PRESCRIBER_STAFF_ROLES` | The role codes Canvas treats as [prescriber roles](/sdk/data-staff/#finding-staff-who-can-e-prescribe), as a list such as `["MD", "DO", "NP", "PA"]`.  
+When an instance has no `SCHEDULABLE_STAFF_ROLES` or `PRESCRIBER_STAFF_ROLES` setting, Canvas uses `MD`, `DO`, `NP`, and `PA`.
+The reminder schedule always comes from the organization. A [business line](/sdk/data-business-line/#businesslinesetting) can replace the organization's `appointmentReminderCustomization` for its own patients.
+    ```python
+    from canvas_sdk.v1.data.organization import Organization
+    organization = Organization.objects.first()
+    schedule = organization.settings.filter(name="appointmentReminders").first()
+    if schedule:
+        days_ahead = schedule.value.get("daysAhead")
+        hour_of_day = schedule.value.get("hourOfDay")
+    ```
+###  Attributes 
+Field Name | Type  
+---|---  
+dbid | Integer  
+created | DateTime  
+modified | DateTime  
+organization | Organization  
+name | String  
+value | JSON  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-organization/
 
 
@@ -23797,6 +23888,7 @@ expiration_year | String
 card_holder_name | String  
 postal_code | String  
 is_default | Boolean  
+credit_card_charges | QuerySet[[CreditCardCharge](/sdk/data-posting/#creditcardcharge)]  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-payment-card/
 
 
@@ -24169,6 +24261,16 @@ On a remit, each coverage posting also records the amount the payer allowed on e
         print(remark.claim_line_item.proc_code, remark.remark_code)
     ```
 > **Warning:** **Deprecation Notice:** The `billing_line_item` attribute on `NewLineItemPayment`, `NewLineItemAdjustment`, and `LineItemTransfer` is deprecated. It can return an unrelated charge, because the stored ID belongs to a claim line item, not a billing line item. Use `claim_line_item.billing_line_item` instead. `billing_line_item_id` holds the same claim line item ID as `claim_line_item_id`. 
+To see the card charges behind a payment collection, and whether each one went through:
+    ```python
+    from canvas_sdk.v1.data import CreditCardChargeState, PaymentCollection
+    collection = PaymentCollection.objects.get(id="f47ac10b-58cc-4372-a567-0e02b2c3d479")
+    for charge in collection.credit_card_charges.select_related("payment_method"):
+        card = charge.payment_method
+        last_four = card.card_last_four_digits if card else None
+        print(charge.state, charge.provider, last_four)
+    failed = collection.credit_card_charges.filter(state=CreditCardChargeState.FAILED)
+    ```
 ##  Remits 
 A remit is a payer's payment and explanation for one or more claims. Canvas stores each one as a BaseRemittanceAdvice, which is either an ElectronicRemittanceAdvice received from a clearinghouse or a ManualRemittanceAdvice posted by hand. Query the subtype to get only one kind, along with its own fields:
     ```python
@@ -24315,6 +24417,24 @@ created | DateTime
 modified | DateTime  
 postings | QuerySet[BasePosting]  
 receipt | [Receipt](/sdk/data-receipt/#receipt)  
+credit_card_charges | QuerySet[CreditCardCharge]  
+###  CreditCardCharge 
+A card charge made through a payment provider for a payment collection. Deleted charges aren't returned.
+Field Name | Type | Description  
+---|---|---  
+id | UUID |   
+dbid | Integer |   
+created | DateTime |   
+modified | DateTime |   
+payment_collection | PaymentCollection |   
+payment_method | [PaymentCard](/sdk/data-payment-card/#paymentcard) | The card charged, or `None` when the card has since been removed  
+state | CreditCardChargeState | Defaults to `Pending`  
+provider | String | The payment provider, for example `stripe`  
+originator | [CanvasUser](/sdk/data-canvasuser/#user) |   
+editors | Integer[] | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge  
+committer | [CanvasUser](/sdk/data-canvasuser/#user) |   
+entered_in_error | [CanvasUser](/sdk/data-canvasuser/#user) |   
+deleted | Boolean |   
 ###  NewLineItemPayment 
 Represents a payment applied to a claim line item.
 Field Name | Type  
@@ -24403,7 +24523,14 @@ Value | Label
 cash | Cash  
 check | Check  
 card | Card  
-other | Other
+other | Other  
+###  CreditCardChargeState 
+Value | Label  
+---|---  
+Pending | Pending  
+Charged | Charged  
+Successful | Successful  
+Failed | Failed
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-posting/
 
 
@@ -24959,7 +25086,7 @@ snooze_date | DateTime
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/data-protocol-override/
 ##  Introduction 
-The `ProtocolOverride` model represents an instance of a protocol being snoozed for a patient.
+The `ProtocolOverride` model represents an instance of a protocol being snoozed for a patient. The ProtocolOverrideSnoozeReason model represents a reason a protocol can be snoozed for.
 ##  Basic usage 
 To get a protocol override by identifier, use the `get` method on the `ProtocolOverride` model manager:
     ```python
@@ -25010,6 +25137,25 @@ Each method returns a queryset, so you can chain them with `for_patient`, `commi
         .adjustments("HCC001v1")
     )
     ```
+##  Snooze reasons 
+When a clinician snoozes a protocol, they choose a reason from a list that Canvas admins maintain. Each override's `reason` attribute is the ProtocolOverrideSnoozeReason record for that choice. Use it to show or report why a protocol was snoozed:
+    ```python
+    from canvas_sdk.v1.data.protocol_override import ProtocolOverride
+    for override in ProtocolOverride.objects.snoozes("HCC001v1").select_related("reason"):
+        print(override.reason.snooze_reason, override.reason.description)
+    ```
+Every override has a reason. When no reason was chosen, Canvas sets it to the reason whose `snooze_reason` is `OTHER`.
+To list the reasons that clinicians can currently choose from, in the order Canvas shows them, filter `ProtocolOverrideSnoozeReason` by `active`:
+    ```python
+    from canvas_sdk.v1.data.protocol_override import ProtocolOverrideSnoozeReason
+    reasons = ProtocolOverrideSnoozeReason.objects.filter(active=True).order_by("sort")
+    ```
+To find the overrides that use a reason, use its `overrides` attribute:
+    ```python
+    from canvas_sdk.v1.data.protocol_override import ProtocolOverrideSnoozeReason
+    reason = ProtocolOverrideSnoozeReason.objects.get(snooze_reason="PATIENT_REFUSED")
+    refused = reason.overrides.filter(is_snooze=True)
+    ```
 ##  Attributes 
 ###  ProtocolOverride 
 Field Name | Type  
@@ -25029,11 +25175,23 @@ cycle_in_days | Integer
 is_snooze | Boolean  
 snooze_date | Date  
 snoozed_days | Integer  
+reason | ProtocolOverrideSnoozeReason  
 snooze_comment | String  
 narrative | String  
 cycle_quantity | Integer  
 cycle_unit | IntervalUnit  
 status | Status  
+###  ProtocolOverrideSnoozeReason 
+Field Name | Type | Description  
+---|---|---  
+id | UUID | Unique identifier for the snooze reason.  
+dbid | Integer | Database identifier.  
+snooze_reason | String | Unique code for the reason, in capital letters and underscores, such as `PATIENT_REFUSED`.  
+description | String | The label clinicians see when they choose a reason, such as `Patient refused`.  
+snomed_code | String | The SNOMED CT code for the reason.  
+active | Boolean | Whether clinicians can choose the reason when they snooze a protocol.  
+sort | Integer | The reason's position in the list of choices.  
+overrides | ProtocolOverride[] | The overrides that use this reason.  
 ##  Enumeration types 
 ###  IntervalUnit 
 Value | Label  
@@ -26632,11 +26790,15 @@ To get `Staff` licenses.
 Canvas treats a staff member as able to e-prescribe when all three are true:
   - **Active:** `active` is `True`.
   - **Set up with Surescripts:** `spi_number` is set. This is the staff member's Surescripts prescriber ID.
-  - **A prescriber role:** the `internal_code` of their `top_clinical_role` is one of your instance's prescriber roles. By default those are `MD`, `DO`, `NP`, and `PA`.
+  - **A prescriber role:** the `internal_code` of their `top_clinical_role` is one of your instance's prescriber roles. The organization's [`PRESCRIBER_STAFF_ROLES` setting](/sdk/data-organization/#organizationsetting) lists them, and they default to `MD`, `DO`, `NP`, and `PA`.
 The same rule decides who can be [assigned a refill request](/sdk/effect-update-refill-request/#choosing-an-assignee). To list these staff members:
     ```python
+    from canvas_sdk.v1.data.organization import Organization
     from canvas_sdk.v1.data.staff import Staff
-    PRESCRIBER_ROLES = {"MD", "DO", "NP", "PA"}
+    roles_setting = (
+        Organization.objects.first().settings.filter(name="PRESCRIBER_STAFF_ROLES").first()
+    )
+    PRESCRIBER_ROLES = set(roles_setting.value) if roles_setting else {"MD", "DO", "NP", "PA"}
     def can_eprescribe(staff: Staff) -> bool:
         role = staff.top_clinical_role
         return bool(
@@ -26653,7 +26815,7 @@ The same rule decides who can be [assigned a refill request](/sdk/effect-update-
         if can_eprescribe(staff)
     ]
     ```
-`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them. If your instance uses different prescriber roles, change `PRESCRIBER_ROLES` to match.
+`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them.
 ##  Accessing the staff signature 
 The `signature_url` property returns a presigned S3 URL for securely accessing the staff member's signature file, when one is on file. If no signature has been uploaded, the property returns `None`.
     ```python
@@ -26661,6 +26823,23 @@ The `signature_url` property returns a presigned S3 URL for securely accessing t
     staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
     # Returns a presigned S3 URL (valid for 1 hour) or None
     url = staff.signature_url
+    ```
+##  Reading the auth groups a role assigns 
+A Role is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each RoleGroup lists the auth groups Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+Each of a staff member's StaffRole records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
+    ```python
+    from canvas_sdk.v1.data import Staff
+    staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+    staff_roles = staff.roles.select_related("role").prefetch_related("role__role_groups__groups")
+    for staff_role in staff_roles:
+        for role_group in staff_role.role.role_groups.all():
+            print(staff_role.role.name, [group.name for group in role_group.groups.all()])
+    ```
+To find the roles that assign a given auth group, start from the AuthGroup:
+    ```python
+    from canvas_sdk.v1.data import AuthGroup
+    group = AuthGroup.objects.get(name="Nurses")
+    roles = {role_group.role.name for role_group in group.role_groups.select_related("role")}
     ```
 ##  Attributes 
 ###  Staff 
@@ -26821,6 +27000,7 @@ dbid | Integer
 created | DateTime  
 modified | DateTime  
 staff | Staff  
+role | Role  
 internal_code | String  
 public_abbreviation | String  
 domain | RoleDomain  
@@ -26828,6 +27008,44 @@ name | String
 domain_privilege_level | Integer  
 permissions | JSON  
 role_type | RoleType  
+###  Role 
+Field Name | Type  
+---|---  
+id | UUID  
+dbid | Integer  
+created | DateTime  
+modified | DateTime  
+internal_code | String  
+public_abbreviation | String  
+domain | RoleDomain  
+name | String  
+domain_privilege_level | Integer  
+permissions | JSON  
+role_type | RoleType  
+role_groups | QuerySet[RoleGroup]  
+staff_roles | QuerySet[StaffRole]  
+###  RoleGroup 
+The auth groups a Role assigns to staff created with it.
+Field Name | Type  
+---|---  
+id | UUID  
+dbid | Integer  
+role | Role  
+groups | QuerySet[AuthGroup]  
+###  AuthGroup 
+A named group of permissions that staff users belong to.
+Field Name | Type  
+---|---  
+dbid | Integer  
+name | String  
+role_groups | QuerySet[RoleGroup]  
+###  RoleGroupGroup 
+The join between a RoleGroup and an AuthGroup. Reach the auth groups through the role group's `groups` attribute rather than querying this model.
+Field Name | Type  
+---|---  
+dbid | Integer  
+role_group | RoleGroup  
+group | AuthGroup  
 ###  StaffExternalIdentifier 
 Field Name | Type  
 ---|---  
@@ -32617,7 +32835,7 @@ Effect | Moves the note to | Allowed from
 `push_charges()` | `PSH` | `NEW`, `CVD`, `PSH`, `ULK`, `UND`. Billable encounter note types only, and only when the Push charges button is enabled.  
 `lock()` | `LKD` | `NEW`, `CVD`, `ULK`, `UND`, and also `PSH` for encounter notes. Appointment notes lock only from `NSW`.  
 `sign()` | `SGN` | `LKD`, or `SGN` to sign again. Note types with `is_sig_required` only.  
-`unlock()` | `ULK` | `LKD`, and also `SGN` for note types with `is_sig_required`. On appointment notes, unlocking moves `LKD` back to `NSW`.  
+`unlock()` | `ULK` | `LKD`, and also `SGN` for note types with `is_sig_required`. Appointment notes move from `LKD` or `SGN` back to `NSW` instead. This doesn't repeat the no-show's side effects, such as the no-show charge and the [`APPOINTMENT_NO_SHOWED`](/sdk/events/#appointments) event.  
 `check_in()` | `CVD` | `BKD`, `RVT`, `NSW`. Appointment notes only.  
 `no_show()` | `NSW` | `BKD`, `RVT`. Appointment notes only.  
 `delete()` | `DLT` | `NEW`, `CVD`, `ULK`, `UND`, and also `PSH` for encounter notes. Appointment notes delete only from `SCH`.  
@@ -37301,7 +37519,7 @@ Target object | Context object
         "id": pt_id  
 APPOINTMENT_NO_SHOWED  
 ---  
-Occurs when an appointment is marked as a no-show.  
+Occurs when an appointment is marked as a no-show. Unlocking or amending a no-show appointment note moves it back to No show without firing this event again.  
 Target object | Context object  
     "id": appointment_id
     "type": [Appointment](/sdk/data-appointment/#appointment)
