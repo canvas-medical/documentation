@@ -14,6 +14,12 @@ The revamped note is a redesigned note body that organizes commands into clinica
 
 **Clinical sections:** The note body is grouped into History, Exam, Assessment & Plan and Internal sections, ordered to match the note's SOAP or APSO format. Each section has its own prompt for adding commands, and a **Sections / All** toggle in the note header switches between the sectioned view and the whole note. In the **Sections** view, selecting a section's command prompt, or switching a note from **All** to **Sections**, makes that note the one that commands added from the chart go into.
 
+**Commands in more than one section:** A command type can be allowed in note sections beyond its own, for example Stop Medication in History as well as Plan. Reach out to Canvas support to set this up in **Settings** > **Command type settings**.
+- A section's command prompt offers every command allowed in that section.
+- In the **Sections** view, drag a command into another section it is allowed in. A command nested under an Assess Condition command, or with commands nested under it, stays in its section.
+- A command added from outside a section, such as from the chart, the **All** view, or a plugin, goes in its own section when it is allowed there, otherwise in the first allowed section in SOAP order.
+- A command is edged in the color of the section it was added to, and prints under that section.
+
 **Commands nested under their Assessment:** Plan and Procedure commands, along with Prescribe, Refill, Adjust Prescription, Change Medication, Lab Order, Imaging Order, Order DME, Refer, Educational Material and Structured Assessment, appear nested under the Assess Condition command they are linked to.
 - Drag a command onto an Assessment to link it, or drag it out to unlink it.
 - Linking a prescription or order adds the assessed condition to its Indications.
@@ -65,7 +71,7 @@ Plugins can also add their own content to the revamped note. Respond to the [`NO
 
 A claim's diagnosis codes follow the note body order in the beta. Plugins that read `ClaimDiagnosisCode.rank` can see how the order is set in [How diagnosis codes are ranked](/sdk/data-claim/#how-diagnosis-codes-are-ranked).
 
-HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows only while the command is open. A collapsed command's summary leaves it out.
+HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows on its own line below a collapsed command's summary, so the provider sees it without opening the command. An open command shows it under its title.
 
 ```python
 from canvas_sdk.effects.note_custom_content import NoteCustomContent
@@ -85,4 +91,4 @@ class NoteBanner(BaseHandler):
         ]
 ```
 
-Commands your plugin originates carry the sparkle after their title in the revamped note. Outside the beta, they show **Plugin Generated** above the title instead.
+Commands your plugin [originates](/sdk/commands/#originate) go in their command type's own section, or in the first section the instance allows them in when their own isn't allowed. They carry the sparkle after their title in the revamped note. Outside the beta, they show **Plugin Generated** above the title instead.

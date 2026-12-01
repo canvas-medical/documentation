@@ -103,14 +103,18 @@ Canvas treats a staff member as able to e-prescribe when all three are true:
 
 - **Active:** `active` is `True`.
 - **Set up with Surescripts:** `spi_number` is set. This is the staff member's Surescripts prescriber ID.
-- **A prescriber role:** the `internal_code` of their [`top_clinical_role`](#staffrole) is one of your instance's prescriber roles. By default those are `MD`, `DO`, `NP`, and `PA`.
+- **A prescriber role:** the `internal_code` of their [`top_clinical_role`](#staffrole) is one of your instance's prescriber roles. The organization's [`PRESCRIBER_STAFF_ROLES` setting](/sdk/data-organization/#organizationsetting) lists them, and they default to `MD`, `DO`, `NP`, and `PA`.
 
 The same rule decides who can be [assigned a refill request](/sdk/effect-update-refill-request/#choosing-an-assignee). To list these staff members:
 
 ```python
+from canvas_sdk.v1.data.organization import Organization
 from canvas_sdk.v1.data.staff import Staff
 
-PRESCRIBER_ROLES = {"MD", "DO", "NP", "PA"}
+roles_setting = (
+    Organization.objects.first().settings.filter(name="PRESCRIBER_STAFF_ROLES").first()
+)
+PRESCRIBER_ROLES = set(roles_setting.value) if roles_setting else {"MD", "DO", "NP", "PA"}
 
 
 def can_eprescribe(staff: Staff) -> bool:
@@ -132,7 +136,7 @@ prescribers = [
 ]
 ```
 
-`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them. If your instance uses different prescriber roles, change `PRESCRIBER_ROLES` to match.
+`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them.
 
 ## Accessing the staff signature
 
@@ -145,6 +149,32 @@ staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
 
 # Returns a presigned S3 URL (valid for 1 hour) or None
 url = staff.signature_url
+```
+
+## Reading the auth groups a role assigns
+
+A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+
+Each of a staff member's [StaffRole](#staffrole) records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+staff_roles = staff.roles.select_related("role").prefetch_related("role__role_groups__groups")
+for staff_role in staff_roles:
+    for role_group in staff_role.role.role_groups.all():
+        print(staff_role.role.name, [group.name for group in role_group.groups.all()])
+```
+
+To find the roles that assign a given auth group, start from the [AuthGroup](#authgroup):
+
+```python
+from canvas_sdk.v1.data import AuthGroup
+
+group = AuthGroup.objects.get(name="Nurses")
+roles = {role_group.role.name for role_group in group.role_groups.select_related("role")}
 ```
 
 ## Attributes
@@ -318,6 +348,7 @@ url = staff.signature_url
 | created                | DateTime                   |
 | modified               | DateTime                   |
 | staff                  | [Staff](#staff)            |
+| role                   | [Role](#role)              |
 | internal_code          | String                     |
 | public_abbreviation    | String                     |
 | domain                 | [RoleDomain](#role-domain) |
@@ -325,6 +356,55 @@ url = staff.signature_url
 | domain_privilege_level | Integer                    |
 | permissions            | JSON                       |
 | role_type              | [RoleType](#role-type)     |
+
+### Role
+
+| Field Name             | Type                                  |
+| ---------------------- | ------------------------------------- |
+| id                     | UUID                                  |
+| dbid                   | Integer                               |
+| created                | DateTime                              |
+| modified               | DateTime                              |
+| internal_code          | String                                |
+| public_abbreviation    | String                                |
+| domain                 | [RoleDomain](#role-domain)            |
+| name                   | String                                |
+| domain_privilege_level | Integer                               |
+| permissions            | JSON                                  |
+| role_type              | [RoleType](#role-type)                |
+| role_groups            | QuerySet[[RoleGroup](#rolegroup)]     |
+| staff_roles            | QuerySet[[StaffRole](#staffrole)]     |
+
+### RoleGroup
+
+The auth groups a [Role](#role) assigns to staff created with it.
+
+| Field Name | Type                                |
+| ---------- | ----------------------------------- |
+| id         | UUID                                |
+| dbid       | Integer                             |
+| role       | [Role](#role)                       |
+| groups     | QuerySet[[AuthGroup](#authgroup)]   |
+
+### AuthGroup
+
+A named group of permissions that staff users belong to.
+
+| Field Name  | Type                              |
+| ----------- | --------------------------------- |
+| dbid        | Integer                           |
+| name        | String                            |
+| role_groups | QuerySet[[RoleGroup](#rolegroup)] |
+
+### RoleGroupGroup
+
+The join between a [RoleGroup](#rolegroup) and an [AuthGroup](#authgroup). Reach the auth groups through the role group's `groups` attribute rather than querying this model.
+
+| Field Name | Type                    |
+| ---------- | ----------------------- |
+| dbid       | Integer                 |
+| role_group | [RoleGroup](#rolegroup) |
+| group      | [AuthGroup](#authgroup) |
 
 ### StaffExternalIdentifier
 
