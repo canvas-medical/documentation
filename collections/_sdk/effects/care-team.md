@@ -13,15 +13,15 @@ An effect class for performing actions on a patient's care team. Instantiate it 
 
 ### Methods
 
-#### add_member(staff_id: UUID \| str, role_id: int, lead: bool = False) → Effect
+#### add_member(staff_id: str, role_id: int, lead: bool = False) → Effect
 
 Adds a staff member to the patient's care team under a role. Returns a `CARE_TEAM__ADD_MEMBER` effect.
 
-| Parameter  | Type          | Description                                                                                                  |
-| ---------- | ------------- | ------------------------------------------------------------------------------------------------------------ |
-| `staff_id` | `UUID \| str` | The id of the [staff member](/sdk/data-staff/#staff) to add.                                                 |
-| `role_id`  | `int`         | The `dbid` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole).                                   |
-| `lead`     | `bool`        | Whether the member becomes the patient's care team lead. Defaults to `False`.                                |
+| Parameter  | Type   | Description                                                                   |
+| ---------- | ------ | ----------------------------------------------------------------------------- |
+| `staff_id` | `str`  | The id of the [staff member](/sdk/data-staff/#staff) to add.                  |
+| `role_id`  | `int`  | The `dbid` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole).    |
+| `lead`     | `bool` | Whether the member becomes the patient's care team lead. Defaults to `False`. |
 
 The effect applies when:
 
@@ -32,23 +32,23 @@ When the staff member had an earlier membership that is no longer active, Canvas
 
 A new membership fires [CARE_TEAM_MEMBERSHIP_CREATED](/sdk/events/#care_team_membership_created). A reactivated membership, and a lead that loses the lead flag, fire [CARE_TEAM_MEMBERSHIP_UPDATED](/sdk/events/#care_team_membership_updated).
 
-#### deactivate_member(staff_id: UUID \| str) → Effect
+#### deactivate_member(staff_id: str) → Effect
 
 Deactivates a staff member's active membership on the patient's care team. Returns a `CARE_TEAM__DEACTIVATE_MEMBER` effect.
 
-| Parameter  | Type          | Description                                                                                   |
-| ---------- | ------------- | --------------------------------------------------------------------------------------------- |
-| `staff_id` | `UUID \| str` | The id of a [staff member](/sdk/data-staff/#staff) with an active membership on the care team. |
+| Parameter  | Type  | Description                                                                                    |
+| ---------- | ----- | ---------------------------------------------------------------------------------------------- |
+| `staff_id` | `str` | The id of a [staff member](/sdk/data-staff/#staff) with an active membership on the care team. |
 
 Canvas sets the membership's `status` to `inactive` and clears its `lead` flag. The membership stays on the patient's record, so a later `add_member` for the same staff member reactivates it. The change fires [CARE_TEAM_MEMBERSHIP_UPDATED](/sdk/events/#care_team_membership_updated).
 
 ### Attributes
 
-| Attribute    | Type          | Description                                                                    | Required |
-| ------------ | ------------- | ------------------------------------------------------------------------------ | -------- |
-| `patient_id` | `UUID \| str` | The id of the [patient](/sdk/data-patient/#patient) whose care team changes.   | Yes      |
+| Attribute    | Type  | Description                                                                  | Required |
+| ------------ | ----- | ---------------------------------------------------------------------------- | -------- |
+| `patient_id` | `str` | The id of the [patient](/sdk/data-patient/#patient) whose care team changes. | Yes      |
 
-Patient and staff ids are dashless UUIDs, such as `5350cd20de8a470aa570a852859ac87e`. A `UUID` object is converted to that form for you.
+Patient and staff ids are dashless UUID strings, such as `5350cd20de8a470aa570a852859ac87e`.
 
 ### Validation
 
