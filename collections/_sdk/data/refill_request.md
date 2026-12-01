@@ -43,7 +43,13 @@ refill_requests = RefillRequest.objects.for_patient(patient_id)
 
 ### Pending requests
 
-The `pending` method returns the requests in the refill queue, the ones the refill panel shows: requests that aren't ignored and have no committed response.
+The `pending` method returns the requests still waiting for an answer: requests that aren't ignored and haven't been answered by a sent response.
+
+A response answers its request once the provider sends it, unless it failed to reach the pharmacy (its `status` is [`PrescriptionStatus.ERROR`](/sdk/data-prescription/#prescriptionstatus)). A request whose only responses are unsent or failed is still pending.
+
+Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
+
+The refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect count any sent response as an answer, including one that failed or was entered in error. So `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
 
 ```python
 from canvas_sdk.v1.data.refill_request import RefillRequest
