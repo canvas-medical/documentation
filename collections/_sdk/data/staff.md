@@ -97,6 +97,47 @@ staff.licenses.all()
 
 ```
 
+## Finding staff who can e-prescribe
+
+Canvas treats a staff member as able to e-prescribe when all three are true:
+
+- **Active:** `active` is `True`.
+- **Set up with Surescripts:** `spi_number` is set. This is the staff member's Surescripts prescriber ID.
+- **A prescriber role:** the `internal_code` of their [`top_clinical_role`](#staffrole) is one of your instance's prescriber roles. The organization's [`PRESCRIBER_STAFF_ROLES` setting](/sdk/data-organization/#organizationsetting) lists them, and they default to `MD`, `DO`, `NP`, and `PA`.
+
+The same rule decides who can be [assigned a refill request](/sdk/effect-update-refill-request/#choosing-an-assignee). To list these staff members:
+
+```python
+from canvas_sdk.v1.data.organization import Organization
+from canvas_sdk.v1.data.staff import Staff
+
+roles_setting = (
+    Organization.objects.first().settings.filter(name="PRESCRIBER_STAFF_ROLES").first()
+)
+PRESCRIBER_ROLES = set(roles_setting.value) if roles_setting else {"MD", "DO", "NP", "PA"}
+
+
+def can_eprescribe(staff: Staff) -> bool:
+    role = staff.top_clinical_role
+    return bool(
+        staff.active
+        and staff.spi_number
+        and role is not None
+        and role.internal_code in PRESCRIBER_ROLES
+    )
+
+
+prescribers = [
+    staff
+    for staff in Staff.objects.filter(active=True)
+    .exclude(spi_number="")
+    .prefetch_related("roles")
+    if can_eprescribe(staff)
+]
+```
+
+`prefetch_related("roles")` loads every staff member's roles in one query, since `top_clinical_role` reads them.
+
 ## Accessing the staff signature
 
 The `signature_url` property returns a presigned S3 URL for securely accessing the staff member's signature file, when one is on file. If no signature has been uploaded, the property returns `None`.
@@ -108,6 +149,32 @@ staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
 
 # Returns a presigned S3 URL (valid for 1 hour) or None
 url = staff.signature_url
+```
+
+## Reading the auth groups a role assigns
+
+A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+
+Each of a staff member's [StaffRole](#staffrole) records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+staff_roles = staff.roles.select_related("role").prefetch_related("role__role_groups__groups")
+for staff_role in staff_roles:
+    for role_group in staff_role.role.role_groups.all():
+        print(staff_role.role.name, [group.name for group in role_group.groups.all()])
+```
+
+To find the roles that assign a given auth group, start from the [AuthGroup](#authgroup):
+
+```python
+from canvas_sdk.v1.data import AuthGroup
+
+group = AuthGroup.objects.get(name="Nurses")
+roles = {role_group.role.name for role_group in group.role_groups.select_related("role")}
 ```
 
 ## Attributes
@@ -172,16 +239,23 @@ url = staff.signature_url
 | photos                       | [StaffPhoto](#staffphoto)[]                                                                     |                                                                                                                                                     |
 | roles                        | [StaffRole](#staffrole)[]                                                                       |                                                                                                                                                     |
 | licenses                     | [StaffLicense](#stafflicense)[]                                                                 |                                                                                                                                                     |
+| lab_account_numbers          | [StaffLabAccountNumber](/sdk/data-lab-partner-and-test/#stafflabaccountnumber)[]                | The staff lab account numbers linked to this staff member. Doesn't include those set to apply to all staff at a location                         |
 | letters                      | [Letter](/sdk/data-letter/#letter)[]                                                            |                                                                                                                                                     |
+| interventions                | [Intervention](/sdk/data-campaign/#intervention)[]                                              |                                                                                                                                                     |
 | imaging_orders               | [ImagingOrder](/sdk/data-imaging/#imagingorder)[]                                               |                                                                                                                                                     |
+| service_requests             | [ServiceRequest](/sdk/data-service-request/#servicerequest)[]                                   | The service requests this staff member requested                                                                                                    |
 | dme_orders                   | [DmeOrder](/sdk/data-dme/#dmeorder)[]                                                           |                                                                                                                                                     |
+| detected_issue_mitigations   | [DetectedIssueMitigation](/sdk/data-detected-issue/#detectedissuemitigation)[]                  |                                                                                                                                                     |
 | immunizations_given          | [Immunization](/sdk/data-immunization/#immunization)[]                                          |                                                                                                                                                     |
+| consolidated_immunizations_given| [ConsolidatedImmunization](/sdk/data-immunization/#consolidatedimmunization)[]                  |                                                                                                                                                     |
 | supervising_prescriptions    | [Prescription](/sdk/data-prescription/#prescription)[]                                          |                                                                                                                                                     |
 | refill_requests              | [RefillRequest](/sdk/data-refill-request/#refillrequest)[]                                      |                                                                                                                                                     |
 | default_patients             | [Patient](/sdk/data-patient/#patient)[]                                                         |                                                                                                                                                     |
 | medication_history_responses | [MedicationHistoryResponse](/sdk/data-medication-history/#medicationhistoryresponse)[]          |                                                                                                                                                     |
 | transmissions_delivered      | [MessageTransmission](/sdk/data-message/#messagetransmission)[]                                 |                                                                                                                                                     |
 | integration_task_reviews     | [IntegrationTaskReview](/sdk/data-integration-task/#integrationtaskreview)[]                    |                                                                                                                                                     |
+| document_annotations         | [DocumentAnnotation](/sdk/data-document-annotation/#documentannotation)[]                       | The document annotations the staff member saved |
+| signed_document_annotations  | [DocumentAnnotation](/sdk/data-document-annotation/#documentannotation)[]                       | The document annotations that carry the staff member's signature |
 | assignee_note_tasks          | [NoteTask](/sdk/data-task/#notetask)[]                                                          |                                                                                                                                                     |
 | assigned_claims              | [Claim](/sdk/data-claim/#claim)[]                                                               |                                                                                                                                                     |
 | appointment_set              | [Appointment](/sdk/data-appointment/#appointment)[]                                             |                                                                                                                                                     |
@@ -274,6 +348,7 @@ url = staff.signature_url
 | created                | DateTime                   |
 | modified               | DateTime                   |
 | staff                  | [Staff](#staff)            |
+| role                   | [Role](#role)              |
 | internal_code          | String                     |
 | public_abbreviation    | String                     |
 | domain                 | [RoleDomain](#role-domain) |
@@ -281,6 +356,55 @@ url = staff.signature_url
 | domain_privilege_level | Integer                    |
 | permissions            | JSON                       |
 | role_type              | [RoleType](#role-type)     |
+
+### Role
+
+| Field Name             | Type                                  |
+| ---------------------- | ------------------------------------- |
+| id                     | UUID                                  |
+| dbid                   | Integer                               |
+| created                | DateTime                              |
+| modified               | DateTime                              |
+| internal_code          | String                                |
+| public_abbreviation    | String                                |
+| domain                 | [RoleDomain](#role-domain)            |
+| name                   | String                                |
+| domain_privilege_level | Integer                               |
+| permissions            | JSON                                  |
+| role_type              | [RoleType](#role-type)                |
+| role_groups            | QuerySet[[RoleGroup](#rolegroup)]     |
+| staff_roles            | QuerySet[[StaffRole](#staffrole)]     |
+
+### RoleGroup
+
+The auth groups a [Role](#role) assigns to staff created with it.
+
+| Field Name | Type                                |
+| ---------- | ----------------------------------- |
+| id         | UUID                                |
+| dbid       | Integer                             |
+| role       | [Role](#role)                       |
+| groups     | QuerySet[[AuthGroup](#authgroup)]   |
+
+### AuthGroup
+
+A named group of permissions that staff users belong to.
+
+| Field Name  | Type                              |
+| ----------- | --------------------------------- |
+| dbid        | Integer                           |
+| name        | String                            |
+| role_groups | QuerySet[[RoleGroup](#rolegroup)] |
+
+### RoleGroupGroup
+
+The join between a [RoleGroup](#rolegroup) and an [AuthGroup](#authgroup). Reach the auth groups through the role group's `groups` attribute rather than querying this model.
+
+| Field Name | Type                    |
+| ---------- | ----------------------- |
+| dbid       | Integer                 |
+| role_group | [RoleGroup](#rolegroup) |
+| group      | [AuthGroup](#authgroup) |
 
 ### StaffExternalIdentifier
 
