@@ -42,7 +42,22 @@ task = IntegrationTask.objects.get(id="d2194110-5c9a-4842-8733-ef09ea5ead11")
 url = task.document_url
 ```
 
-{% include alert.html type="info" content="<code>document_url</code> always points to the original file. Canvas saves staff annotations as separate files that the SDK doesn't expose, so the URL doesn't reflect them." %}
+{% include alert.html type="info" content="<code>document_url</code> always points to the original file. Canvas saves staff annotations as separate files, so the URL doesn't reflect them. To read an annotated version, use the task's <code>document_annotations</code> or the filed document's <a href=\"/sdk/data-document-annotation/\">DocumentAnnotation</a> records." %}
+
+A task's `document_annotations` holds the annotations staff saved on the document in Data Integration. The newest one is the version Canvas shows for the task:
+
+```python
+from canvas_sdk.v1.data.integration_task import IntegrationTask
+
+task = IntegrationTask.objects.get(id="d2194110-5c9a-4842-8733-ef09ea5ead11")
+
+latest = task.document_annotations.order_by("created").last()
+
+# The newest annotated version, else the document as Canvas received it
+url = latest.document_url if latest else task.document_url
+```
+
+Once the task is filed, annotations are saved on the filed document. To read its newest version, see the latest annotated version of a [lab report](/sdk/data-labs/#the-latest-annotated-version), [imaging report](/sdk/data-imaging/#the-latest-annotated-version), [referral report](/sdk/data-referral/#the-latest-annotated-version), [administrative document](/sdk/data-patient-administrative-document/#the-latest-annotated-version), or [uncategorized clinical document](/sdk/data-uncategorized-clinical-document/#the-latest-annotated-version).
 
 ## Filtering
 
@@ -82,6 +97,7 @@ faxes = IntegrationTask.objects.faxes()
 uploads = IntegrationTask.objects.uploads()
 engine_tasks = IntegrationTask.objects.from_integration_engine()
 portal_tasks = IntegrationTask.objects.from_patient_portal()
+lab_tasks = IntegrationTask.objects.electronic_labs()
 ```
 
 ### By patient
@@ -129,6 +145,7 @@ team_reviews = IntegrationTaskReview.objects.by_team("team-id")
 | service_provider | [ServiceProvider](/sdk/data-serviceprovider/#service-provider) |                                      |
 | reviews          | [IntegrationTaskReview](#integrationtaskreview)[]              |                                      |
 | action_events    | [IntegrationTaskActionEvent](/sdk/data-fax/#integrationtaskactionevent)[] | Faxes of this task, with their [delivery status](/sdk/data-fax/#delivery-status) |
+| document_annotations | [DocumentAnnotation](/sdk/data-document-annotation/#documentannotation)[] | Annotations saved on the document before it was filed |
 | document_url     | String (computed)                                              | Presigned S3 URL for `document`, or `None` if unset |
 | is_fax           | Boolean (computed)                                             | Whether this is a fax task           |
 | is_pending       | Boolean (computed)                                             | Whether this task is pending review  |
@@ -174,6 +191,7 @@ team_reviews = IntegrationTaskReview.objects.by_team("team-id")
 | document_upload          | Document Upload          |
 | from_integration_engine  | From Integration Engine  |
 | from_patient_portal      | From Patient Portal      |
+| electronic_lab           | Electronic Lab           |
 
 <br/>
 <br/>
