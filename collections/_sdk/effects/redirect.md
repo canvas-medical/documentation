@@ -9,7 +9,7 @@ The `RedirectEffect` tells the Canvas frontend to navigate the browser to a dest
 
 A redirect is delivered only to the **acting user** who triggered the handler — and only to that user's browser. Because of that, it takes effect only when the handler runs in the context of a real user with an active browser session. Return it from user-initiated handlers — a note state-change (sign/lock) handler, an action-button handler, an application handler, or an authenticated [SimpleAPI](/sdk/handlers-simple-api/) call. If a handler has no user actor — for example a `CronTask`, other background processing, or any event whose actor defaults to canvas-bot — there is no browser to navigate and the redirect is silently ignored. See [Event Actor](/sdk/events/#event-actor) for which events carry an actor.
 
-The redirect is broadcast to the acting user, not to a single tab. Every Canvas EHR tab or window that user has open receives it and navigates, not only the tab where the button was clicked or the note was signed.
+The redirect is broadcast to the acting user, not to a single tab. Every Canvas EHR tab or window that user has open receives it and navigates, in any browser or on any device they are signed in on, not only the tab where the button was clicked or the note was signed.
 
 Provide **exactly one** destination:
 
