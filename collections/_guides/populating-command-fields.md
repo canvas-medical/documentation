@@ -78,6 +78,7 @@ The richest autocompletes in the UI search a clinical terminology in real time: 
 | Prescribe / MedicationStatement / Refill / AdjustPrescription medication (`fdb_code`, `new_fdb_code`) | [Searching for medications](/sdk/utils/#searching-for-medications) (Ontologies) |
 | Allergy allergen | [Searching for allergens](/sdk/utils/#searching-for-allergens) (Ontologies) |
 | Assess and Diagnose ICD-10 codes (`icd10_code`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies) |
+| Prescribe / Refill / AdjustPrescription indications (`icd10_codes`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies) |
 | Family History, Surgical History, Instruct concepts | [Searching clinical concepts](/sdk/utils/#searching-clinical-concepts) (Ontologies) |
 | Prescribe pharmacy (`pharmacy`) | [Searching for pharmacies](/sdk/utils/#searching-for-pharmacies) (Pharmacy) |
 | ImagingOrder image code | [Searching for imaging codes](/sdk/utils/#searching-for-imaging-codes) (Science) |
@@ -120,7 +121,7 @@ staff = Staff.objects.first()  # the prescriber
 prescribe = PrescribeCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
     fdb_code=fdb_code,               # utils: medication search
-    icd10_codes=["E119"],            # from the patient's active conditions
+    icd10_codes=["E119"],            # utils: ICD-10 search, or an active condition's code
     pharmacy=ncpdp_id,               # utils: pharmacy search
     prescriber_id=staff.id,          # data module: Staff reference table
     substitutions=PrescribeCommand.Substitutions.ALLOWED,  # enum
