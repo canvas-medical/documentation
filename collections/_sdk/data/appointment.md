@@ -181,6 +181,8 @@ booked_with = appointment.scheduled_together.select_related("provider")
 
 `AppointmentScheduledTogether` is the join behind it. Each row links one appointment to another appointment booked in the same request. Reach the group through the appointment's `scheduled_together` attribute rather than querying this model.
 
+Canvas sets the group only when the appointments are booked together in one multi-provider request. Nothing adds an appointment to an existing group later. The [Appointment effect](/sdk/effect-notes/#appointment-effect) and the FHIR [Appointment](/api/appointment/) create and update endpoints have no field for it, and both create a separate appointment with an empty `scheduled_together`. To put a second provider on a visit already booked, you can create another appointment for that provider with the same patient and time, but it won't be linked to the first. The link is read-only through the SDK and the FHIR API.
+
 | Field Name       | Type                        |
 |------------------|-----------------------------|
 | dbid             | Integer                     |
