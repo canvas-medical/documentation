@@ -13,18 +13,22 @@ An effect class for performing actions on a patient's care team. Instantiate it 
 
 ### Methods
 
-#### add_member(staff_id: str, role_id: int, lead: bool = False) → Effect
+#### add_member(staff_id: str, role_system: str, role_code: str, lead: bool = False) → Effect
 
 Adds a staff member to the patient's care team under a role. Returns a `CARE_TEAM__ADD_MEMBER` effect.
 
-| Parameter  | Type   | Description                                                                   |
-| ---------- | ------ | ----------------------------------------------------------------------------- |
-| `staff_id` | `str`  | The id of the [staff member](/sdk/data-staff/#staff) to add.                  |
-| `role_id`  | `int`  | The `dbid` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole).    |
-| `lead`     | `bool` | Whether the member becomes the patient's care team lead. Defaults to `False`. |
+Identify the role by its coding: pass the `system` and `code` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole).
+
+| Parameter     | Type   | Description                                                                   |
+| ------------- | ------ | ----------------------------------------------------------------------------- |
+| `staff_id`    | `str`  | The id of the [staff member](/sdk/data-staff/#staff) to add.                  |
+| `role_system` | `str`  | The role's coding system, such as `http://snomed.info/sct`.                   |
+| `role_code`   | `str`  | The role's code in that system, such as `446050000`.                          |
+| `lead`        | `bool` | Whether the member becomes the patient's care team lead. Defaults to `False`. |
 
 The effect applies when:
 
+- Exactly one active care team role has the given `role_system` and `role_code`.
 - The staff member doesn't already have an active membership on the patient's care team.
 - No other active member of the patient's care team holds the role.
 
@@ -52,7 +56,7 @@ Patient and staff ids are dashless UUID strings, such as `5350cd20de8a470aa570a8
 
 ### Validation
 
-When a plugin builds the effect, the SDK checks that the patient and the staff member exist. For `add_member`, it also checks that the role exists and is active. Each failed check is reported as an error on its own field: `patient_id`, `staff_id`, or `role_id`.
+When a plugin builds the effect, the SDK checks that the patient and the staff member exist. For `add_member`, it also checks that exactly one active role has the given `role_system` and `role_code`. A missing patient or staff member is an error on `patient_id` or `staff_id`. A coding that matches no active role, or more than one, is an error on `role_code`.
 
 ### Confirming a change
 
@@ -62,7 +66,7 @@ To confirm a change, read the patient's memberships through [CareTeamMembership]
 
 ### Example Usage
 
-The first handler adds a staff member to each new patient's care team as the primary care physician and care team lead. It looks up the role by its SNOMED CT code, then passes the role's `dbid` to `add_member`. The second handler deactivates a staff member's active care team memberships when the staff member is deactivated.
+The first handler adds a staff member to each new patient's care team as the primary care physician and care team lead. It identifies the role by its SNOMED CT coding. The second handler deactivates a staff member's active care team memberships when the staff member is deactivated.
 
 ```python?partial=true
 from canvas_sdk.effects import Effect
@@ -70,7 +74,7 @@ from canvas_sdk.effects.care_team import CareTeamEffect
 from canvas_sdk.events import EventType
 from canvas_sdk.handlers import BaseHandler
 from canvas_sdk.v1.data import Staff
-from canvas_sdk.v1.data.care_team import CareTeamMembershipStatus, CareTeamRole
+from canvas_sdk.v1.data.care_team import CareTeamMembershipStatus
 
 
 class AssignPrimaryCarePhysician(BaseHandler):
@@ -78,15 +82,19 @@ class AssignPrimaryCarePhysician(BaseHandler):
 
     def compute(self) -> list[Effect]:
         """Add a primary care physician as the new patient's care team lead."""
-        role = CareTeamRole.objects.get(
-            code="446050000", system="http://snomed.info/sct", active=True
-        )
         staff = Staff.objects.filter(active=True).first()
         if staff is None:
             return []
 
         effect = CareTeamEffect(patient_id=self.target)
-        return [effect.add_member(staff_id=staff.id, role_id=role.dbid, lead=True)]
+        return [
+            effect.add_member(
+                staff_id=staff.id,
+                role_system="http://snomed.info/sct",
+                role_code="446050000",
+                lead=True,
+            )
+        ]
 
 
 class RemoveFromCareTeam(BaseHandler):
