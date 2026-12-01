@@ -26,6 +26,7 @@ layout: apipage
 
 
   - You'll need to set a name for the app, set the `Client type` to `Confidential`, choose one of the `Authorization grant types`, and set the `Redirect URIs` if needed. Leave the `Algorithm` at `No OIDC support` for now.
+  - In `Allowed scopes`, select each scope the application needs. A token for the application can carry only these scopes, and a token request that names no scope gets all of them. To call the `/api` endpoints with a client credentials token, select `system/*.*`.
   - Here's how it should look if you created a new "Test Application" with the `client-credentials` grant type:
 <img src="/assets/images/6190a01-Screenshot_2021-10-26_at_16.26.59.png" alt="Application Example" style="width: 50%;" />
 
@@ -256,7 +257,7 @@ Scopes control which parts of the API the token can access.
 - **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes.
 - **Authorization Code Flow:** Scopes are required and must be passed in the authorize URL.
 
-Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's allowed scopes first.
+Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's `Allowed scopes` first. To change them, go to `{YOUR_CANVAS_EHR_INSTANCE}/auth/applications/`, select the application, and select **Edit**.
 
 A patient who signs in through the authorization code flow can approve only `patient/` resource scopes, plus the launch and OpenID scopes. If the request includes a `user/` or `system/` scope, Canvas denies it and redirects with `error=access_denied`.
 
