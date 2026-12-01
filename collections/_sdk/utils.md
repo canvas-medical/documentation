@@ -605,6 +605,7 @@ A routed medication is a drug name and route with no strength or dose form, such
 | Parameter | Type   | Description                                              |
 |-----------|--------|----------------------------------------------------------|
 | `search`  | string | Full-text search over the routed medication description. |
+| `code`    | string | Optional. A `med_routed_medication_id` to look up.       |
 | `limit`   | int    | Optional. Maximum number of results.                     |
 
 ```python
@@ -627,6 +628,20 @@ The response contains a `results` list:
     }
   ]
 }
+```
+
+To check that an id names an active routed medication, for example before you chart a code received from another system, pass it as `code`. The `results` list then holds that one routed medication, or is empty when the id doesn't match an active routed medication:
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'code': '3949'})}"
+).json()
+is_known = any(
+    row["med_routed_medication_id"] == 3949 for row in response_json["results"]
+)
 ```
 
 A `med_routed_medication_id` is not a `med_medication_id`, so don't pass it as an `fdb_code` to a command. To screen a routed medication, send its id with the `FDB_ROUTED_MED` coding type, as [Screening for drug–allergy interactions](#screening-for-drugallergy-interactions) and [Screening for drug–drug interactions](#screening-for-drugdrug-interactions) describe.
