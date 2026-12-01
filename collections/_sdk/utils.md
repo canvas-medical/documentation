@@ -385,14 +385,11 @@ The response contains a `results` list; each entry looks like:
         "Analgesic or Antipyretic Non-Opioid and Combinations",
         "Analgesic or Antipyretic Non-Opioid"
       ],
-      "rxnorm_rxcui": "313782",
-      "standard_sig": "take 2 tablets (650 mg) by oral route every 6 hours as needed"
+      "rxnorm_rxcui": "313782"
     }
   ]
 }
 ```
-
-`standard_sig` is FDB's standard sig for the medication: the directions FDB suggests for it, such as `"take 1 tablet (50 mg) by oral route once daily at bedtime"`. Use it to prefill the `sig` of a [Prescribe](/sdk/commands/#prescribe) command. It's `null` when FDB has no single standard sig for the medication.
 
 Each result's `clinical_quantities` array supplies the values for a [`ClinicalQuantity`](/sdk/commands/#clinicalquantity) on prescribe commands — `representative_ndc`, `erx_ncpdp_script_quantity_qualifier_code` → `ncpdp_quantity_qualifier_code`, and `clinical_quantity_description` → `description`.
 
@@ -410,7 +407,7 @@ from canvas_sdk.utils.http import ontologies_http
 response_json = ontologies_http.get_json("/fdb/grouped-medication/436095/").json()
 ```
 
-Returns a single medication object with the same fields as a search result, including `clinical_quantities` and `standard_sig`, but without `search_rank`:
+Returns a single medication object with the same fields as a search result, including `clinical_quantities`, but without `search_rank`:
 
 ```json
 {
@@ -434,8 +431,7 @@ Returns a single medication object with the same fields as a search result, incl
     "Analgesic or Antipyretic Non-Opioid and Combinations",
     "Analgesic or Antipyretic Non-Opioid"
   ],
-  "rxnorm_rxcui": "313782",
-  "standard_sig": "take 2 tablets (650 mg) by oral route every 6 hours as needed"
+  "rxnorm_rxcui": "313782"
 }
 ```
 
@@ -462,7 +458,7 @@ Returns a list of medication objects shaped like the single lookup above. The li
 
 #### `GET /fdb/standard-sig/{med_medication_id}/`: get a medication's standard sig
 
-Fetch only FDB's standard sig for a medication, without the rest of its details. The search and lookup endpoints above return the same value as `standard_sig`.
+Fetch FDB's standard sig for a medication: the directions FDB suggests for it. Use it to prefill the `sig` of a [Prescribe](/sdk/commands/#prescribe) command.
 
 | Parameter                   | Type | Description             |
 |-----------------------------|------|-------------------------|
