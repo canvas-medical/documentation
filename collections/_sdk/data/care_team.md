@@ -105,9 +105,9 @@ The `filter` method can be used to filter by desired attributes. The following e
 | organizational_entity | [OrganizationalEntity](/sdk/data-organizational-entity/#organizationalentity)       |                                                                                                                       |
 | status                | [CareTeamMembershipStatus](#careteammembershipstatus)                               |                                                                                                                       |
 | lead                  | Boolean                                                                             |                                                                                                                       |
-| role_code             | String                                                                              |                                                                                                                       |
-| role_system           | String                                                                              |                                                                                                                       |
-| role_display          | String                                                                              |                                                                                                                       |
+| role_code             | String                                                                              | Can hold a default value that doesn't match the membership's role. Read the role from `role` instead.                |
+| role_system           | String                                                                              | Can hold a default value that doesn't match the membership's role. Read the role from `role` instead.                |
+| role_display          | String                                                                              | Can hold a default value that doesn't match the membership's role. Read the role from `role` instead.                |
 | service_provider      | [ServiceProvider](/sdk/data-serviceprovider/#service-provider) \| `None` (computed) | The external provider for this membership, resolved through its `organizational_entity`; `None` for internal members. |
 
 For external (non-staff) members, `staff` is empty and `organizational_entity` links to the external provider.

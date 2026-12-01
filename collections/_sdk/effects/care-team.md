@@ -54,6 +54,12 @@ Patient and staff ids are dashless UUIDs, such as `5350cd20de8a470aa570a852859ac
 
 When a plugin builds the effect, the SDK checks that the patient and the staff member exist. For `add_member`, it also checks that the role exists and is active. Each failed check is reported as an error on its own field: `patient_id`, `staff_id`, or `role_id`.
 
+### Confirming a change
+
+Canvas applies a care team effect after the handler returns it, so the handler doesn't learn the result. When an effect doesn't meet the conditions for its method, the care team stays as it was, and the error appears in the [plugin logs](/sdk/plugin-logs/). A SimpleAPI handler's response is sent either way.
+
+To confirm a change, read the patient's memberships through [CareTeamMembership](/sdk/data-care-team/#careteammembership). Read each membership's role from its `role` field, such as `membership.role.display`, not from `role_display`.
+
 ### Example Usage
 
 The first handler adds a staff member to each new patient's care team as the primary care physician and care team lead. It looks up the role by its SNOMED CT code, then passes the role's `dbid` to `add_member`. The second handler deactivates a staff member's active care team memberships when the staff member is deactivated.
