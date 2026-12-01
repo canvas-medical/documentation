@@ -5,9 +5,11 @@ excerpt: "Navigate the Canvas frontend to an allowlisted URL, page, or applicati
 hidden: false
 ---
 
-The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend performs a full-page navigation. In the patient portal, portal pages change in place instead (see [Redirects in the patient portal](#redirects-in-the-patient-portal)). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
+The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend navigates: routes the EHR's own router handles change in place, and everything else loads as a new page (see [How a same-tab redirect navigates](#how-a-same-tab-redirect-navigates)). In the patient portal, portal pages change in place instead (see [Redirects in the patient portal](#redirects-in-the-patient-portal)). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
 
 A redirect is delivered only to the **acting user** who triggered the handler — and only to that user's browser. Because of that, it takes effect only when the handler runs in the context of a real user with an active browser session. Return it from user-initiated handlers — a note state-change (sign/lock) handler, an action-button handler, an application handler, or an authenticated [SimpleAPI](/sdk/handlers-simple-api/) call. If a handler has no user actor — for example a `CronTask`, other background processing, or any event whose actor defaults to canvas-bot — there is no browser to navigate and the redirect is silently ignored. See [Event Actor](/sdk/events/#event-actor) for which events carry an actor.
+
+The redirect is broadcast to the acting user, not to a single tab. Every Canvas EHR tab or window that user has open receives it and navigates, not only the tab where the button was clicked or the note was signed.
 
 Provide **exactly one** destination:
 
@@ -46,8 +48,16 @@ A `StrEnum` of the supported navigation targets. You can also pass the string va
 
 | Member                               | Value         | Behavior                                                            |
 |--------------------------------------|---------------|---------------------------------------------------------------------|
-| `RedirectEffect.TargetType.SAME_TAB` | `"same_tab"`  | Replaces the current EHR view (full-page navigation). The default.  |
+| `RedirectEffect.TargetType.SAME_TAB` | `"same_tab"`  | Replaces the current EHR view. In-app routes change in place; other destinations load as a new page (see below). The default. |
 | `RedirectEffect.TargetType.NEW_TAB`  | `"new_tab"`   | Opens the destination in a new browser tab.                         |
+
+### How a same-tab redirect navigates
+
+A same-tab redirect to a path the EHR's client-side router owns changes the view in place, without reloading the page. These paths are `/`, `/panel`, `/data-integration`, `/revenue`, `/patient`, `/schedule`, `/patients`, `/populations`, `/campaigns`, `/application`, and `/questionnaire-builder`, along with anything under them. Docked panes stay open.
+
+Any other destination is a full page load. This covers other Canvas paths, such as `/admin`, `/app/...`, and `/plugin-io/...`, and every external `https://...` URL.
+
+Because in-app routes don't reload the page, a redirect is not a way to make the chart refetch its data. A same-tab redirect to the patient's own chart (`/patient/{id}`) does not show changes the handler just made. A full `https://...` URL to the same page does reload it, but in every tab the user has open (see above). The SDK has no effect that refreshes chart or profile data in place. The only reload effects refresh [action buttons](/sdk/effect-reload-action-buttons/).
 
 ## Security & Allowlist
 
