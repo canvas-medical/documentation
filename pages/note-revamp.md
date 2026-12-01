@@ -24,7 +24,7 @@ The revamped note is a redesigned note body that organizes commands into clinica
 
 **Cleaner commands:** Each command is an outlined card edged in its section's color, with sentence-case labels and fields that show their underline when you hover over or select them.
 - A choice with up to five options shows every option as a chip, so one click picks it. Arrow keys move between the chips.
-- **Delete** for an uncommitted command is in the command's ⋮ menu.
+- To delete a command that hasn't been committed, select the **x** beside its ⋮ menu, whether the command is open or collapsed.
 
 **Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note.
 - A collapsed command is a read-only summary of up to two lines that shows only the fields that have a value. A summary that runs longer ends in an ellipsis.
