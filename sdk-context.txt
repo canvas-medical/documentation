@@ -2041,6 +2041,7 @@ Command field | Helper
 Prescribe / MedicationStatement / Refill / AdjustPrescription medication (`fdb_code`, `new_fdb_code`) | [Searching for medications](/sdk/utils/#searching-for-medications) (Ontologies)  
 Allergy allergen | [Searching for allergens](/sdk/utils/#searching-for-allergens) (Ontologies)  
 Assess and Diagnose ICD-10 codes (`icd10_code`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies)  
+Prescribe / Refill / AdjustPrescription indications (`icd10_codes`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies)  
 Family History, Surgical History, Instruct concepts | [Searching clinical concepts](/sdk/utils/#searching-clinical-concepts) (Ontologies)  
 Prescribe pharmacy (`pharmacy`) | [Searching for pharmacies](/sdk/utils/#searching-for-pharmacies) (Pharmacy)  
 ImagingOrder image code | [Searching for imaging codes](/sdk/utils/#searching-for-imaging-codes) (Science)  
@@ -2073,7 +2074,7 @@ A single command often draws on more than one source. A Prescribe command, for i
     prescribe = PrescribeCommand(
         note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
         fdb_code=fdb_code,               # utils: medication search
-        icd10_codes=["E119"],            # from the patient's active conditions
+        icd10_codes=["E119"],            # utils: ICD-10 search, or an active condition's code
         pharmacy=ncpdp_id,               # utils: pharmacy search
         prescriber_id=staff.id,          # data module: Staff reference table
         substitutions=PrescribeCommand.Substitutions.ALLOWED,  # enum
@@ -2087,6 +2088,7 @@ Check | Helper
 ---|---  
 Drug–allergy | [Screening for drug–allergy interactions](/sdk/utils/#screening-for-drugallergy-interactions) (Ontologies)  
 Drug–drug | [Screening for drug–drug interactions](/sdk/utils/#screening-for-drugdrug-interactions) (Ontologies)  
+To screen a medication whose dose you don't know, such as one a patient reports on an intake form, [search routed medications](/sdk/utils/#get-fdbrouted-medication--search-dose-agnostic-medications) and send the routed medication's id with the `FDB_ROUTED_MED` coding type. A routed medication id isn't an FDB code, so don't pass it as a command's `fdb_code`.
 This is opt-in: only add it if your workflow charts medications programmatically and you want to reproduce the interaction warnings a provider would see in the UI.
 ##  Tips 
   - **Check the field description first.** Each command field in the [Commands reference](/sdk/commands/#commands) says whether it wants a code, an id, or an enum — and links to the data module or utils endpoint that supplies it.
@@ -5262,11 +5264,7 @@ Field | Type | Required | Description
         "screenshots": [
           {"path": "assets/summary.png", "caption": "In the note", "alt": "An intake summary in a note"}
         ],
-        "video": {
-          "sha256": "<the-mp4-sha256>",
-          "poster": "assets/video-poster.png",
-          "caption": "Summarizing an intake"
-        },
+        "video": {"library": "chart-chat", "caption": "Summarizing an intake"},
         "pricing": [
           {"unit": "visit", "price_per_unit": "1.50"},
           {"unit": "token", "markup_bps": 1500}
@@ -5291,7 +5289,7 @@ Field | Type | Required | Description
 `maintainer` | string | No | Who maintains the plugin: `publisher` for the plugin's publisher, or `installer` for each organization that installs it. Defaults to `publisher`.  
 `keywords` | array | No | Free search terms, separate from Tags: lowercase letters, digits and hyphens, up to 32 characters each.  
 `screenshots` | array | No | Up to eight images, in display order. Each has a `path` ending in `.png`, `.jpg`, `.jpeg` or `.webp` in lowercase, a required `alt` of at most 200 characters, and an optional `caption` of at most 40.  
-`video` | object | No | A video that the plugin's page plays first in its screenshot row. It has a `poster` image shown until the video plays (with the same rules as a screenshot `path`), an optional `caption` of at most 40 characters, and exactly one of `sha256` and `url` to name the video. `sha256` is the SHA-256 of an MP4 that Canvas holds on Canvas Platform, as 64 lowercase hex digits; the plugin's page plays the MP4 in the catalog's own player. `url` is a YouTube watch, `youtu.be` or embed link over `https`, naming the video's 11-character id, and the video must allow embedding, which is YouTube's default for an unlisted upload.  
+`video` | object | No | A video that the plugin's page plays first in its screenshot row. It has a required `library`, the video's slug in the Canvas video library, and an optional `caption` of at most 40 characters. The library holds each video's MP4 and its poster image, so the listing names neither. A slug is lowercase letters and digits in words joined by single hyphens, such as `chart-chat`, at most 64 characters.  
 `pricing` | array | No | What the plugin's publisher charges, up to 10 components in the order the plugin's page lists them. Each has a `unit` in the singular (at most 40 characters, named once) and a `price_per_unit`: a string of US dollars such as `"5.75"`, with at most four decimal places. The `token` unit takes no price, because the inference gateway prices tokens by model. It can take an optional `markup_bps` instead: how far above the gateway's list price the plugin's tokens bill, as a whole number of basis points from `0` to `10000`, so `1500` is 15%. For a plugin Canvas publishes that declares the sensitive variable `INFERENCE_GATEWAY_KEY`, Canvas Platform issues the installing organization an inference gateway key in that variable and bills its tokens at this markup. No other unit takes a `markup_bps`. For every other unit, the plugin counts the work it charges for by returning a [`RecordUsage`](/sdk/effect-record-usage/) effect. Leave `pricing` out for a plugin with no charge.  
 `vendors` | array | No | The third parties the plugin depends on, up to 10. Each has a `name` (at most 64 characters, named once), a `relationship` of `canvas_managed` (Canvas sets up the account) or `self_managed` (the customer does), and `additional_fees`: `true` when the vendor bills the customer directly for its own fees, separately from Canvas.  
 `icon` | string | No | Path to the image shown beside the title on the plugin's card, ending in `.png`, `.jpg`, `.jpeg` or `.webp` in lowercase.  
@@ -8470,6 +8468,15 @@ Parameter | Type | Description
 Returns an effect that sets or clears custom HTML content on a command. The HTML is stored on the command and rendered alongside it in the note. In the [revamped note](/product-updates/note-revamp/), a collapsed command shows the HTML on its own line below the command's summary, so the provider sees it without opening the command. An open command shows the HTML under its title.
 The `command_uuid` field must be set on the command object before calling `set_custom_html`. The command must be in a staged (not committed) state. Calling this method on a committed command raises a validation error.
 `set_custom_html` isn't available on ApproveRefill or DenyRefill commands. Calling it on one raises a `ValueError`, because the provider sends the refill response from the command.
+While a revamped note is grouped into sections, its History section shows some commands as rows of a table instead of as cards. A row shows only the command's table columns, not its custom HTML. The HTML shows again when the provider views the whole note. These commands show as rows when their note section is History:
+  - AddCondition
+  - MedicalHistory
+  - Remove Past Medical History
+  - SurgicalHistory
+  - FamilyHistory
+  - Allergy
+  - RemoveAllergy
+  - MedicationStatement
 Parameter | Type | Description  
 ---|---|---  
 `custom_html` | _string_ or _None_ | The HTML content to set on the command, or `None` to clear it.  
@@ -9120,7 +9127,7 @@ Name | Type | Required to delegate / sign | Description
 `comment` | _string_ | `false` | Additional comments (max length: 1024 characters).  
 `ordering_provider_key` | _string_ | `true` | The [Staff](/sdk/data-staff/#staff) `id` of the provider ordering the imaging.  
 `linked_items_urns` | _list[string]_ | `false` | List of URNs for items linked to the imaging order command. See Linked item URNs.  
-`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed.  
+`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another Assess, removes only the codes the link added.  
 **Command-specific actions** :
 Action Name | Available When | Description  
 ---|---|---  
@@ -9337,7 +9344,7 @@ Name | Type | Required to send | Description
 `diagnosis_codes` | _list[string]_ | `false` | ICD-10 Diagnosis codes justifying the lab order. Search with the [ICD-10 condition endpoint](/sdk/utils/#get-icdcondition--icd-10-conditions).  
 `fasting_required` | _boolean_ | `false` | Indicates if fasting is required for the tests.  
 `comment` | _string_ | `false` | Additional comments related to the lab order (max length: 128 characters).  
-`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed.  
+`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another Assess, removes only the codes the link added.  
 **Command-specific actions** :
 Action Name | Available When | Description  
 ---|---|---  
@@ -9401,6 +9408,11 @@ Name | Type | Required to commit | Description
 * * *
 ###  MedicalHistory 
 Backfills a condition the patient had in the past that is not active now. See Recording a condition for how it compares to Assess and AddCondition.
+MedicalHistory records a condition only when the patient's chart doesn't already have its ICD-10 code. Codes match regardless of dots and case. For a code that's already on the chart:
+  - If the condition is active, use Resolve Condition to move it to past medical history.
+  - If the condition is resolved, use Assess with `icd10_code`.
+A staged MedicalHistory with a charted code shows a message naming the command to use, and committing it records nothing. When a plugin commits one with `commit()`, the command stays staged and the plugin gets no error.
+The condition is recorded as a problem list item. Clinicians can also pick an optional **Category Domain**. `MedicalHistoryCommand` has no parameter for it, so a plugin's MedicalHistory records no domain. Plugins can read the choice as `category_domain` in the command's data: `sdoh`, `functional-status`, `disability-status`, `cognitive-status`, or an empty string for none.
 **Command-specific parameters** :
 Name | Type | Required to commit | Description  
 ---|---|---|---  
@@ -9429,6 +9441,7 @@ Name | Type | Required to commit | Description
         comments="Controlled with medication."
     )
     ```
+> **Info:** Once another command, such as an Assess, has a committed assessment of the condition this command recorded, the command can no longer be entered in error. This holds for plugins as well as for the note: an `ENTER_IN_ERROR` effect against such a command is rejected with _Command could not be entered in error due to command-specific business logic_. It can be entered in error again once that assessment is entered in error. 
 * * *
 ###  MedicationStatement 
 Records a medication the patient reports taking, without prescribing it. See Recording a medication for how it compares to the other medication commands.
@@ -9494,7 +9507,7 @@ Name | Type | Required to sign | Description
 `length_of_need` | _string_ | `false` | How long the patient needs the equipment, such as `"6 months"` or `"Lifetime"` (max length: 255 characters). Canvas prints this text on the order as written.  
 `service_provider` | _ServiceProvider_ | `false` | The supplier the order is sent to. Search with the [contacts endpoint](/sdk/utils/#searching-for-contacts-and-service-providers).  
 `ordering_provider_key` | _string_ | `true` | The [Staff](/sdk/data-staff/#staff) `id` of the provider ordering the equipment. The staff member must be active and able to prescribe.  
-`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed.  
+`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another Assess, removes only the codes the link added.  
 Setting both `dme_product_id` and `free_text_item`, a `quantity` below 1, or a `length_of_need` longer than 255 characters raises a validation error when you create the command object.
 Canvas leaves a field empty when its value doesn't resolve. A `dme_product_id` resolves only to an active formulary product, and an `ordering_provider_key` only to an active staff member. Diagnosis codes that don't match an ICD-10 condition are dropped. The command can't be signed until every required field has a value. Signing also fails when the ordering provider isn't an active prescriber, because the printed order names them as the signer.
 Signing saves the item's formulary name and code and the indications with the order, along with the patient's latest height and weight. Later changes to the formulary or the patient's vitals don't change the printed order.
@@ -9722,7 +9735,7 @@ Name | Type | Required to review / send | Description
 `fdb_code` | _string_ | `false`* | The [FDB code](/sdk/utils/#fdb_code) of the medication.  
 `compound_medication_id` | _string_ | `false`* | The id of an existing [CompoundMedication](/sdk/data-compound-medication/#compoundmedication) to prescribe.  
 `compound_medication_data` | `CompoundMedicationData` | `false`* | Data for creating a new compound medication inline.  
-`icd10_codes` | _list[string]_ | `false` | List of ICD-10 codes (maximum 2) associated with the prescription. Must be active [Conditions](/sdk/data-condition/#condition) on the patient's chart, including encounter diagnoses kept off the problem list.  
+`icd10_codes` | _list[string]_ | `false` | List of ICD-10 codes (maximum 2) associated with the prescription, with or without the dot. A code that one of the patient's active [Conditions](/sdk/data-condition/#condition) has, including an encounter diagnosis kept off the problem list, names that condition. When the prescription is committed, any other valid ICD-10 code names the patient's most recently charted condition with that code and makes it active again if it's resolved. If the patient has no charted condition with that code, the commit records the code on the chart as a new active encounter diagnosis, kept off the problem list. A code that isn't a valid ICD-10 code is left out.  
 `sig` | _string_ | `true` | Administration instructions/details of the medication. Up to 1000 characters — see Limits.  
 `days_supply` | _integer_ | `false` | Number of days the prescription is intended to cover.  
 `quantity_to_dispense` | _Decimal | float | integer_ | `true` | The amount of medication to dispense. Must be greater than zero — see Limits.  
@@ -9733,7 +9746,7 @@ Name | Type | Required to review / send | Description
 `prescriber_id` | _string_ | `true` | The [Staff](/sdk/data-staff/#staff) id of the prescriber.  
 `supervising_provider_id` | _string_ | `false` | The [Staff](/sdk/data-staff/#staff) id of the supervising provider of the prescriber.  
 `note_to_pharmacist` | _string_ | `false` | Additional notes or instructions for the pharmacist. Up to 210 characters — see Limits.  
-`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition to `icd10_codes` unless it's already listed. A prescription holds at most two codes, so a link that would add a third is rejected.  
+`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition to `icd10_codes` unless `icd10_codes` already holds its ICD-10 code, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another Assess, removes only the condition the link added. A prescription holds at most two codes, so a link that would add a third is rejected. When a link moves to another Assess, the condition the earlier link added doesn't count toward that limit.  
 *Must provide exactly one of: fdb_code, compound_medication_id, or compound_medication_data
 **ClinicalQuantity is only required when `fdb_code` is provided. It is optional for compound medications.
 **Compound medications:** Compound medications have no FDB code, so they are referenced with `compound_medication_id` or `compound_medication_data` rather than `fdb_code`. Because a compound medication has no FDB code, the quantity-to-dispense format is not preselected — the same as the UI behavior — and must be chosen manually in the UI after the command is inserted. Do not supply `type_to_dispense` for compound medications.
@@ -10143,7 +10156,7 @@ Name | Type | Required to delegate / sign | Description
 `include_visit_note` | _boolean_ | `false` | Flag indicating whether the visit note should be included in the referral.  
 `comment` | _string_ | `false` | An optional comment providing further details about the referral.  
 `linked_items_urns` | _list[string]_ | `false` | List of URNs for items linked to the referral command. See Linked item URNs.  
-`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed.  
+`assessment_id` | _string_ | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another Assess, removes only the codes the link added.  
 **Command-specific actions** :
 Action Name | Available When | Description  
 ---|---|---  
@@ -14358,7 +14371,12 @@ referrals | [Referral](/sdk/data-referral)[] |
 ###  Commands linked to an assessment 
 Plan- and Procedures-section commands, the order, medication, and educational material commands, and the Structured Assessment command can be linked to the assessment of an Assess command in the same note. The assessment a Diagnose command creates can't take links, and neither can the assessment of an Assess command entered in error. The command holds the link on its own `assessment` field, and each accessor below reads the link back from the assessment's side.
 A link only joins a command and an assessment in the same note. When a command moves to another note without its assessment, or an assessment moves without the commands linked to it, Canvas clears those links. A command and its assessment that move together stay linked. [Carrying a command forward](/sdk/commands/#command-actions) into a new note copies its data but not its link, so the new command starts with no `assessment`.
-Linking a prescription or an order also adds the assessed condition to the command's diagnosis codes. Each command's `assessment_id` parameter in the [commands module](/sdk/commands/) gives the details. Clearing the link leaves those codes in place.
+Linking a prescription or an order also adds the assessed condition to the command's diagnosis codes. That includes an ICD-10 code the [Assess command](/sdk/commands/#assess) picked that isn't on the patient's chart yet. Each command's `assessment_id` parameter in the [commands module](/sdk/commands/) gives the details.
+The link records which codes it added. Clearing the link, or moving it to another assessment, removes only those codes:
+  - A code the command listed before the link stays, because the link didn't add it.
+  - A code the link added and someone has since removed stays removed.
+  - Setting the link to the assessment it already has leaves the codes as they are.
+When Canvas clears a link automatically, because the assessment is deleted or entered in error or a move puts the two in different notes, the codes stay on the command.
 On an instance in the [revamped note beta program](/product-updates/note-revamp/), a [printed note](/sdk/commands/#command-actions) in the revamped format lists each linked command indented under its assessment.
 Field Name | Type  
 ---|---  
@@ -21936,6 +21954,9 @@ The codings for a medication can be accessed with the `codings` attribute on an 
         log.info(f"code:    {coding.code}")
         log.info(f"display: {coding.display}")
     ```
+The codings depend on how the medication was recorded:
+  - A medication recorded with a dose has an FDB coding (system `http://www.fdbhealth.com/`), plus an RxNorm coding when FDB links one.
+  - A medication recorded without a dose, such as "warfarin oral", has one coding. Its system is `http://www.fdbhealth.com/routed-med-id`, and its code is the FDB [routed medication](/sdk/utils/#get-fdbrouted-medication--search-dose-agnostic-medications) ID. A [medication statement](/sdk/data-medication-statement/#medicationstatement) can record one. It has no FDB or RxNorm coding, so code that looks up a medication by FDB code or RxNorm code won't find it.
 ##  Filtering 
 Medications can be filtered by any attribute that exists on the model.
 Filtering for medications is done with the `filter` method on the `Medication` model manager.
@@ -26115,7 +26136,10 @@ If you have a patient ID, you can get the refill requests for the patient with t
     refill_requests = RefillRequest.objects.for_patient(patient_id)
     ```
 ###  Pending requests 
-The `pending` method returns the requests in the refill queue, the ones the refill panel shows: requests that aren't ignored and have no committed response.
+The `pending` method returns the requests still waiting for an answer: requests that aren't ignored and haven't been answered by a sent response.
+A response answers its request once the provider sends it, unless it failed to reach the pharmacy (its `status` is [`PrescriptionStatus.ERROR`](/sdk/data-prescription/#prescriptionstatus)). A request whose only responses are unsent or failed is still pending.
+Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
+An upcoming release brings the refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect in line with this rule. Until then, they count any sent response as an answer, including one that failed or was entered in error. So for now, `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
     ```python
     from canvas_sdk.v1.data.refill_request import RefillRequest
     pending_requests = RefillRequest.objects.pending()
@@ -31368,7 +31392,7 @@ Return an `EventValidationError` from your protocol's `compute` method to block 
 ##  Supported Events 
 Event | Behavior  
 ---|---  
-[`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change (e.g. lock, push charges) and displays errors in the UI.  
+[`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change, such as lock or push charges. Each error appears on its own line at the end of the note header, where it stays until the user reloads the note or a later change to the note succeeds.  
 [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointments) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip.  
 ##  Implementation Details 
   - If an `EventValidationError` is returned, the event is aborted and the error message is shown in the UI (if initiated from the UI).
@@ -36619,11 +36643,11 @@ There is no need to create the task first and listen for a follow-up event — j
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-update-refill-request/
 The `UpdateRefillRequest` effect changes a [refill request](/sdk/data-refill-request/) that is still in the refill queue. Use it to assign the request to a staff member, or to ignore it.
 Ignoring a request does the same thing as the **Ignore** button in the refill panel: the request leaves the queue, and nothing is sent to the pharmacy. Use it for a request that was already handled some other way. To send the pharmacy an answer, approve or deny the request instead.
-Only pending requests can be updated: requests that aren't ignored and have no committed response. These are the requests that [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) returns.
+Only requests that aren't ignored and have no sent response can be updated. [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) also returns requests whose only sent responses failed, or were entered in error before the pharmacy received them. This effect can't update those requests yet; an upcoming release lets it update every request that `pending()` returns.
 ##  Methods 
 ###  apply() → Effect 
 Updates the refill request.
-  - `id` must be the id of a [pending refill request](/sdk/data-refill-request/#pending-requests), one that `RefillRequest.objects.pending()` returns. A request that was already ignored or answered can't be updated, including to reassign it.
+  - `id` must be the id of a refill request that isn't ignored and has no sent response. A request that was already ignored or answered can't be updated, including to reassign it.
   - Set `assignee_id` to reassign the request, or `ignored=True` to take it out of the queue. One of them is required.
 Ignoring sets the request's `ignored` attribute and fires the [`REFILL_REQUEST_UPDATED`](/sdk/events/#refill-requests) event. It doesn't write a response to the request.
 ##  Attributes 
@@ -46344,6 +46368,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46364,6 +46389,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46384,6 +46410,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46414,6 +46441,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46434,6 +46462,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46454,6 +46483,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46474,6 +46504,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46494,6 +46525,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46514,6 +46546,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46534,6 +46567,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46554,6 +46588,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46574,6 +46609,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46594,6 +46630,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -46614,6 +46651,7 @@ Target object | Context object
         "date": str
         "input": str
       "show_on_condition_list": bool
+      "category_domain": str
       "comments": str
     "note":
       "uuid": note_id
@@ -48444,6 +48482,11 @@ Target object | Context object
     "user": {
       "staff": staff_key
     }  
+The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search term in the **Indications** field, with that term in `search_term`. Canvas runs the search on the server for every term, so a `POST_SEARCH` handler sees the results for the current term. The results list:
+  - First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
+  - Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
+A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and makes a resolved condition active again. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
+The **Indications** field of [Refill](/sdk/commands/#refill) works the same way and fires the `REFILL__INDICATIONS__*` events. [Adjust Prescription](/sdk/commands/#adjustprescription) has no **Indications** field, because its form shows **Change medication to** in that place. Its new indications come only from a plugin's [`icd10_codes`](/sdk/commands/#prescribe), and committing it records them the same way.
 PRESCRIBE__PHARMACY__POST_SEARCH  
 ---  
 Target object | Context object  
@@ -65176,6 +65219,43 @@ The response is a dictionary keyed by NDC; each value is the full medication obj
     }
     ```
 **Codes that resolve vs. free text.** A `med_medication_id` returned above resolves cleanly when passed as an `fdb_code` to a command. Some FDB entries — for example the `THSC …`-prefixed results the FHIR `/Medication` search can return — are not in this catalog and will render with a **blank medication name** if used. To record a historical or non-catalog medication as free text instead, pass a `Coding` with `system=CodeSystems.UNSTRUCTURED` (its `display` is used as-is) — see [MedicationStatement](/sdk/commands/#medicationstatement).
+####  `GET /fdb/routed-medication/` — search dose-agnostic medications 
+A routed medication is a drug name and route with no strength or dose form, such as "warfarin oral". Search routed medications when you know what a patient takes but not the dose, for example to screen a medication reported on an intake form for drug–drug and drug–allergy interactions. The search returns only active routed medications, shortest description first. Query parameters:
+Parameter | Type | Description  
+---|---|---  
+`search` | string | Full-text search over the routed medication description.  
+`code` | string | Optional. A `med_routed_medication_id` to look up.  
+`limit` | int | Optional. Maximum number of results.  
+    ```python
+    from urllib.parse import urlencode
+    from canvas_sdk.utils.http import ontologies_http
+    response_json = ontologies_http.get_json(
+        f"/fdb/routed-medication/?{urlencode({'search': 'warfarin'})}"
+    ).json()
+    ```
+The response contains a `results` list:
+    ```json
+    {
+      "results": [
+        {
+          "med_routed_medication_id": 3949,
+          "med_routed_medication_description": "warfarin oral"
+        }
+      ]
+    }
+    ```
+To check that an id names an active routed medication, for example before you chart a code received from another system, pass it as `code`. The `results` list then holds that one routed medication, or is empty when the id doesn't match an active routed medication:
+    ```python
+    from urllib.parse import urlencode
+    from canvas_sdk.utils.http import ontologies_http
+    response_json = ontologies_http.get_json(
+        f"/fdb/routed-medication/?{urlencode({'code': '3949'})}"
+    ).json()
+    is_known = any(
+        row["med_routed_medication_id"] == 3949 for row in response_json["results"]
+    )
+    ```
+A `med_routed_medication_id` is not a `med_medication_id`, so don't pass it as an `fdb_code` to a command. To screen a routed medication, send its id with the `FDB_ROUTED_MED` coding type, as Screening for drug–allergy interactions and Screening for drug–drug interactions describe.
 ###  Searching for allergens 
 Plugin authors can search the allergen catalog — the same catalog behind the chart's allergen autocomplete — by full-text or by RxNorm code.
 ####  `GET /fdb/allergy` — full-text search 
@@ -65263,7 +65343,7 @@ For example, an allergy to chocolate is ingredient concept `19561` → category 
 ###  Looking up clinical codes 
 Beyond medications and allergens, the ontologies service resolves coded concepts that back several commands — ICD-10 conditions and CVX immunizations. (SNOMED concept searches are under Searching clinical concepts.)
 ####  `GET /icd/condition/` — ICD-10 conditions 
-**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands. _(Prescribe/Refill`icd10_codes` come from the patient's active conditions, not this search.)_
+**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), [Prescribe](/sdk/commands/#prescribe), [Refill](/sdk/commands/#refill), and [Adjust Prescription](/sdk/commands/#adjustprescription) (`icd10_codes` the patient doesn't have charted as an active condition), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands.
 Search ICD-10 conditions by text, or resolve a specific code. This backs the condition/diagnosis autocompletes on commands such as [Diagnose](/sdk/commands/#diagnose), [Assess](/sdk/commands/#assess), and [Medical History](/sdk/commands/#medicalhistory). Query parameters:
 Parameter | Type | Description  
 ---|---|---  
@@ -65485,7 +65565,7 @@ Parameter | Type | Description
         )
         return ontologies_http.get_json(f"/fdb/medication-allergy/?{params}").json()
     ```
-The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An empty list `[]` means no interactions (all clear):
+The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An `RXNORM` code can map to several FDB medications, and each one that matches an allergy gets its own object. An empty list `[]` means no interactions (all clear):
     ```json
     [
       {
@@ -65500,6 +65580,13 @@ The response is a list of interaction objects — one per matched allergy, disti
       }
     ]
     ```
+To screen a routed medication, give it in `consideredMedication` as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If the codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `drug` then holds only the routed medication's id and description:
+    ```json
+    "drug": {
+      "med_routed_medication_id": 3949,
+      "med_routed_medication_description": "warfarin oral"
+    }
+    ```
 ###  Screening for drug–drug interactions 
 **Used by:** the [Prescribe](/sdk/commands/#prescribe) safety screening; also callable directly from a plugin (it is not tied to a command field).
 > **Info:** Canvas runs this screening automatically on staged medication commands in the UI and displays the results to the provider. If you are using the SDK to automate the charting of these commands, that interactive screening may not surface — you may want to run this check yourself. 
@@ -65508,6 +65595,7 @@ Parameter | Type | Description
 ---|---|---  
 `consideredMedication` | JSON string | The candidate drug's FDB codings as a flat list of `[code, "FDB"]` pairs, e.g. `[["217012", "FDB"]]`.  
 `medicationList` | JSON string | The patient's existing meds as a list of per-drug coding lists — **one inner list per drug** , e.g. `[[["155744", "FDB"]], [["261266", "FDB"]]]`.  
+To screen a routed medication in either parameter, give it as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If a drug's codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `existing_medication` or `considered_medication` then holds the routed medication id, and `existing_medication_description` holds its description, such as `warfarin oral`.
 > **Group`medicationList` one inner list per drug.** If you flatten it to one entry per coding row, a multi-coding drug can appear to interact with itself and produce false positives.
     ```python
     import json

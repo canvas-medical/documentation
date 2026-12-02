@@ -27749,6 +27749,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string required
 The code value of the medication coding
@@ -27862,6 +27863,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string 
 The code value of the medication coding
@@ -27973,6 +27975,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string required
 The code value of the medication coding
@@ -28117,6 +28120,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string 
 The code value of the medication coding
