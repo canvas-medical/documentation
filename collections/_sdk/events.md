@@ -16072,6 +16072,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16102,6 +16103,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16132,6 +16134,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16183,6 +16186,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16213,6 +16217,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16243,6 +16248,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16273,6 +16279,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16303,6 +16310,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16333,6 +16341,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16363,6 +16372,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16393,6 +16403,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16423,6 +16434,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16453,6 +16465,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16483,6 +16496,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -19614,6 +19628,15 @@ shape only; dynamic per-field entries appear alongside.
     </tr>
   </tbody>
 </table>
+
+The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search term in the **Indications** field, with that term in `search_term`. Canvas runs the search on the server for every term, so a `POST_SEARCH` handler sees the results for the current term. The results list:
+
+- First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
+- Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
+
+A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and makes a resolved condition active again. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
+
+The **Indications** field of [Refill](/sdk/commands/#refill) works the same way and fires the [`REFILL__INDICATIONS__*`](#refill-prescription-command) events. [Adjust Prescription](/sdk/commands/#adjustprescription) has no **Indications** field, because its form shows **Change medication to** in that place. Its new indications come only from a plugin's [`icd10_codes`](/sdk/commands/#prescribe), and committing it records them the same way.
 
 <table>
   <thead>

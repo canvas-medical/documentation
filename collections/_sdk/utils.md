@@ -598,6 +598,54 @@ The response is a dictionary keyed by NDC; each value is the full medication obj
 
 **Codes that resolve vs. free text.** A `med_medication_id` returned above resolves cleanly when passed as an `fdb_code` to a command. Some FDB entries — for example the `THSC …`-prefixed results the FHIR `/Medication` search can return — are not in this catalog and will render with a **blank medication name** if used. To record a historical or non-catalog medication as free text instead, pass a `Coding` with `system=CodeSystems.UNSTRUCTURED` (its `display` is used as-is) — see [MedicationStatement](/sdk/commands/#medicationstatement).
 
+#### `GET /fdb/routed-medication/` — search dose-agnostic medications
+
+A routed medication is a drug name and route with no strength or dose form, such as "warfarin oral". Search routed medications when you know what a patient takes but not the dose, for example to screen a medication reported on an intake form for drug–drug and drug–allergy interactions. The search returns only active routed medications, shortest description first. Query parameters:
+
+| Parameter | Type   | Description                                              |
+|-----------|--------|----------------------------------------------------------|
+| `search`  | string | Full-text search over the routed medication description. |
+| `code`    | string | Optional. A `med_routed_medication_id` to look up.       |
+| `limit`   | int    | Optional. Maximum number of results.                     |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'search': 'warfarin'})}"
+).json()
+```
+
+The response contains a `results` list:
+
+```json
+{
+  "results": [
+    {
+      "med_routed_medication_id": 3949,
+      "med_routed_medication_description": "warfarin oral"
+    }
+  ]
+}
+```
+
+To check that an id names an active routed medication, for example before you chart a code received from another system, pass it as `code`. The `results` list then holds that one routed medication, or is empty when the id doesn't match an active routed medication:
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'code': '3949'})}"
+).json()
+is_known = any(
+    row["med_routed_medication_id"] == 3949 for row in response_json["results"]
+)
+```
+
+A `med_routed_medication_id` is not a `med_medication_id`, so don't pass it as an `fdb_code` to a command. To screen a routed medication, send its id with the `FDB_ROUTED_MED` coding type, as [Screening for drug–allergy interactions](#screening-for-drugallergy-interactions) and [Screening for drug–drug interactions](#screening-for-drugdrug-interactions) describe.
+
 ### Searching for allergens
 
 Plugin authors can search the allergen catalog — the same catalog behind the chart's allergen autocomplete — by full-text or by RxNorm code.
@@ -716,7 +764,7 @@ Beyond medications and allergens, the ontologies service resolves coded concepts
 
 #### `GET /icd/condition/` — ICD-10 conditions
 
-**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands. _(Prescribe/Refill `icd10_codes` come from the patient's active conditions, not this search.)_
+**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), [Prescribe](/sdk/commands/#prescribe), [Refill](/sdk/commands/#refill), and [Adjust Prescription](/sdk/commands/#adjustprescription) (`icd10_codes` the patient doesn't have charted as an active condition), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands.
 
 Search ICD-10 conditions by text, or resolve a specific code. This backs the condition/diagnosis autocompletes on commands such as [Diagnose](/sdk/commands/#diagnose), [Assess](/sdk/commands/#assess), and [Medical History](/sdk/commands/#medicalhistory). Query parameters:
 
@@ -1010,7 +1058,7 @@ def screen_medication_against_allergies(patient: Patient, considered_med: Medica
     return ontologies_http.get_json(f"/fdb/medication-allergy/?{params}").json()
 ```
 
-The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An empty list `[]` means no interactions (all clear):
+The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An `RXNORM` code can map to several FDB medications, and each one that matches an allergy gets its own object. An empty list `[]` means no interactions (all clear):
 
 ```json
 [
@@ -1027,6 +1075,15 @@ The response is a list of interaction objects — one per matched allergy, disti
 ]
 ```
 
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications), give it in `consideredMedication` as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If the codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `drug` then holds only the routed medication's id and description:
+
+```json
+"drug": {
+  "med_routed_medication_id": 3949,
+  "med_routed_medication_description": "warfarin oral"
+}
+```
+
 ### Screening for drug–drug interactions
 
 **Used by:** the [Prescribe](/sdk/commands/#prescribe) safety screening; also callable directly from a plugin (it is not tied to a command field).
@@ -1039,6 +1096,8 @@ The sibling `GET /fdb/medication-list-interaction/` endpoint checks a single can
 |------------------------|-------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `consideredMedication` | JSON string | The candidate drug's FDB codings as a flat list of `[code, "FDB"]` pairs, e.g. `[["217012", "FDB"]]`.                              |
 | `medicationList`       | JSON string | The patient's existing meds as a list of per-drug coding lists — **one inner list per drug**, e.g. `[[["155744", "FDB"]], [["261266", "FDB"]]]`. |
+
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications) in either parameter, give it as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If a drug's codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `existing_medication` or `considered_medication` then holds the routed medication id, and `existing_medication_description` holds its description, such as `warfarin oral`.
 
 > **Group `medicationList` one inner list per drug.** If you flatten it to one entry per coding row, a multi-coding drug can appear to interact with itself and produce false positives.
 
