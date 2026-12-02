@@ -80,6 +80,13 @@ Register the class in the `handlers` section of your plugin's `CANVAS_MANIFEST.j
 
 Every handler has an `identifier`, available as `self.identifier`, that Canvas derives from the handler's module path and class name. Every event after `REVENUE__PAYMENT_PROCESSOR__LIST` carries the `identifier` of the processor it targets, and your methods run only when it matches. Several payment processor plugins can be installed side by side without handling each other's events.
 
+#### Which processor charges a stored card
+
+A [`ChargeStoredCard`](/sdk/effect-charge-stored-card/) effect has no user choosing a processor, so Canvas picks one. It sends `REVENUE__PAYMENT_PROCESSOR__LIST` for the `card` payment type and uses the first processor that answers. The built-in Stripe processor is used only when no card processor plugin answers.
+
+- With one card processor plugin installed, every stored-card charge goes to that plugin, including charges for patients whose cards were saved with Stripe.
+- With more than one installed, Canvas doesn't define which one answers first. If your plugins use `ChargeStoredCard`, install only one card processor.
+
 {% include alert.html type="warning" content="Keep your handler's module path and class name stable once the processor is in use. Canvas routes every payment event by <code>identifier</code>, and renaming or moving the class changes it." %}
 
 The handler loads the [`Patient`](/sdk/data-patient/) from the event context and passes it to your methods. Some workflows have no patient context, so `payment_form`, `add_card_form`, `charge`, and `payment_methods` receive `patient=None` there. `add_payment_method` and `remove_payment_method` always receive a patient: when an event arrives without one, Canvas doesn't call them.
@@ -173,6 +180,32 @@ def charge(
         "metadata": {"patient_id": patient.id if patient else None},
     }
     result = self.api.charge(payload)
+
+    return CardTransaction(
+        transaction_id=result["transaction_id"],
+        success=True,
+        api_response=result,
+    )
+```
+
+#### Idempotency key
+
+When the charge comes from a [`ChargeStoredCard`](/sdk/effect-charge-stored-card/) effect, the event context carries the effect's `idempotency_key`. Canvas calls `charge` again for a retry with the same key, so preventing a second charge is the processor's job. The key isn't passed to `charge` as an argument. Read it from the event:
+
+```python?partial=true
+def charge(
+    self,
+    amount: Decimal,
+    token: str,
+    patient: Patient | None = None,
+    **kwargs: Any
+) -> CardTransaction:
+    # None for charges that didn't come with a key
+    idempotency_key = self.event.context.get("idempotency_key")
+    result = self.api.charge(
+        {"token": token, "amount": int(amount * 100)},
+        idempotency_key=idempotency_key,
+    )
 
     return CardTransaction(
         transaction_id=result["transaction_id"],

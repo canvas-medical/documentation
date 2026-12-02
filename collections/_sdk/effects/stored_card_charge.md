@@ -103,6 +103,15 @@ Every charge requires an `idempotency_key`. Pass either a `UUID` object or its s
 
 Reusing the same key on a retry guarantees the patient is not charged twice, so the key must be **stable across retries of the same logical charge**. Generate it deterministically from a stable identifier — for example `uuid5(namespace, f"appointment-{id}-charge")` — or persist a `uuid4` before emitting the effect. Do not generate a fresh key on each attempt.
 
+### Idempotency with a custom processor
+
+Canvas does not look up earlier charges by key before calling the processor. Every `ChargeStoredCard` effect, retries included, reaches the processor. The built-in Stripe processor forwards the key to Stripe, which refuses the duplicate. A [custom payment processor](/sdk/handlers-payment-processors/) must honor the key itself:
+
+- The key arrives in the `REVENUE__PAYMENT_PROCESSOR__CHARGE` event context as `idempotency_key`. It is not passed as an argument to `charge()`, so read it from `self.event.context`.
+- Forward it to your provider's own idempotency mechanism, or record the keys you've already charged and return the earlier result for a repeat.
+
+See [Charging a Card](/sdk/handlers-payment-processors/#charging-a-card) for an example.
+
 ## Payment allocation
 
 The payment is always applied to the patient's account:
