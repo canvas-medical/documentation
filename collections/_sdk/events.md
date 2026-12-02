@@ -16072,6 +16072,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16102,6 +16103,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16132,6 +16134,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16183,6 +16186,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16213,6 +16217,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16243,6 +16248,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16273,6 +16279,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16303,6 +16310,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16333,6 +16341,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16363,6 +16372,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16393,6 +16403,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16423,6 +16434,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16453,6 +16465,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16483,6 +16496,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
