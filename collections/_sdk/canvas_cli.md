@@ -417,6 +417,8 @@ $ canvas deploy plugins/acme__intake --snapshot --instance acme-staging
 With `--snapshot`, `deploy`:
 
 1. Refuses uncommitted changes in the package rather than committing them, even with `--yes`. It also refuses a package holding a git submodule, a symbolic link, or a file stored through a git filter such as Git LFS or git-crypt, which would not reach an instance as their content.
+   - It refuses a package holding a Python file that git ignores, as described in **Plugin repository layout** above, since that file is not committed. A file committed with `git add -f` is tracked, so it passes.
+   - Other ignored files, such as JavaScript, CSS or templates, are left out of the snapshot without a warning. To ship files a build step writes, see [Ship generated files and shared code](/guides/working-with-a-monorepo/#ship-generated-files-and-shared-code).
 2. Builds one new commit on top of Canvas Platform's `main` whose package folder is the package as committed at HEAD. Files on `main` beside the package folder are kept. If the package is unchanged, nothing is pushed and the commit already on `main` is deployed.
 3. Pushes that commit from a temporary repository, so the larger repository's `origin`, git config and index are never changed. It then deploys the commit, or stops there with `--push-only`.
 
