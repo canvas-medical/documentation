@@ -9,7 +9,7 @@ The `UpdateRefillRequest` effect changes a [refill request](/sdk/data-refill-req
 
 Ignoring a request does the same thing as the **Ignore** button in the refill panel: the request leaves the queue, and nothing is sent to the pharmacy. Use it for a request that was already handled some other way. To send the pharmacy an answer, approve or deny the request instead.
 
-Only requests that aren't ignored and have no sent response can be updated. [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) also returns requests whose only sent responses failed, or were entered in error before the pharmacy received them. This effect can't update those requests yet; an upcoming release lets it update every request that `pending()` returns.
+The effect updates only pending requests, the ones that [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) returns. A request whose only responses are unsent or failed is still pending, so you can reassign or ignore it.
 
 ## Methods
 
@@ -17,7 +17,7 @@ Only requests that aren't ignored and have no sent response can be updated. [`Re
 
 Updates the refill request.
 
-- `id` must be the id of a refill request that isn't ignored and has no sent response. A request that was already ignored or answered can't be updated, including to reassign it.
+- `id` must be the id of a [pending refill request](/sdk/data-refill-request/#pending-requests), one that `RefillRequest.objects.pending()` returns. A request that was already ignored or answered can't be updated, including to reassign it.
 - Set `assignee_id` to reassign the request, or `ignored=True` to take it out of the queue. One of them is required.
 
 Ignoring sets the request's `ignored` attribute and fires the [`REFILL_REQUEST_UPDATED`](/sdk/events/#refill-requests) event. It doesn't write a response to the request.
