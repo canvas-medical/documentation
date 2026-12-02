@@ -524,7 +524,7 @@ $ canvas install [OPTIONS] PLUGIN_NAME
 
 `canvas install` runs the same checks as [`canvas validate`](#canvas-validate) before it uploads anything:
 - Manifest validation (schema, tags, handler resolution)
-- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes)
+- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes, and every packaged file for credentials)
 - Sandbox-load validation (imports every handler in the sandbox)
 
 If the static lint reports an error, or a handler fails to load (for example, because of a disallowed import like `subprocess`), the install stops before the plugin is built or uploaded. Run `canvas validate` first for detailed per-handler results.
@@ -669,12 +669,12 @@ $ canvas validate [OPTIONS] PLUGIN_NAME
 This command runs full pre-flight validation combining:
 
 1. **Manifest validation** — Schema checks, tag validation, handler resolution, and unreferenced handler warnings (everything `validate-manifest` does).
-2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower.
+2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower. It also scans every packaged file for credentials.
 3. **Sandbox-load validation** — Imports every handler the way the plugin runner will, catching violations that would otherwise surface only at runtime on the instance.
 
 #### Static lint
 
-Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin — skipping directories like `tests`, `build`, and `dist` *within* the plugin — for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
+Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin, skipping directories like `tests`, `build`, and `dist` *within* the plugin, for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. The credential rules read every packaged file instead (see **Credentials** below). Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
 
 ```console
 $ canvas validate my_plugin
@@ -722,6 +722,15 @@ These issues must be fixed before the plugin can be installed:
 | `query-in-loop` | A database query inside a `for` loop or comprehension whose items come from a queryset (a `.objects` chain, or a local variable assigned from one) or from an HTTP response's `.json()`. It flags a `<Model>.objects` read and, in a loop over a queryset, a read through a relation of the loop variable, such as `patient.conditions.filter(...)`. Writes such as `create()`, `update()`, and `delete()` aren't flagged, and neither are `all()`, `count()`, and `exists()` on a relation the loop's queryset names in `prefetch_related(...)`. A `Prefetch(...)` with `to_attr=` stores its rows on that attribute, so reads through the relation itself are still flagged. Fetch the rows before the loop, with `prefetch_related(...)` or one `filter(<field>__in=[...])` read into a dict, and look them up inside it. On a relation that's already prefetched, other reads such as `first()` or `filter()` still run a query per item: read `.all()` and pick from it in Python instead. |
 
 The rule checks one function at a time. It doesn't follow a query into a helper function that the loop calls, and it doesn't check a loop over a function parameter.
+
+**Credentials (errors and warnings).** These rules read every text file in the plugin package, not just `.py` files: the files listed under [What gets packaged](#canvas-install), including files under `tests/`. `canvas validate` and `canvas install` read these files. `canvas deploy` reads the files it pushes instead: tracked files and new files git does not ignore, hidden ones included, in the package with `--snapshot` or in the whole repository otherwise. Keep each credential in a [plugin variable](/sdk/secrets/) marked `sensitive` and read it with `self.secrets[...]`. When a finding reports a real credential, move it to a variable and rotate it. An API key finding shows the key's first four characters and its length, so you can tell which key it is. The other credential findings show no part of the value.
+
+| Rule code | Flags |
+| --- | --- |
+| `hardcoded-credential` (error) | An API key or token: an Anthropic key (`sk-ant-api`, `sk-ant-admin`), a Slack bot or user token (`xoxb-`, `xoxp-`), a Stripe live secret or restricted key (`sk_live_`, `rk_live_`), a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), or an OpenAI project key (`sk-proj-`). In a Markdown or reStructuredText file (`.md`, `.rst`), where examples live, it's a warning instead. |
+| `hardcoded-credential` (error) | A service-account private key: a JSON `private_key` field holding a key body, the shape of a downloaded Google service-account file. Store the service-account JSON in a sensitive plugin variable and sign with [`jwt`](/sdk/sandboxing-and-allowed-imports/): `jwt.encode(claims, key, algorithm="RS256")`. In a `.md` or `.rst` file it's a warning instead. |
+| `hardcoded-credential` (warning) | Any other private key header, such as `-----BEGIN PRIVATE KEY-----` or `-----BEGIN RSA PRIVATE KEY-----`, in any packaged file. A mutual-TLS client key stays a warning because plugins can load one only from a file today. |
+| `possible-credential` (warning) | A quoted value of 20 or more characters assigned with `=` or `:` to a name containing `api_key`, `apikey`, `secret`, `token`, `password`, `passwd`, or `private_key`, when the value mixes lowercase letters, uppercase letters, and digits or is a run of 32 or more lowercase hex characters. URLs aren't flagged, and neither are `.md` and `.rst` files or files under a `test` or `tests` folder. |
 
 #### Sandbox-load validation
 
