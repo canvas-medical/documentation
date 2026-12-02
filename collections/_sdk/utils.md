@@ -470,12 +470,21 @@ from canvas_sdk.utils.http import ontologies_http
 response_json = ontologies_http.get_json("/fdb/standard-sig/169434/").json()
 ```
 
-The response gives the id you passed and its sig. `sig` is `null` when FDB has no single standard sig for the medication, meaning it has none or more than one.
+FDB writes each standard sig for patients in an age range. Offer the sig only to a patient whose age in days falls inside one of its `age_ranges`.
+
+| Field               | Type             | Description                                                                                                                                              |
+|---------------------|------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `med_medication_id` | int              | The FDB medication id you passed.                                                                                                                        |
+| `sig`               | string or `null` | FDB's standard sig. `null` when FDB has no standard sig for the medication, has more than one, or doesn't give the sig's patients as age ranges in days. |
+| `age_ranges`        | list             | The patient ages the sig applies to. Each range has `min_days` and `max_days`, both inclusive. Empty when `sig` is `null`.                                |
 
 ```json
 {
   "med_medication_id": 169434,
-  "sig": "take 1 tablet (50 mg) by oral route once daily at bedtime"
+  "sig": "take 1 tablet (50 mg) by oral route once daily at bedtime",
+  "age_ranges": [
+    {"min_days": 5475, "max_days": 23724}
+  ]
 }
 ```
 
