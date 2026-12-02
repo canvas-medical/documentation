@@ -883,7 +883,7 @@ Reschedules an existing appointment by creating a new appointment and cancelling
 
 **Note**: At least one field (besides `instance_id`) must be modified. `patient_id` cannot be updated after creation.
 
-`reschedule()` works only while the appointment's note is in the `BOOKED` or `REVERTED` [state](/sdk/data-note/#notestates). For a cancelled or no-show appointment, `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are. To book the visit again, [revert](#revert-appointment) the appointment first, then reschedule it.
+`reschedule()` works only while the appointment's note is in the `BOOKED`, `REVERTED`, or `SCHEDULING` [state](/sdk/data-note/#notestates). For a cancelled or no-show appointment, `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are. To book the visit again, [revert](#revert-appointment) the appointment first, then reschedule it.
 
 `reschedule()` also works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
 
