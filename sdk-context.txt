@@ -22131,7 +22131,7 @@ The `body` of a note is a JSON array that represents the structure and layout of
     # The body is an array of objects
     print(json.dumps(note.body, indent=2))
     ```
-The body array contains objects of two types:
+The body array contains these types of objects:
   1. **Text objects** : Represent free-form text content 
          ```json
          {"type": "text", "value": "Patient reports feeling better"}
@@ -22147,6 +22147,11 @@ The body array contains objects of two types:
          }
          ```
 `command_uuid` identifies the command and is present on every command object. It matches the `id` of the [Command](/sdk/data-command/) model. A command object on a note that has not yet moved to the [refactored body structure](/release-notes/note-v2-2026-09-15/) can also carry an `id`, holding the integer identifier of the record the command created. A note on the refactored structure never carries one, so read the [Command](/sdk/data-command/) through `command_uuid` and take `anchor_object` from it instead.
+  3. **Imported text objects** : Represent free-form text that a data import brought into the note 
+         ```json
+         {"type": "text_import", "value": "Imported history of present illness"}
+         ```
+Only a note that has not yet moved to the refactored body structure returns `text_import` objects. On a note that has moved, `body` returns these lines as text objects.
 ####  Querying on the body 
 `body` is computed on each access rather than stored in a column, because Canvas assembles it from more than one column. That does not change the value you read, but it does limit which query operations can name it:
 Operation | Supported | Notes  
