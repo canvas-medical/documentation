@@ -325,6 +325,8 @@ class MyHandler(BaseHandler):
 
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
+{% include alert.html type="warning" content="When <code>RESTRICT_NOTE_SIGNING_TO_PROVIDER</code> is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with <code>This note can only be locked by the provider.</code> To run the effect as the provider from outside Canvas, see <a href='/sdk/handlers-simple-api-http/#acting-as-a-canvas-user'>Acting as a Canvas user</a>." %}
+
 #### Validating before a note is locked or signed
 
 <!-- source: discussion #786 -->
@@ -402,6 +404,8 @@ return [note.lock(), note.sign()]
 
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
 
+{% include alert.html type="warning" content="When <code>RESTRICT_NOTE_SIGNING_TO_PROVIDER</code> is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with <code>This note can only be signed by the provider.</code> To run the effect as the provider from outside Canvas, see <a href='/sdk/handlers-simple-api-http/#acting-as-a-canvas-user'>Acting as a Canvas user</a>." %}
+
 ### Unlock
 
 `unlock() → Effect`
@@ -430,6 +434,8 @@ class MyHandler(BaseHandler):
 ```
 
 {% include alert.html type="info" content="This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found." %}
+
+{% include alert.html type="warning" content="When <code>RESTRICT_NOTE_SIGNING_TO_PROVIDER</code> is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with <code>This note can only be unlocked by the provider.</code> To run the effect as the provider from outside Canvas, see <a href='/sdk/handlers-simple-api-http/#acting-as-a-canvas-user'>Acting as a Canvas user</a>." %}
 
 ### Check In
 
