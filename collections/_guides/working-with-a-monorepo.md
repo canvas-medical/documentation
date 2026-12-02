@@ -73,7 +73,7 @@ A snapshot holds the package as committed at HEAD, so a file reaches Canvas Plat
 
 A plugin can import only its own package, even from a plugin it names in [`dependencies`](/sdk/canvas_manifest/#dependencies-and-bundles). Code that several plugins share has to be inside each package that uses it. You can ship it in either of two ways.
 
-**Commit the generated copies.** Commit the files the build step writes, and have CI run the step on each pull request and fail when it changes anything. Every snapshot then ships code your repository has reviewed, and the rollback check keeps working. Replace `./scripts/copy-shared-modules.sh` with your build step:
+**Commit the generated copies.** Commit the files the build step writes, and have CI run the step on each pull request and fail when it changes anything. Remove their paths from `.gitignore` first: the check below reads `git status`, which lists no ignored file, so an ignored copy passes it and a snapshot leaves it out. Every snapshot then ships code your repository has reviewed, and the rollback check keeps working. Replace `./scripts/copy-shared-modules.sh` with your build step:
 
 ```yaml
 on: pull_request
@@ -93,7 +93,7 @@ jobs:
 **Commit them on the runner.** The deploy job runs the build step, force-adds its output with `git add -f`, commits it on the runner, and snapshots that commit without pushing it back to your repository. Unlike a snapshot, that commit needs a git identity on the runner. This keeps generated files out of your repository, at a cost:
 
 - `deploy` warns that HEAD is on no remote branch.
-- The snapshot's `Monorepo-Commit` trailer names a commit that later checkouts don't have. The next deploy says on standard error that it could not check for a rollback, and continues. So no deploy after a runner commit is checked for rolling the plugin back.
+- The snapshot's `Monorepo-Commit` trailer names a commit that later checkouts don't have. The next deploy says on standard error that it could not check for a rollback, and continues. So while you deploy this way, no deploy is checked for rolling the plugin back.
 
 Both are warnings, so the deploy still goes ahead.
 
