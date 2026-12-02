@@ -27,7 +27,10 @@ Canvas sends `COMMAND__FIELD_ACTION__VALUE` each time it shows a field with an a
 
 - When a handler returns a `FieldActionValue`, its `value` is what the button fills in. If several handlers return one, Canvas uses the last.
 - A `value` of `None` hides the button for that command.
-- When no handler returns a `FieldActionValue`, Canvas uses its own value: FDB's standard sig for the drug, or none when the drug has no FDB code or FDB has no sig for it.
+- When no handler returns a `FieldActionValue`, Canvas uses its own value: FDB's standard sig for the drug. FDB writes each sig for an age range, so Canvas offers it only when the patient's age on the note's date of service falls inside one. Canvas offers no value when:
+  - The drug has no FDB code, or FDB has no sig for it.
+  - The patient has no birth date, or their age is outside every range FDB gives the sig.
+  - The FDB lookup fails or times out.
 
 The [example](#example) below supplies a house sig for some drugs and leaves the rest to FDB.
 
