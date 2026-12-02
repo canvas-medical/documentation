@@ -105,7 +105,7 @@ Reusing the same key on a retry guarantees the patient is not charged twice, so 
 
 ### Idempotency with a custom processor
 
-Canvas does not look up earlier charges by key before calling the processor. Every `ChargeStoredCard` effect, retries included, reaches the processor. The built-in Stripe processor forwards the key to Stripe, which refuses the duplicate. A [custom payment processor](/sdk/handlers-payment-processors/) must honor the key itself:
+Canvas does not look up earlier charges by key before calling the processor. Every `ChargeStoredCard` effect that passes Canvas's own checks, retries included, reaches the processor. The built-in Stripe processor forwards the key to Stripe, which returns the result of the first charge instead of charging the card again. A [custom payment processor](/sdk/handlers-payment-processors/) must honor the key itself:
 
 - The key arrives in the `REVENUE__PAYMENT_PROCESSOR__CHARGE` event context as `idempotency_key`. It is not passed as an argument to `charge()`, so read it from `self.event.context`.
 - Forward it to your provider's own idempotency mechanism, or record the keys you've already charged and return the earlier result for a repeat.
