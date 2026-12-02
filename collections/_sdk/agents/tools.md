@@ -884,6 +884,13 @@ result = self.run_tool_loop(
   empty list. A problem, diagnosis, finding, or plan item appears only when
   the clinician stated it. The model is also told to keep these parts of
   the visit:
+  - Each problem is named by the diagnosis or condition the visit gave it,
+    with its side, such as "Medial collateral ligament sprain, right knee".
+    A medication taken for blood pressure names hypertension. How sure the
+    clinician was, and a reading such as a pressure above goal, go in the
+    problem's assessment. A problem the visit gave no diagnosis is named by
+    the complaint, in the words used, and a symptom such as poor sleep isn't
+    renamed into a diagnosis.
   - A worry the patient raised, or a question the clinician didn't answer,
     goes in the history. A question or request the clinician answered goes,
     with the answer, in the plan or under the problem it concerns.
