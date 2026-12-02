@@ -14224,6 +14224,7 @@ An appointment's `scheduled_together` attribute holds the other appointments boo
     booked_with = appointment.scheduled_together.select_related("provider")
     ```
 `AppointmentScheduledTogether` is the join behind it. Each row links one appointment to another appointment booked in the same request. Reach the group through the appointment's `scheduled_together` attribute rather than querying this model.
+Canvas sets the group only when appointments are booked together with the multi-provider scheduling workflow, and nothing adds an appointment to an existing group later. The [Appointment effect](/sdk/effect-notes/#appointment-effect) and the FHIR [Appointment](/api/appointment/) create and update endpoints have no field for it. To put a second provider on a visit that's already booked, create another appointment for that provider with the same patient and time. The new appointment isn't linked to the first, and its `scheduled_together` is empty.
 Field Name | Type  
 ---|---  
 dbid | Integer  
@@ -22131,7 +22132,7 @@ The `body` of a note is a JSON array that represents the structure and layout of
     # The body is an array of objects
     print(json.dumps(note.body, indent=2))
     ```
-The body array contains objects of two types:
+The body array contains these types of objects:
   1. **Text objects** : Represent free-form text content 
          ```json
          {"type": "text", "value": "Patient reports feeling better"}
@@ -22147,6 +22148,11 @@ The body array contains objects of two types:
          }
          ```
 `command_uuid` identifies the command and is present on every command object. It matches the `id` of the [Command](/sdk/data-command/) model. A command object on a note that has not yet moved to the [refactored body structure](/release-notes/note-v2-2026-09-15/) can also carry an `id`, holding the integer identifier of the record the command created. A note on the refactored structure never carries one, so read the [Command](/sdk/data-command/) through `command_uuid` and take `anchor_object` from it instead.
+  3. **Imported text objects** : Represent free-form text that a data import brought into the note 
+         ```json
+         {"type": "text_import", "value": "Imported history of present illness"}
+         ```
+Only a note that has not yet moved to the refactored body structure returns `text_import` objects. On a note that has moved, `body` returns these lines as text objects.
 ####  Querying on the body 
 `body` is computed on each access rather than stored in a column, because Canvas assembles it from more than one column. That does not change the value you read, but it does limit which query operations can name it:
 Operation | Supported | Notes  
@@ -35497,8 +35503,9 @@ A plugin recording several units of one piece of work passes `quantity`, such as
 
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-redirect/
-The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend performs a full-page navigation. In the patient portal, portal pages change in place instead (see Redirects in the patient portal). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
+The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend navigates: routes the EHR's own router handles change in place, and everything else loads as a new page (see How a same-tab redirect navigates). In the patient portal, portal pages change in place instead (see Redirects in the patient portal). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
 A redirect is delivered only to the **acting user** who triggered the handler — and only to that user's browser. Because of that, it takes effect only when the handler runs in the context of a real user with an active browser session. Return it from user-initiated handlers — a note state-change (sign/lock) handler, an action-button handler, an application handler, or an authenticated [SimpleAPI](/sdk/handlers-simple-api/) call. If a handler has no user actor — for example a `CronTask`, other background processing, or any event whose actor defaults to canvas-bot — there is no browser to navigate and the redirect is silently ignored. See [Event Actor](/sdk/events/#event-actor) for which events carry an actor.
+The redirect is broadcast to the acting user, not to a single tab. Every Canvas EHR tab or window that user has open receives it and navigates, in any browser or on any device they are signed in on, not only the tab where the button was clicked or the note was signed.
 Provide **exactly one** destination:
   - `url` — a full URL string the plugin composes in Python (it may include patient/note ids). Either an external URL (`https://...`) or an internal Canvas path (`/panel`, `/patient/{id}?noteId=...`).
   - `application_id` — the identifier of a Canvas application to open.
@@ -35521,8 +35528,12 @@ Name | Type | Description | Required
 A `StrEnum` of the supported navigation targets. You can also pass the string value.
 Member | Value | Behavior  
 ---|---|---  
-`RedirectEffect.TargetType.SAME_TAB` | `"same_tab"` | Replaces the current EHR view (full-page navigation). The default.  
+`RedirectEffect.TargetType.SAME_TAB` | `"same_tab"` | Replaces the current EHR view. In-app routes change in place; other destinations load as a new page (see below). The default.  
 `RedirectEffect.TargetType.NEW_TAB` | `"new_tab"` | Opens the destination in a new browser tab.  
+###  How a same-tab redirect navigates 
+A same-tab redirect to a path the EHR's client-side router owns changes the view in place, without reloading the page. Those are the paths in the [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees) table, anything under them, and `/`. Docked panes stay open.
+Any other destination is a full page load. This covers other Canvas paths, such as `/admin`, `/app/...`, and `/plugin-io/...`, and every external `https://...` URL.
+Because in-app routes don't reload the page, a redirect is not a way to make the chart refetch its data. A same-tab redirect to the patient's own chart (`/patient/{id}`) does not show changes the handler just made. A full `https://...` URL to the same page does reload it, but in every tab the user has open (see above). The SDK has no effect that refreshes chart or profile data in place. The only reload effects refresh [action buttons](/sdk/effect-reload-action-buttons/).
 ##  Security & Allowlist 
 Every destination is validated **on the server** before the browser navigates — the frontend is never trusted to decide whether a target is allowed. This blocks open-redirect abuse and accidental leakage of PHI through query parameters. **Targets are denied by default.**
 The allowlist governs only _where a plugin may send a user_ — it does **not** change what that user is allowed to see, and cannot be used to bypass their permissions. A redirect performs an ordinary browser navigation, so the destination still enforces the user's own access: redirecting a user to a page or application they lack permission for behaves exactly as if they navigated there themselves (they're denied by that destination), and never elevates their access.
