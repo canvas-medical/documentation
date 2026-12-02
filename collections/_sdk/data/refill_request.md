@@ -49,7 +49,7 @@ A response answers its request once the provider sends it, unless it failed to r
 
 Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
 
-The refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect count any sent response as an answer, including one that failed or was entered in error. So `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
+An upcoming release brings the refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect in line with this rule. Until then, they count any sent response as an answer, including one that failed or was entered in error. So for now, `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
 
 ```python
 from canvas_sdk.v1.data.refill_request import RefillRequest

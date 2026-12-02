@@ -140,6 +140,8 @@ If you want the same safety net, you can opt in to running the checks yourself a
 | Drug–allergy | [Screening for drug–allergy interactions](/sdk/utils/#screening-for-drugallergy-interactions) (Ontologies) |
 | Drug–drug | [Screening for drug–drug interactions](/sdk/utils/#screening-for-drugdrug-interactions) (Ontologies) |
 
+To screen a medication whose dose you don't know, such as one a patient reports on an intake form, [search routed medications](/sdk/utils/#get-fdbrouted-medication--search-dose-agnostic-medications) and send the routed medication's id with the `FDB_ROUTED_MED` coding type. A routed medication id isn't an FDB code, so don't pass it as a command's `fdb_code`.
+
 This is opt-in: only add it if your workflow charts medications programmatically and you want to reproduce the interaction warnings a provider would see in the UI.
 
 ## Tips
