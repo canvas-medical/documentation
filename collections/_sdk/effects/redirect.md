@@ -53,7 +53,7 @@ A `StrEnum` of the supported navigation targets. You can also pass the string va
 
 ### How a same-tab redirect navigates
 
-A same-tab redirect to a path the EHR's client-side router owns changes the view in place, without reloading the page. These paths are `/`, `/panel`, `/data-integration`, `/revenue`, `/patient`, `/schedule`, `/patients`, `/populations`, `/campaigns`, `/application`, and `/questionnaire-builder`, along with anything under them. Docked panes stay open.
+A same-tab redirect to a path the EHR's client-side router owns changes the view in place, without reloading the page. Those are the paths in the [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees) table, anything under them, and `/`. Docked panes stay open.
 
 Any other destination is a full page load. This covers other Canvas paths, such as `/admin`, `/app/...`, and `/plugin-io/...`, and every external `https://...` URL.
 
