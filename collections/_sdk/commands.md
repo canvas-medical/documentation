@@ -3200,9 +3200,45 @@ uncategorized_review = UncategorizedDocumentReviewCommand(
 Replaces an existing diagnosis with a different code. Committing the command resolves the original condition with the rationale "Change of diagnosis". What happens to the new code depends on whether the patient already has it charted:
 
 - If the patient has no charted condition with `new_condition_code`, committing records a new condition that carries the original's history. The new condition takes the original's categories, so an encounter diagnosis stays an encounter diagnosis and a health concern stays a health concern.
-- If the patient already has a charted condition with that code, committing assesses that condition instead of recording a duplicate, the way [Assess](#assess) with `icd10_code` does. Codes match regardless of dots and case, and an active condition is preferred over a resolved one. The `background` and `narrative` go on the new assessment, a resolved condition becomes active again, and the condition keeps its own categories. The command records no condition of its own, so its [`anchor_object`](/sdk/data-command/#the-anchor-object) raises `Condition.DoesNotExist`.
+- If the patient already has a charted condition with that code, committing assesses that condition instead of recording a duplicate, the way [Assess](#assess) with `icd10_code` does. This works the same for a plugin's `UpdateDiagnosisCommand` and for a clinician's Change Diagnosis in the note. Codes match regardless of dots and case, and an active condition is preferred over a resolved one. The `background` and `narrative` go on the new assessment, and a resolved condition becomes active again.
 
-When a clinician picks a condition already on the chart as the new diagnosis, the Change Diagnosis card also shows the Assess fields: approximate date of onset, status, **Show in problem list**, and **Category Domain**. The onset date, the box, and the domain are filled in from the picked condition. Committing assesses that condition, even if another condition on the chart has the same code, and applies all four fields as an [Assess](#assess) commit does. Plugins can read them in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`. `UpdateDiagnosisCommand` has no parameters for these fields, so a plugin's command keeps the charted condition's categories and records the assessment with no status.
+The Assess fields are set only in the Canvas UI: approximate date of onset, status, **Show in problem list**, and **Category Domain**. The Change Diagnosis card shows them when a clinician picks a condition already on the chart as the new diagnosis. The onset date, the box, and the domain are filled in from the picked condition. Committing assesses that condition, even if another condition on the chart has the same code, and applies all four fields as an [Assess](#assess) commit does. Plugins can read what the clinician entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
+
+`UpdateDiagnosisCommand` has no parameters for these fields, so a plugin can't set them. A plugin's command keeps the charted condition's onset date and categories, and records the assessment with no status.
+
+**Finding the assessment a charted commit records**
+
+When the commit assesses a charted condition, the command records no condition of its own, so its [`anchor_object`](/sdk/data-command/#the-anchor-object) raises `Condition.DoesNotExist`. The command's `data` names what it assessed instead, in a `charted_condition` object that only this kind of commit writes:
+
+| Key | Holds |
+|:----|:------|
+| `charted_condition["condition_id"]` | The `dbid` of the [Condition](/sdk/data-condition/#condition) the commit assessed. `new_condition["value"]` holds the same `dbid` after the commit. |
+| `charted_condition["snapshot"]["assessment_id"]` | The `dbid` of the [Assessment](/sdk/data-assessment/#assessment) the commit recorded, which holds the `background`, `narrative`, and `status`. |
+
+Check for `charted_condition` before reading `anchor_object`. If the command is entered in error, `charted_condition` stays in its data and the assessment it names is entered in error.
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.v1.data import Assessment, Command, Condition
+
+
+class ChangedDiagnosisHandler(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.UPDATE_DIAGNOSIS_COMMAND__POST_COMMIT)
+
+    def compute(self) -> list[Effect]:
+        command = Command.objects.get(id=self.target)
+        charted = command.data.get("charted_condition")
+        if charted:
+            # The new code was already on the chart, so that condition was assessed.
+            condition = Condition.objects.get(dbid=charted["condition_id"])
+            assessment = Assessment.objects.get(dbid=charted["snapshot"]["assessment_id"])
+        else:
+            # The new code was recorded as a new condition.
+            condition = command.anchor_object
+        return []
+```
 
 Entering the command in error makes the original condition active again, unless it was resolved again after the change. If the command assessed a charted condition, entering it in error also withdraws that assessment and puts that condition back as it was:
 
