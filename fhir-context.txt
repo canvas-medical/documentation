@@ -577,11 +577,13 @@ string required
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] required
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] required
@@ -783,11 +785,13 @@ string
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] 
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] 
@@ -961,11 +965,13 @@ string required
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] required
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] required
@@ -1201,11 +1207,13 @@ string
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] 
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] 
