@@ -782,8 +782,8 @@ An encounter diagnosis is still one assessed condition, not a copy:
 A problem list item can have a domain, such as `sdoh`. An encounter diagnosis has none.
 
 - Clinicians choose the domain in the Assess command's **Category Domain** field, which is filled in from the condition and can be set only while **Show in problem list** is on.
-- Plugins set the domain with `category_domain`, a [`CategoryDomain`](#categorydomain) value. Send it with `show_in_problem_list` set to `True` or left unset, since an encounter diagnosis has no domain. Sending both `category_domain` and `show_in_problem_list=False` raises a validation error when the effect is built.
-- If you leave `category_domain` unset, committing with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it.
+- Plugins set the domain with `category_domain`, a [`CategoryDomain`](#categorydomain) value. Send it with `show_in_problem_list` set to `True` or left unset, since an encounter diagnosis has no domain. Sending both `category_domain` and `show_in_problem_list=False` on the same command object raises a validation error when the effect is built.
+- If you leave `category_domain` unset or pass `None`, committing with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it. `CategoryDomain` has no empty value, so a plugin can't remove a domain while the condition stays on the problem list.
 - Plugins can read the chosen domain as `category_domain` in the command's data: `sdoh`, `functional-status`, `disability-status`, `cognitive-status`, or an empty string for none.
 
 **Entering an Assess in error**
@@ -3211,9 +3211,16 @@ When the new code is one the patient already has, the command can also set the f
 - `category_domain`
 - `status`
 
-Committing applies them to the charted condition as an [Assess](#assess) commit does, including the rule that `category_domain` can't be sent with `show_in_problem_list=False`. If you leave `approximate_date_of_onset`, `show_in_problem_list`, or `category_domain` unset, the charted condition keeps its onset date, problem list status, or domain. Committing with `show_in_problem_list=False` removes the domain, as on Assess. If you leave `status` unset, the assessment has no status. For a code that isn't on the chart, the four fields are ignored, and the new condition takes the original's categories.
+Committing applies them to the charted condition as an [Assess](#assess) commit does:
 
-Clinicians set the same fields on the Change Diagnosis card. The card shows them when a clinician picks a condition already on the chart as the new diagnosis. The onset date, the box, and the domain are filled in from the picked condition. Committing assesses that condition, even if another condition on the chart has the same code. Plugins can read what was entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
+- If you leave `approximate_date_of_onset`, `show_in_problem_list`, or `category_domain` unset, the charted condition keeps its onset date, problem list status, or domain. Passing `None` for `show_in_problem_list` or `category_domain` also keeps the charted value.
+- Committing with `show_in_problem_list=False` removes the domain, as on Assess. [`CategoryDomain`](#categorydomain) has no empty value, so a plugin can set a domain but can't remove one while the condition stays on the problem list.
+- If you leave `status` unset, the assessment has no status.
+- `category_domain` can't be combined with `show_in_problem_list=False`. The SDK raises a validation error when the effect is built only if both are set on the same command object. It doesn't see the values an earlier originate or edit stored. An edit that sends only `category_domain` to a command whose stored `show_in_problem_list` is `False` raises no error. Committing that command is refused: it stays staged, and nothing is written to the chart.
+
+For a code that isn't on the chart, the four fields are ignored. The command stores them, but the card hides them and committing doesn't apply them. Sending them for such a code isn't an error, and nothing reports that they were dropped. The new condition takes the original's categories.
+
+Clinicians set the same fields on the Change Diagnosis card. The card shows them when the new diagnosis is a condition already on the chart. That holds whether a clinician picks the condition or a plugin's command names its code. When a clinician picks the condition, the onset date, the box, and the domain are filled in from it. Committing assesses that condition, even if another condition on the chart has the same code. Plugins can read what was entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
 
 **Finding the condition and assessment a commit landed on**
 
@@ -3254,7 +3261,7 @@ Entering the command in error makes the original condition active again, unless 
 
 | Name                 | Type     | Required to commit | Description                                                       |
 |----------------------|----------|----------|-------------------------------------------------------------------|
-| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. |
+| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. You can send the code with or without its dot, such as `E11.9` or `E119`. |
 | `new_condition_code` | _string_ | `true`   | The new ICD-10 code to replace the existing diagnosis, looked up via [`GET /icd/condition/`](/sdk/utils/#get-icdcondition--icd-10-conditions).  |
 | `approximate_date_of_onset` | _[ApproximateDate](#approximatedate)_ | `false` | The approximate date the condition began. Applies only when `new_condition_code` is already on the chart. If you leave it unset, the charted condition's onset date doesn't change. |
 | `show_in_problem_list` | _boolean_ | `false` | Whether the charted condition goes on the problem list (`True`) or becomes an encounter diagnosis for this visit only (`False`), as on [Assess](#assess). Applies only when `new_condition_code` is already on the chart. If you leave it unset or pass `None`, the charted condition's problem list status doesn't change. |
