@@ -885,6 +885,8 @@ Reschedules an existing appointment by creating a new appointment and cancelling
 
 `reschedule()` works only while the appointment's note is in the `BOOKED`, `REVERTED`, or `SCHEDULING` [state](/sdk/data-note/#notestates). For a cancelled or no-show appointment, `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are. To book the visit again, [revert](#revert-appointment) the appointment first, then reschedule it.
 
+`reschedule()` accepts only the note's current appointment, which is the one the latest reschedule created. For an appointment that has already been rescheduled, `reschedule()` raises a `ValidationError` that names the current appointment's ID. Reschedule that appointment instead.
+
 `reschedule()` also works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
 
 To change the time of a checked-in visit, set `datetime_of_service` with [`Note.update()`](#update-note). It makes the same change as **Change date of service** in the note's menu, and moves the appointment's start time and the note's date of service together.
