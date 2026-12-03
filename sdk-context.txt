@@ -28983,6 +28983,11 @@ A [custom payment processor](/sdk/handlers-payment-processors/) keeps its own ca
 ##  Idempotency 
 Every charge requires an `idempotency_key`. Pass either a `UUID` object or its string form, dashed or not; a string that does not parse as a UUID is rejected.
 Reusing the same key on a retry guarantees the patient is not charged twice, so the key must be **stable across retries of the same logical charge**. Generate it deterministically from a stable identifier — for example `uuid5(namespace, f"appointment-{id}-charge")` — or persist a `uuid4` before emitting the effect. Do not generate a fresh key on each attempt.
+###  Idempotency with a custom processor 
+Canvas does not look up earlier charges by key before calling the processor. Every `ChargeStoredCard` effect that passes Canvas's own checks, retries included, reaches the processor. The built-in Stripe processor forwards the key to Stripe, which returns the result of the first charge instead of charging the card again. A [custom payment processor](/sdk/handlers-payment-processors/) must honor the key itself:
+  - The key arrives in the `REVENUE__PAYMENT_PROCESSOR__CHARGE` event context as `idempotency_key`. It is not passed as an argument to `charge()`, so read it from `self.event.context`.
+  - Forward it to your provider's own idempotency mechanism, or record the keys you've already charged and return the earlier result for a repeat.
+See [Charging a Card](/sdk/handlers-payment-processors/#charging-a-card) for an example.
 ##  Payment allocation 
 The payment is always applied to the patient's account:
   - **Outstanding balance (default).** When no `claim_id` is given, the payment is allocated across the patient's outstanding balance. This is the only case where the amount is measured against a balance: the charge is rejected before the card is touched if the patient has no outstanding balance, and again if the amount exceeds it, so every charged dollar lands on a claim.
@@ -32944,6 +32949,7 @@ Attribute | Type | Description | Required
             return [note_effect.lock()]
     ```
 > **Info:** This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found. 
+> **Warning:** When `RESTRICT_NOTE_SIGNING_TO_PROVIDER` is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with `This note can only be locked by the provider.` To run the effect as the provider from outside Canvas, see [Acting as a Canvas user](/sdk/handlers-simple-api-http/#acting-as-a-canvas-user). 
 ####  Validating before a note is locked or signed 
 To conditionally allow or block a note from being locked or signed — for example, requiring that a specific command or CPT code is present, that the signer is on the patient's care team, or that the signer holds a matching state license — use the [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/effect-event-validation-error/) validation-error effect. When the validation fails, the effect prevents the state change and surfaces an error to the user. See the [`pre-lock-validation` example plugin](https://github.com/Medical-Software-Foundation/canvas/tree/main/extensions/pre-lock-validation/pre_lock_validation).
 For example, to block a lock until the note has a billing line item:
@@ -32993,6 +32999,7 @@ To lock and sign a note in a single plugin action, return the `lock()` effect be
     return [note.lock(), note.sign()]
     ```
 > **Info:** This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found. 
+> **Warning:** When `RESTRICT_NOTE_SIGNING_TO_PROVIDER` is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with `This note can only be signed by the provider.` To run the effect as the provider from outside Canvas, see [Acting as a Canvas user](/sdk/handlers-simple-api-http/#acting-as-a-canvas-user). 
 ###  Unlock 
 `unlock() → Effect`
 Unlocks a previously locked/signed note, allowing modifications again. Has the exact same effect as clicking on the `Unlock/Amend` button in the Note footer.
@@ -33011,6 +33018,7 @@ Attribute | Type | Description | Required
             return [note_effect.unlock()]
     ```
 > **Info:** This effect will be originated by the current actor that triggered the event, with a fallback to Canvas Bot if no actor is found. 
+> **Warning:** When `RESTRICT_NOTE_SIGNING_TO_PROVIDER` is turned on in Settings, the actor must be the note's provider. With any other actor, including Canvas Bot, the effect fails with `This note can only be unlocked by the provider.` To run the effect as the provider from outside Canvas, see [Acting as a Canvas user](/sdk/handlers-simple-api-http/#acting-as-a-canvas-user). 
 ###  Check In 
 `check_in() → Effect`
 Marks a patient as checked in for their appointment. Has the exact same effect as clicking on the `Check In` button in the Appointment note.
@@ -60682,6 +60690,10 @@ Event | Method Canvas calls | Returns
 Every handler has an `identifier`, available as `self.identifier`, that Canvas derives from the handler's module path and class name. Every event after `REVENUE__PAYMENT_PROCESSOR__LIST` carries the `identifier` of the processor it targets, and your methods run only when it matches. Several payment processor plugins can be installed side by side without handling each other's events.
 > **Warning:** Keep your handler's module path and class name stable once the processor is in use. Canvas routes every payment event by `identifier`, and renaming or moving the class changes it. 
 The handler loads the [`Patient`](/sdk/data-patient/) from the event context and passes it to your methods. Some workflows have no patient context, so `payment_form`, `add_card_form`, `charge`, and `payment_methods` receive `patient=None` there. `add_payment_method` and `remove_payment_method` always receive a patient: when an event arrives without one, Canvas doesn't call them.
+####  Which processor charges a stored card 
+A [`ChargeStoredCard`](/sdk/effect-charge-stored-card/) effect has no user choosing a processor, so Canvas picks one. It sends `REVENUE__PAYMENT_PROCESSOR__LIST` for the `card` payment type and uses the first processor that answers. The built-in Stripe processor is used only when no card processor plugin answers.
+  - With one card processor plugin installed, every stored-card charge goes to that plugin, including charges for patients whose cards were saved with Stripe. Canvas passes the effect's `payment_card_id` to that plugin's `charge` as `token`, so a Canvas [PaymentCard](/sdk/data-payment-card/) id saved under Stripe won't resolve there.
+  - With more than one installed, Canvas doesn't define which one answers first. If your plugins use `ChargeStoredCard`, install only one card processor.
 * * *
 ##  Defining a `CardPaymentProcessor`
 When implementing a `CardPaymentProcessor`, you must define how Canvas should display forms for adding and charging cards, how to process those payments, and how to manage saved payment methods.
@@ -60743,6 +60755,32 @@ Handles the actual payment. This method is triggered after tokenization and is r
             "metadata": {"patient_id": patient.id if patient else None},
         }
         result = self.api.charge(payload)
+        return CardTransaction(
+            transaction_id=result["transaction_id"],
+            success=True,
+            api_response=result,
+        )
+    ```
+####  Idempotency key 
+When the charge comes from a [`ChargeStoredCard`](/sdk/effect-charge-stored-card/) effect, the event context carries the effect's `idempotency_key`. Canvas calls `charge` again for a retry with the same key, so preventing a second charge is the processor's job. The key isn't passed to `charge` as an argument. Read it from the event:
+    ```python
+    from decimal import Decimal
+    from typing import Any
+    from canvas_sdk.effects.payment_processor import CardTransaction
+    from canvas_sdk.v1.data import Patient
+    def charge(
+        self,
+        amount: Decimal,
+        token: str,
+        patient: Patient | None = None,
+        **kwargs: Any
+    ) -> CardTransaction:
+        # None for charges that didn't come with a key
+        idempotency_key = self.event.context.get("idempotency_key")
+        result = self.api.charge(
+            {"token": token, "amount": int(amount * 100)},
+            idempotency_key=idempotency_key,
+        )
         return CardTransaction(
             transaction_id=result["transaction_id"],
             success=True,
@@ -61861,6 +61899,9 @@ To have a request run **as a specific Canvas staff member** — for example, so 
       --header 'Authorization: Bearer <access-token>'
     ```
 In this example the note is signed and recorded in Canvas as signed by the staff member who authorized the access token, not by Canvas Bot.
+When `RESTRICT_NOTE_SIGNING_TO_PROVIDER` is turned on in Settings, only the note's provider can lock, sign, or unlock it, and that includes the [`lock()`](/sdk/effect-notes/#lock), [`sign()`](/sdk/effect-notes/#sign), and [`unlock()`](/sdk/effect-notes/#unlock) effects a SimpleAPI handler returns:
+  - Get the access token from the staff member set as the note's provider, which is the `provider_id` given when the note is created.
+  - With a token from any other staff member, or a request that runs as Canvas Bot, the effect fails with `This note can only be signed by the provider.` For `lock()` and `unlock()`, the message says `locked` or `unlocked`.
 ##  Common use cases 
 SimpleAPI is the supported way to react to external (non-Canvas) events and to expose functionality that the FHIR API does not cover. A few recurring patterns:
 ###  Reacting to external events 
