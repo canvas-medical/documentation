@@ -30,6 +30,8 @@ referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 To install the Canvas CLI, run `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required. You can find
 additional detail on the features of the Canvas CLI [here](/sdk/canvas_cli/).
 
+On Python 3.15, the install also needs a C++ compiler. One of the dependencies of `canvas` has no Python 3.15 wheels, so it is built from source.
+
 ## 2. Sign in to Canvas Platform
 
 The Canvas CLI deploys plugins through [Canvas Platform](https://platform.canvasmedical.com).
