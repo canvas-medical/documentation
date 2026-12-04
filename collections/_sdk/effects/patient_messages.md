@@ -45,7 +45,13 @@ To verify a contact point first, use [Send Contact Verification](/sdk/effect-sen
 
 ### apply() → Effect
 
-Sends the message. `apply()` raises a `ValidationError` when the effect fails one of the checks in [Validation](#validation).
+Returns the effect for your handler to return. `apply()` raises a `ValidationError` when the effect fails one of the checks in [Validation](#validation).
+
+A successful `apply()` means Canvas accepted the message for sending, not that the patient received it. Canvas decides delivery when it sends, from these conditions at that time:
+
+- Whether the channel is [turned on](#turning-on-texting-and-emailing) for the instance.
+- The instance's text and email provider setup.
+- The patient's [contact points](#who-receives-the-message).
 
 ## SendPatientText
 
