@@ -55,7 +55,9 @@ A response is marked failed only when it didn't reach the pharmacy. Either it fa
 - a dropped connection
 - a server error from the pharmacy service
 
-Such a response keeps the status [`PrescriptionStatus.PENDING`](/sdk/data-prescription/#prescriptionstatus) and records the error in its [`error_message`](/sdk/data-prescription/#prescription). If the pharmacy confirms that nothing arrived, enter the response in error. The request then returns to the queue, so the provider can respond again.
+Such a response keeps the status [`PrescriptionStatus.PENDING`](/sdk/data-prescription/#prescriptionstatus) and records the error in its [`error_message`](/sdk/data-prescription/#prescription). Its status doesn't change to error, so [`PRESCRIPTION_ERRORED`](/sdk/events/#prescription-status-events) doesn't fire. Plugins that resend errored prescriptions leave it alone.
+
+Canvas opens a [task](/sdk/data-task/) with the tag `refill-response-unconfirmed` so someone confirms with the pharmacy. The task goes to the prescriber, or to the patient's team lead when the prescriber isn't active. If nothing arrived, enter the response in error. The request then returns to the queue, so the provider can respond again.
 
 ```python
 from canvas_sdk.v1.data.refill_request import RefillRequest
