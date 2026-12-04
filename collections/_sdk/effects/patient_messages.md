@@ -74,7 +74,7 @@ Emails the patient's top-ranked email contact point that qualifies.
 |----------------|-------|-------------|----------|
 | `patient_id`   | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes |
 | `subject`      | `str` | The subject line. It can't be empty. | Yes |
-| `html_content` | `str` | The HTML body of the email. It can't be empty. Canvas removes scripts, forms, and positioning styles before it sends. | Yes |
+| `html_content` | `str` | The HTML body of the email. It can't be empty. | Yes |
 | `text_content` | `str` | A plain-text body for email clients that don't show HTML. | No |
 
 ## SendPatientNotification
@@ -87,7 +87,7 @@ Sends on each requested channel where the patient has a contact point that quali
 | `channels`     | `list[str]` | The channels to send on: `"text"`, `"email"`, or both. Each channel can appear once. Defaults to `["text", "email"]`. | No |
 | `body`         | `str`       | The text message, at most 1,600 characters. Required when `channels` includes `"text"`. | No |
 | `subject`      | `str`       | The email subject line. Required when `channels` includes `"email"`. | No |
-| `html_content` | `str`       | The HTML body of the email. Required when `channels` includes `"email"`. Canvas removes scripts, forms, and positioning styles before it sends. | No |
+| `html_content` | `str`       | The HTML body of the email. Required when `channels` includes `"email"`. | No |
 | `text_content` | `str`       | A plain-text email body for email clients that don't show HTML. | No |
 
 ## Validation
