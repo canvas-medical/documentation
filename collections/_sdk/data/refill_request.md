@@ -43,13 +43,21 @@ refill_requests = RefillRequest.objects.for_patient(patient_id)
 
 ### Pending requests
 
-The `pending` method returns the requests still waiting for an answer: requests that aren't ignored and haven't been answered by a sent response.
+The `pending` method returns the requests in the refill queue, the ones the refill panel shows. These are the requests that aren't ignored and haven't been answered by a sent response. They're also the requests the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect can update.
 
 A response answers its request once the provider sends it, unless it failed to reach the pharmacy (its `status` is [`PrescriptionStatus.ERROR`](/sdk/data-prescription/#prescriptionstatus)). A request whose only responses are unsent or failed is still pending.
 
 Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
 
-An upcoming release brings the refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect in line with this rule. Until then, they count any sent response as an answer, including one that failed or was entered in error. So for now, `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
+A response is marked failed only when it didn't reach the pharmacy. Either it failed before Canvas sent it to the pharmacy service, or the pharmacy service or Surescripts rejected it. When the outcome of a send is unknown, the message may have reached the pharmacy. The response then keeps answering its request, and no second response is sent. The outcome is unknown after:
+
+- a timeout
+- a dropped connection
+- a server error from the pharmacy service
+
+Such a response keeps the status [`PrescriptionStatus.PENDING`](/sdk/data-prescription/#prescriptionstatus) and records the error in its [`error_message`](/sdk/data-prescription/#prescription). Its status doesn't change to error, so [`PRESCRIPTION_ERRORED`](/sdk/events/#prescription-status-events) doesn't fire. Plugins that resend errored prescriptions leave it alone.
+
+Canvas opens a [task](/sdk/data-task/) with the tag `refill-response-unconfirmed` so someone confirms with the pharmacy. The task goes to the prescriber, or to the patient's team lead when the prescriber isn't active. If nothing arrived, enter the response in error. The request then returns to the queue, so the provider can respond again.
 
 ```python
 from canvas_sdk.v1.data.refill_request import RefillRequest
