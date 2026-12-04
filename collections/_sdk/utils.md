@@ -999,6 +999,79 @@ The response contains a `results` list of SNOMED concepts:
 }
 ```
 
+### Searching patient education monographs
+
+FDB patient education monographs are the drug leaflets that the [Educational Material](/sdk/data-educational-material/#educationalmaterial) command offers for medications. A record whose `article_id` is `fdb:<monograph id>` holds one of these monographs.
+
+#### `GET /fdb/patient-education-monograph/`
+
+Search monographs by drug title or brand name.
+
+| Parameter | Type   | Description                                                            |
+|-----------|--------|------------------------------------------------------------------------|
+| `_text`   | string | Case-insensitive substring match on the monograph title or brand names. A blank value returns an empty list. |
+| `limit`   | int    | Optional. Maximum number of results. Defaults to 20, and values above 50 return 50. |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/patient-education-monograph/?{urlencode({'_text': 'zoloft'})}"
+).json()
+```
+
+The response is a list of monographs, not a `results` object:
+
+```json
+[
+  {
+    "id": 8095,
+    "title": "SERTRALINE - ORAL",
+    "brand_names": "Zoloft"
+  }
+]
+```
+
+#### `GET /fdb/patient-education-monograph/{monograph_id}/`
+
+Fetch one monograph, parsed into titled sections. An unknown `monograph_id` returns a 404 status.
+
+```python
+from canvas_sdk.utils.http import ontologies_http
+
+response = ontologies_http.get_json("/fdb/patient-education-monograph/7061/")
+
+if response.status_code == 200:
+    monograph = response.json()
+```
+
+```json
+{
+  "id": 7061,
+  "title": "METFORMIN - ORAL",
+  "pronunciation": "(met-FOR-min)",
+  "brand_names": "Glucophage",
+  "disclaimer": "IMPORTANT: HOW TO USE THIS INFORMATION: ...",
+  "sections": [
+    {
+      "heading": "USES",
+      "paragraphs": [
+        "Metformin is used with a proper diet and exercise program to control high blood sugar in people with type 2 diabetes."
+      ]
+    },
+    {
+      "heading": "STORAGE",
+      "paragraphs": ["Store at room temperature away from light and moisture."]
+    }
+  ],
+  "footer": [
+    "Information last revised August 2026.",
+    "Copyright(c) 2026 First Databank, Inc."
+  ]
+}
+```
+
 ### Screening for drug–allergy interactions
 
 **Used by:** the [Prescribe](/sdk/commands/#prescribe) safety screening; also callable directly from a plugin (it is not tied to a command field).
