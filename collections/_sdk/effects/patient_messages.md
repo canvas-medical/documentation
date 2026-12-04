@@ -30,7 +30,7 @@ Canvas sends to the patient's top-ranked contact point (the lowest `rank`) for t
 - `state` is active.
 - `opted_out` is false.
 
-A phone contact point receives texts, and an email contact point receives emails. Texts come from the same number as Canvas's other automated patient texts.
+A phone contact point receives texts, and an email contact point receives emails. Texts come from the same number as Canvas's other automated patient texts. If a phone number can't take texts, such as an invalid number or a landline, Canvas texts the next phone contact point that qualifies.
 
 To verify a contact point first, use [Send Contact Verification](/sdk/effect-send-contact-verification/).
 
@@ -39,6 +39,8 @@ To verify a contact point first, use [Send Contact Verification](/sdk/effect-sen
 - Canvas sends after the effect's changes are saved. If applying the effects fails and nothing is saved, no message goes out.
 - Canvas checks the patient and contact points again when it sends. A patient can reply STOP or withdraw consent after your handler built the effect. If the patient no longer has a contact point that qualifies on a channel, Canvas skips that channel.
 - Each channel is sent on its own. A failure on one channel doesn't stop the other.
+- If the text or email provider is temporarily unavailable, Canvas retries the send for about 30 minutes. It checks the patient's contact points again before each attempt.
+- Canvas sends the same message from a plugin to the same patient on the same channel at most once an hour. It skips a repeat within that hour.
 - On an instance that isn't a production instance, Canvas delivers only to recipients on that instance's allow-list.
 
 ## Methods
@@ -53,6 +55,8 @@ A successful `apply()` means Canvas accepted the message for sending, not that t
 - The instance's text and email provider setup.
 - The patient's [contact points](#who-receives-the-message).
 
+Canvas doesn't report the result of the send back to your plugin. It retries temporary failures itself, as [When Canvas sends](#when-canvas-sends) describes, so [`.set_async(max_retries=...)`](/sdk/effects/#async-execution) doesn't change retries for these effects.
+
 ## SendPatientText
 
 Texts the patient's top-ranked phone contact point that qualifies.
@@ -60,7 +64,7 @@ Texts the patient's top-ranked phone contact point that qualifies.
 | Attribute    | Type  | Description | Required |
 |--------------|-------|-------------|----------|
 | `patient_id` | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes |
-| `body`       | `str` | The text of the message. It can't be empty. | Yes |
+| `body`       | `str` | The text of the message. It can't be empty or longer than 1,600 characters. | Yes |
 
 ## SendPatientEmail
 
@@ -70,7 +74,7 @@ Emails the patient's top-ranked email contact point that qualifies.
 |----------------|-------|-------------|----------|
 | `patient_id`   | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes |
 | `subject`      | `str` | The subject line. It can't be empty. | Yes |
-| `html_content` | `str` | The HTML body of the email. It can't be empty. | Yes |
+| `html_content` | `str` | The HTML body of the email. It can't be empty. Canvas removes scripts, forms, and positioning styles before it sends. | Yes |
 | `text_content` | `str` | A plain-text body for email clients that don't show HTML. | No |
 
 ## SendPatientNotification
@@ -81,9 +85,9 @@ Sends on each requested channel where the patient has a contact point that quali
 |----------------|-------------|-------------|----------|
 | `patient_id`   | `str`       | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes |
 | `channels`     | `list[str]` | The channels to send on: `"text"`, `"email"`, or both. Each channel can appear once. Defaults to `["text", "email"]`. | No |
-| `body`         | `str`       | The text message. Required when `channels` includes `"text"`. | No |
+| `body`         | `str`       | The text message, at most 1,600 characters. Required when `channels` includes `"text"`. | No |
 | `subject`      | `str`       | The email subject line. Required when `channels` includes `"email"`. | No |
-| `html_content` | `str`       | The HTML body of the email. Required when `channels` includes `"email"`. | No |
+| `html_content` | `str`       | The HTML body of the email. Required when `channels` includes `"email"`. Canvas removes scripts, forms, and positioning styles before it sends. | No |
 | `text_content` | `str`       | A plain-text email body for email clients that don't show HTML. | No |
 
 ## Validation
@@ -93,6 +97,7 @@ When you call `apply()`, the effect checks that:
 - The patient exists, is active, and isn't deceased.
 - The patient has a contact point that qualifies, as [Who receives the message](#who-receives-the-message) describes, on at least one requested channel. For `SendPatientNotification`, one qualifying channel is enough.
 - The content each requested channel needs is present and not blank.
+- A text body is at most 1,600 characters.
 - `SendPatientNotification` requests at least one channel and names each channel once.
 
 When a check fails, `apply()` raises a `ValidationError` with one of these messages:
@@ -101,6 +106,7 @@ When a check fails, `apply()` raises a `ValidationError` with one of these messa
 - `Patient is inactive or deceased`
 - `Patient has no eligible contact point for text`, `... for email`, or `... for text or email`
 - `Text body is empty`
+- `Text body is longer than 1600 characters`
 - `Email subject is empty` or `Email html_content is empty`
 - `No channels requested`
 - `Duplicate channel: <channel>`
