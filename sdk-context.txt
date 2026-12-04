@@ -3920,7 +3920,8 @@ Plugins are your tool for customizing the Canvas experience. By using the module
 ##  Video 
 The video below showcases a Canvas engineer working through this guide step-by-step.
 ##  1\. Install the Canvas CLI 
-To install the Canvas CLI, simply `pip install canvas`. Python 3.11–3.14 (`>=3.11, <3.15`) is required. You can find additional detail on the features of the Canvas CLI [here](/sdk/canvas_cli/).
+To install the Canvas CLI, run `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required. You can find additional detail on the features of the Canvas CLI [here](/sdk/canvas_cli/).
+On Python 3.15, the install also needs a C++ compiler. One of the dependencies of `canvas` has no Python 3.15 wheels, so it is built from source.
 ##  2\. Sign in to Canvas Platform 
 The Canvas CLI deploys plugins through [Canvas Platform](https://platform.canvasmedical.com). Sign in once on your machine:
     ```sh
@@ -4352,10 +4353,11 @@ Value | Description
 > **Warning:** The Canvas CLI signs in with `canvas login` and ships plugins with `canvas deploy`. Instance API credentials in `credentials.ini` and `canvas install` are deprecated, and support for them ends on **December 14, 2026**. See [Upgrading to Canvas Platform](/guides/upgrading-to-canvas-platform/). 
 ##  Getting Started 
 ###  Installation using `pip`
-To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11, 3.12, or 3.13 is required.
+To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required.
+On Python 3.15, installing `canvas` also requires a C++ compiler. The `snowflake-connector-python` package that `canvas` depends on publishes no Python 3.15 wheels, so the installer builds it from source.
 To upgrade the Canvas CLI if you installed using `pip`, execute `pip install --upgrade canvas`.
 ###  Installation using `uv`
-To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version.
+To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version. If it uses Python 3.15, the install needs a C++ compiler, as described in Installation using `pip`.
 To upgrade the Canvas CLI if you installed using `uv`, execute `uv tool upgrade canvas`.
 ###  Signing in to Canvas Platform 
 The Canvas CLI signs in to [Canvas Platform](https://platform.canvasmedical.com), which hosts each plugin's git repository and deploys it to the instances your organizations manage. Sign in once per machine:
@@ -64771,7 +64773,7 @@ Add the following to your `pyproject.toml`:
     [project]
     name = "canvas-plugins"
     version = "0.1.0"
-    requires-python = ">=3.11,<3.13"
+    requires-python = ">=3.11,<3.16"
     dependencies = [
         "canvas[test-utils]",
         # other dependencies...
