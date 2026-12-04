@@ -27,14 +27,14 @@ Canvas sends `COMMAND__FIELD_ACTION__VALUE` each time it shows a field with an a
 
 - When a handler returns a `FieldActionValue`, its `value` is what the button fills in. If several handlers return one, Canvas uses the last.
 - A `value` of `None` hides the button for that command.
-- When no handler returns a `FieldActionValue`, Canvas uses its own value: FDB's standard sig for the drug. FDB writes each sig for an age range, so Canvas offers it only when the patient's age on the note's date of service falls inside one. Canvas offers no value when:
+- When no handler returns a `FieldActionValue`, Canvas uses its own value: FDB's standard sig for the drug. FDB writes each sig for an age range, and Canvas offers the sig whatever the patient's age. Its hover preview shows that range in a caption above the sig, such as `FDB standard sig, ages 15 to 65`, so the prescriber can check it before accepting. Selecting the button fills in the sig alone. Canvas offers no value when:
   - The drug has no FDB code, or FDB has no sig for it.
-  - The patient has no birth date, or their age is outside every range FDB gives the sig.
+  - FDB gives the sig no age range.
   - The FDB lookup fails or times out.
 
 The [example](#example) below supplies a house sig for some drugs and leaves the rest to FDB.
 
-The button shows only when it has text to fill in, and hovering over it previews that text. When the field already holds different text, Canvas asks the user before replacing it. The button is hidden while the field can't be edited.
+The button shows only when it has text to fill in, and hovering over it previews that text. A plugin's value previews as written, with no caption. When the field already holds different text, Canvas asks the user before replacing it. The button is hidden while the field can't be edited.
 
 Canvas saves the filled-in text as an update to the command, the same as an edit the user types. The command's `PRE_UPDATE` and `POST_UPDATE` events, such as `PRESCRIBE_COMMAND__POST_UPDATE` on the [Prescribe command](/sdk/events/#prescribe-command), each fire once for the fill.
 
