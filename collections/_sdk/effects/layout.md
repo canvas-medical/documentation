@@ -302,7 +302,7 @@ The `ProviderMenuConfiguration` effect allows you to define which items appear i
 
 The effect replaces the default set of items, so every item that should stay visible has to be listed. Anything you omit is not rendered. If no installed plugin emits the effect, the menu renders unchanged.
 
-Passing an empty list is allowed and hides every native item except [Identity verification](#identity-verification). Use an empty list when your plugin replaces the menu entirely with its own items.
+Passing an empty list is allowed and hides every native item except the [items that follow instance settings](#items-that-follow-instance-settings). Use an empty list when your plugin replaces the menu entirely with its own items.
 
 ```python
 from canvas_sdk.effects import Effect
@@ -350,7 +350,7 @@ If more than one installed plugin responds with a `ProviderMenuConfiguration`, t
 
 Sets the native items shown in the provider menu.
 
-- `items` is required; an empty list hides every native item except [Identity verification](#identity-verification).
+- `items` is required; an empty list hides every native item except the [items that follow instance settings](#items-that-follow-instance-settings).
 
 ### Attributes
 
@@ -378,14 +378,14 @@ Values in the `ProviderMenuConfiguration.Items` enum are:
 
 [Google Calendar sync](/product-updates/google-calendar-sync/) is a **beta** feature, so `GOOGLE_CALENDAR` renders only on instances where it is turned on.
 
-### Identity verification
+### Items that follow instance settings
 
-Prescribers use the **Identity verification** item to verify their identity through ID.me for Surescripts enrollment. The item follows ID.me availability rather than your allow-list:
+Two native items follow an instance setting rather than your allow-list. When an item's setting is on, it renders even if your list omits it or is empty. When the setting is off, it never renders, even if your list names it.
 
-- On instances where ID.me identity verification is turned on, the item renders even when your list omits it or is empty.
-- On other instances, the item never renders, even when your list names it.
-
-Listing `IDENTITY_VERIFICATION` is optional, and naming it does not add a second entry.
+| Item | Renders when | What it does |
+| ---- | ------------ | ------------ |
+| **Identity verification** | ID.me identity verification is turned on | Prescribers verify their identity through ID.me for Surescripts enrollment. Listing `IDENTITY_VERIFICATION` is optional, and naming it does not add a second entry. |
+| **Patient registration code** | Patient self-registration (`PATIENT_APP_REGISTER`, one of the [built-in portal page settings](/guides/choosing-your-patient-experience/#built-in-pages-you-can-turn-on-or-off)) is turned on | Opens the patient registration code page in a new tab. `ProviderMenuConfiguration.Items` has no constant for this item. |
 
 ### Hiding the Schedule item
 
