@@ -47,7 +47,7 @@ To verify a contact point first, use [Send Contact Verification](/sdk/effect-sen
 
 ### apply() → Effect
 
-Returns the effect for your handler to return. `apply()` raises a `ValidationError` when the effect fails one of the checks in [Validation](#validation).
+Returns the effect for your handler to return. `apply()` raises a Pydantic `ValidationError` when the effect fails one of the checks in [Validation](#validation). It's a subclass of `ValueError`, so catch it with `except ValueError`.
 
 A successful `apply()` means Canvas accepted the message for sending, not that the patient received it. Canvas decides delivery when it sends, from these conditions at that time:
 
@@ -116,11 +116,10 @@ When a check fails, `apply()` raises a `ValidationError` with one of these messa
 
 This handler confirms a new appointment by text and email. It sends on whichever channels the patient can receive, and sends nothing when the patient has no contact point that qualifies.
 
-```python?partial=true
+```python
 from canvas_sdk.effects import Effect
 from canvas_sdk.effects.communications import SendPatientNotification
 from canvas_sdk.events import EventType
-from canvas_sdk.exceptions import ValidationError
 from canvas_sdk.handlers import BaseHandler
 from canvas_sdk.v1.data import Appointment
 
@@ -142,7 +141,7 @@ class ConfirmAppointment(BaseHandler):
 
         try:
             return [notification.apply()]
-        except ValidationError:
+        except ValueError:
             return []
 ```
 
