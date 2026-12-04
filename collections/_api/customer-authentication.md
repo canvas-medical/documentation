@@ -26,7 +26,7 @@ layout: apipage
 
 
   - You'll need to set a name for the app, set the `Client type` to `Confidential`, choose one of the `Authorization grant types`, and set the `Redirect URIs` if needed. Leave the `Algorithm` at `No OIDC support` for now.
-  - In `Allowed scopes`, select each scope the application needs. A token for the application can carry only these scopes, and a token request that names no scope gets all of them. To call the `/api` endpoints with a client credentials token, select `system/*.*`.
+  - In `Allowed scopes`, select each scope the application needs. A token for the application can carry only these scopes, and a token request that names no scope gets all of them.
   - Here's how it should look if you created a new "Test Application" with the `client-credentials` grant type:
 <img src="/assets/images/6190a01-Screenshot_2021-10-26_at_16.26.59.png" alt="Application Example" style="width: 50%;" />
 
