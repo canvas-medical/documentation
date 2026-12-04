@@ -34,7 +34,7 @@ Canvas sends `COMMAND__FIELD_ACTION__VALUE` each time it shows a field with an a
 
 The [example](#example) below supplies a house sig for some drugs and leaves the rest to FDB.
 
-The button shows only when it has text to fill in, and hovering over it previews that text. A plugin's value previews as written, with no caption. When the field already holds different text, Canvas asks the user before replacing it. The button is hidden while the field can't be edited.
+The button shows only when it has text to fill in, and hovering over it previews that text. A plugin's value previews as written when it is a single line. A value of several lines previews its first line as a gray caption above the rest, like FDB's age range. Selecting the button still fills in the whole value. When the field already holds different text, Canvas asks the user before replacing it. The button is hidden while the field can't be edited.
 
 Canvas saves the filled-in text as an update to the command, the same as an edit the user types. The command's `PRE_UPDATE` and `POST_UPDATE` events, such as `PRESCRIBE_COMMAND__POST_UPDATE` on the [Prescribe command](/sdk/events/#prescribe-command), each fire once for the fill.
 
