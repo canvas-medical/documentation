@@ -1094,7 +1094,7 @@ effects_module:
     description: Interact with staff metadata.
   - title: "Surescripts"
     url: /sdk/effect-surescripts/
-    description: Query insurance eligibility, medication history, and benefits through Surescripts.
+    description: Query insurance eligibility, benefits, formulary status, and medication history through Surescripts.
   - title: "Task Metadata"
     url: /sdk/effect-task-metadata/
     description: Interact with Task metadata.
