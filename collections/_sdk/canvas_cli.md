@@ -8,13 +8,15 @@ title: "Canvas CLI"
 
 ### Installation using `pip`
 
-To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11, 3.12, or 3.13 is required.
+To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required.
+
+On Python 3.15, installing `canvas` also requires a C++ compiler. The `snowflake-connector-python` package that `canvas` depends on publishes no Python 3.15 wheels, so the installer builds it from source.
 
 To upgrade the Canvas CLI if you installed using `pip`, execute `pip install --upgrade canvas`.
 
 ### Installation using `uv`
 
-To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version.
+To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version. If it uses Python 3.15, the install needs a C++ compiler, as described in [Installation using `pip`](#installation-using-pip).
 
 To upgrade the Canvas CLI if you installed using `uv`, execute `uv tool upgrade canvas`.
 
