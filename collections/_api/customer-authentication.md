@@ -48,7 +48,7 @@ curl --request POST '{YOUR_CANVAS_EHR_INSTANCE}/auth/token/' \
 
 and you'll get back a JSON which will contain an `access_token` that'll be valid for 10 hours.
 
-The `/api` endpoints serve every resource and check no resource scopes. A client credentials token acts there with every permission of the application's owner, so it must carry the `system/*.*` scope to call `/api`. Canvas refuses a token with narrower scopes there with `403 Forbidden`. The [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin endpoints check scopes, so they accept narrower tokens. A token that acts as a user has its own rules for `/api`, described under [Calling /api with a user's token](#calling-api-with-a-users-token).
+The `/api` endpoints check no scopes, and a client credentials token acts there with every permission of the application's owner. For that reason, a client credentials token must carry the `system/*.*` scope to call `/api`. Canvas refuses a token with narrower scopes there with `403 Forbidden`. The [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin endpoints check scopes, so they accept narrower tokens.
 
 ## Authorization Code
 
@@ -165,19 +165,6 @@ curl --request GET '{YOUR_CANVAS_EHR_INSTANCE}/plugin-io/api/{plugin_name}/{endp
 ```
 
 When a SimpleAPI plugin receives a request with a Bearer token, Canvas validates the token, identifies the user, and sets them as the [event actor](/sdk/events/#event-actor). The plugin can then use `self.event.actor` to determine which user is making the request.
-
-#### Calling /api with a user's token
-
-The `/api` endpoints serve every resource, and a token that acts as a user can do there whatever that user's own permissions allow. The user approved only the scopes the token carries, so Canvas accepts the token on `/api` only when it carries a wildcard `user/` scope for the request's method, and answers any other request with `403 Forbidden`:
-
-| Method | Any one of these scopes |
-|---|---|
-| `GET`, `HEAD`, `OPTIONS` | `user/*.*`, `user/*.read`, `user/*.r` |
-| `POST` | `user/*.*`, `user/*.write`, `user/*.c` |
-| `PUT`, `PATCH` | `user/*.*`, `user/*.write`, `user/*.u` |
-| `DELETE` | `user/*.*`, `user/*.write`, `user/*.d` |
-
-A SMART v2 scope that combines permissions counts for each one it includes, so `user/*.cruds` covers every method. A token with resource scopes only, such as `user/Patient.read`, can call the FHIR API, the [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin endpoints, but not `/api`.
 
 ### Step 4: Refresh the Token
 
