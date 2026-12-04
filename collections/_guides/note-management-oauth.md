@@ -50,7 +50,7 @@ This guide demonstrates how to build an external application that integrates wit
 
 ### Step 2. Deploy the Plugin
 
-Copy the example into a repository of its own and rename the package with your organization's plugin prefix, such as `acme__note_management_app` (see [Moving to Canvas Platform](/guides/moving-to-canvas-platform/#2-rename-the-plugin-with-the-prefix) for the places the name appears). Then deploy it and set the Client ID:
+Copy the example into a repository of its own and rename the package with your organization's plugin prefix, such as `acme__note_management_app` (see [Signing in to Canvas Platform](/sdk/canvas_cli/#signing-in-to-canvas-platform) for the places the name appears). Then deploy it and set the Client ID:
 
 ```bash
 canvas deploy note_management_app/acme__note_management_app --instance <YOUR_INSTANCE>
@@ -210,14 +210,17 @@ from canvas_sdk.v1.data import Note as NoteModel
 
 
 class AppApi(SimpleAPI):
-    """API handler for serving the note management application."""
+    """API handler for serving the note management application's page.
+
+    The page itself is public: it holds no patient data, and the OAuth flow inside it signs the
+    user in. Every route that returns or changes data lives on ``NoteApi``.
+    """
 
     PREFIX = ""
+    PUBLIC_ACCESS = True
 
     def authenticate(self, credentials: Credentials) -> bool:
-        """Allow access without authentication.
-        The OAuth flow will handle authentication within the app.
-        """
+        """Serve the page to anyone; it carries no data."""
         return True
 
     @api.get("/app")

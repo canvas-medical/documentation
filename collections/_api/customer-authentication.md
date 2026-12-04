@@ -27,6 +27,7 @@ layout: apipage
 
   - You'll need to set a name for the app, set the `Client type` to `Confidential`, choose one of the `Authorization grant types`, and set the `Redirect URIs` if needed. Leave the `Algorithm` at `No OIDC support` for now.
   - Leave `Hash client secret` unchecked. Canvas uses the stored client secret for bulk FHIR export and token introspection, and `HS256` token signing requires an unhashed secret. A hashed secret also can't be viewed again after you save the application.
+  - In `Allowed scopes`, select each scope the application needs. A token for the application can carry only these scopes, and a token request that names no scope gets all of them.
   - Here's how it should look if you created a new "Test Application" with the `client-credentials` grant type:
 <img src="/assets/images/6190a01-Screenshot_2021-10-26_at_16.26.59.png" alt="Application Example" style="width: 50%;" />
 
@@ -102,6 +103,22 @@ After the user clicks **Authorize**, they are redirected to your `redirect_uri` 
 ```text
 https://your-app.com/callback?code=AUTHORIZATION_CODE
 ```
+
+#### Skipping the prompt for a user who already approved
+
+By default the authorization prompt appears on every request to `/auth/authorize/`, even for a user who approved the same application a moment ago. To skip it on repeat requests, add `approval_prompt=auto` to the authorize URL:
+
+```text
+{YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope={SCOPES}&redirect_uri={REDIRECT_URI}&launch={LAUNCH_CONTEXT}&approval_prompt=auto
+```
+
+With `approval_prompt=auto`, Canvas redirects straight to your `redirect_uri` with a new `code`, without showing the prompt, when all of these are true:
+
+- The logged-in user already has an access token for this application (matched by `client_id`).
+- That access token has not expired.
+- That access token's scopes include every scope in the new request. The token carries only the scopes the user left checked on the prompt, so if the user unchecked a scope, or a fine-grained scope started unchecked, a later request for that scope shows the prompt again.
+
+Otherwise, Canvas shows the prompt as usual. The user still approves the first time, and sees the prompt again after their last access token for the application expires or when the request asks for a scope they haven't approved.
 
 ### Step 2: Exchange the Code for Tokens
 
@@ -241,7 +258,7 @@ Scopes control which parts of the API the token can access.
 - **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes.
 - **Authorization Code Flow:** Scopes are required and must be passed in the authorize URL.
 
-Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's allowed scopes first.
+Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's `Allowed scopes` first. To change them, go to `{YOUR_CANVAS_EHR_INSTANCE}/auth/applications/`, select the application, and select **Edit**.
 
 A patient who signs in through the authorization code flow can approve only `patient/` resource scopes, plus the launch and OpenID scopes. If the request includes a `user/` or `system/` scope, Canvas denies it and redirects with `error=access_denied`.
 

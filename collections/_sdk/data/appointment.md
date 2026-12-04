@@ -74,6 +74,26 @@ Listen for `APPOINTMENT_RESCHEDULED` rather than handling `APPOINTMENT_CREATED` 
 
 The SDK can produce either shape, so which one your plugin sees depends on what the calling code chose. A plugin that has to catch every move of an appointment needs to handle both `APPOINTMENT_RESCHEDULED` and `APPOINTMENT_UPDATED`.
 
+## Reading appointment reminders
+
+Canvas records each reminder it sends, or tries to send, for an appointment as an [AppointmentReminder](#appointmentreminder). Read them through the appointment's `reminders` attribute, for example to find reminders that failed so your plugin can follow up another way:
+
+```python
+from canvas_sdk.v1.data.appointment import Appointment, AppointmentReminderStatus
+from logger import log
+
+appointment = Appointment.objects.get(id="f53626e4-0683-43ac-a1b7-c52815639ce2")
+
+for reminder in appointment.reminders.filter(status=AppointmentReminderStatus.FAILED):
+    log.info(f"Reminder to {reminder.phone_number or reminder.email} failed at {reminder.created}")
+```
+
+Canvas records one reminder for each channel it tries: `phone_number` is set for a text message, and `email` is set for an email. `status` is `None` while the send is in progress, and stays `None` if the attempt ended before Canvas recorded a result.
+
+For telehealth appointments, Canvas also records the connection instructions it sends before the visit, and any resend from the note, as reminders. A reminder doesn't record which of these messages it was.
+
+To find when and how far ahead Canvas sends reminders, and the text it adds to them, read the organization's [reminder settings](/sdk/data-organization/#organizationsetting).
+
 ## Filtering
 
 Appointments can be filtered by any attribute that exists on the model.
@@ -120,8 +140,8 @@ appointment = Appointment.objects.filter(
 | start_time                   | DateTime                                                          |
 | duration_minutes             | Integer                                                           |
 | comment                      | String                                                            |
-| note_id                      | Integer                                                           |
-| note_type_id                 | Integer                                                           |
+| note                         | [Note](/sdk/data-note/#note)                                      |
+| note_type                    | [NoteType](/sdk/data-note/#notetype)                              |
 | status                       | String                                                            |
 | meeting_link                 | URL                                                               |
 | telehealth_instructions_sent | Boolean                                                           |
@@ -132,6 +152,8 @@ appointment = Appointment.objects.filter(
 | children                     | [Appointment](#appointment)[]                                     |
 | appointment_rescheduled_to   | [Appointment](#appointment)[]                                     |
 | labels                       | [TaskLabel](/sdk/data-task/#tasklabel)[]                          |
+| scheduled_together           | [Appointment](#appointment)[]                                     |
+| reminders                    | [AppointmentReminder](#appointmentreminder)[]                     |
 
 
 ### AppointmentExternalIdentifier
@@ -154,11 +176,39 @@ appointment = Appointment.objects.filter(
 
 The join between an appointment and a [TaskLabel](/sdk/data-task/#tasklabel). Reach the labels on an appointment through its `labels` attribute rather than querying this model.
 
+```python
+from canvas_sdk.v1.data.appointment import Appointment
+
+appointment = Appointment.objects.get(id="f53626e4-0683-43ac-a1b7-c52815639ce2")
+label_names = [label.name for label in appointment.labels.all()]
+```
+
 | Field Name  | Type                                   |
 |-------------|----------------------------------------|
 | dbid        | Integer                                |
 | appointment | [Appointment](#appointment)            |
 | task_label  | [TaskLabel](/sdk/data-task/#tasklabel) |
+
+### AppointmentScheduledTogether
+
+An appointment's `scheduled_together` attribute holds the other appointments booked in the same request with the multi-provider scheduling workflow. Each appointment in the group lists all of the others, and it's empty for an appointment booked on its own:
+
+```python
+from canvas_sdk.v1.data.appointment import Appointment
+
+appointment = Appointment.objects.get(id="f53626e4-0683-43ac-a1b7-c52815639ce2")
+booked_with = appointment.scheduled_together.select_related("provider")
+```
+
+`AppointmentScheduledTogether` is the join behind it. Each row links one appointment to another appointment booked in the same request. Reach the group through the appointment's `scheduled_together` attribute rather than querying this model.
+
+Canvas sets the group only when appointments are booked together with the multi-provider scheduling workflow, and nothing adds an appointment to an existing group later. The [Appointment effect](/sdk/effect-notes/#appointment-effect) and the FHIR [Appointment](/api/appointment/) create and update endpoints have no field for it. To put a second provider on a visit that's already booked, create another appointment for that provider with the same patient and time. The new appointment isn't linked to the first, and its `scheduled_together` is empty.
+
+| Field Name       | Type                        |
+|------------------|-----------------------------|
+| dbid             | Integer                     |
+| from_appointment | [Appointment](#appointment) |
+| to_appointment   | [Appointment](#appointment) |
 
 ### AppointmentMetadata
 
@@ -183,6 +233,30 @@ appointment_metadata = appointment.metadata.all()
 for metadata in appointment_metadata:
    log.info(f"Appointment metadata: {metadata.key}, {metadata.value}")
 ```
+
+### AppointmentReminder
+
+Unlike most models, `dbid` is a UUID rather than an integer. It holds the same value as `id`.
+
+| Field Name   | Type                                                    |
+|--------------|---------------------------------------------------------|
+| dbid         | UUID                                                    |
+| id           | UUID                                                    |
+| created      | DateTime                                                |
+| modified     | DateTime                                                |
+| appointment  | [Appointment](#appointment)                             |
+| phone_number | String                                                  |
+| email        | String                                                  |
+| status       | [AppointmentReminderStatus](#appointmentreminderstatus) |
+
+## Enumeration types
+
+### AppointmentReminderStatus
+
+| Value  | Label             |
+|--------|-------------------|
+| sent   | Successfully sent |
+| failed | Failed to send    |
 
 <br/>
 <br/>

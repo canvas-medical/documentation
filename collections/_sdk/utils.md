@@ -12,6 +12,45 @@ from canvas_sdk.utils import Http
 http = Http()
 ```
 
+**Parameters**:
+
+| Name          | Type     | Required | Description                                                                                       |
+| :------------ | :------- | :------- | :------------------------------------------------------------------------------------------------ |
+| `base_url`    | _string_ | `false`  | The URL that each request's path is joined to.                                                    |
+| `client_cert` | _string_ | `false`  | A PEM client certificate to present to `base_url` for mutual TLS. Requires `client_key`.          |
+| `client_key`  | _string_ | `false`  | The unencrypted PEM private key for `client_cert`. Requires `client_cert`.                        |
+
+With `base_url`, pass each method a path instead of a full URL. End `base_url` with `/` and leave the leading `/` off the path. A path with a leading `/`, or a `base_url` without a trailing `/`, resolves outside the base URL, and the request raises `ValueError`.
+
+### Presenting a client certificate
+
+Some APIs authenticate callers with a client certificate instead of a token, which is called mutual TLS. To call one, pass the certificate and its private key to `Http` as PEM strings. Store them as [sensitive variables](/sdk/secrets/) so they stay out of your plugin package and repository.
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.utils import Http
+
+
+class VendorSync(BaseHandler):
+    def compute(self) -> list[Effect]:
+        http = Http(
+            "https://api.vendor.example/v1/",
+            client_cert=self.secrets["VENDOR_CLIENT_CERT"],
+            client_key=self.secrets["VENDOR_CLIENT_KEY"],
+        )
+
+        # Sent to https://api.vendor.example/v1/patients with the client certificate.
+        response = http.get("patients")
+        ...
+        return []
+```
+
+The client presents the certificate only to the scheme, host, and port of `base_url`, and verifies the server against public certificate authorities. Batched requests from the same client present it too.
+
+- Pass `client_cert` and `client_key` together, with an `https` `base_url`. Otherwise, creating the client raises `ValueError`.
+- The key must be unencrypted and must match the certificate. A key that doesn't match raises `ssl.SSLError` when you create the client.
+
 ### get
 
 Sends a GET request.
@@ -559,6 +598,54 @@ The response is a dictionary keyed by NDC; each value is the full medication obj
 
 **Codes that resolve vs. free text.** A `med_medication_id` returned above resolves cleanly when passed as an `fdb_code` to a command. Some FDB entries — for example the `THSC …`-prefixed results the FHIR `/Medication` search can return — are not in this catalog and will render with a **blank medication name** if used. To record a historical or non-catalog medication as free text instead, pass a `Coding` with `system=CodeSystems.UNSTRUCTURED` (its `display` is used as-is) — see [MedicationStatement](/sdk/commands/#medicationstatement).
 
+#### `GET /fdb/routed-medication/` — search dose-agnostic medications
+
+A routed medication is a drug name and route with no strength or dose form, such as "warfarin oral". Search routed medications when you know what a patient takes but not the dose, for example to screen a medication reported on an intake form for drug–drug and drug–allergy interactions. The search returns only active routed medications, shortest description first. Query parameters:
+
+| Parameter | Type   | Description                                              |
+|-----------|--------|----------------------------------------------------------|
+| `search`  | string | Full-text search over the routed medication description. |
+| `code`    | string | Optional. A `med_routed_medication_id` to look up.       |
+| `limit`   | int    | Optional. Maximum number of results.                     |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'search': 'warfarin'})}"
+).json()
+```
+
+The response contains a `results` list:
+
+```json
+{
+  "results": [
+    {
+      "med_routed_medication_id": 3949,
+      "med_routed_medication_description": "warfarin oral"
+    }
+  ]
+}
+```
+
+To check that an id names an active routed medication, for example before you chart a code received from another system, pass it as `code`. The `results` list then holds that one routed medication, or is empty when the id doesn't match an active routed medication:
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'code': '3949'})}"
+).json()
+is_known = any(
+    row["med_routed_medication_id"] == 3949 for row in response_json["results"]
+)
+```
+
+A `med_routed_medication_id` is not a `med_medication_id`, so don't pass it as an `fdb_code` to a command. To screen a routed medication, send its id with the `FDB_ROUTED_MED` coding type, as [Screening for drug–allergy interactions](#screening-for-drugallergy-interactions) and [Screening for drug–drug interactions](#screening-for-drugdrug-interactions) describe.
+
 ### Searching for allergens
 
 Plugin authors can search the allergen catalog — the same catalog behind the chart's allergen autocomplete — by full-text or by RxNorm code.
@@ -677,16 +764,18 @@ Beyond medications and allergens, the ontologies service resolves coded concepts
 
 #### `GET /icd/condition/` — ICD-10 conditions
 
-**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands. _(Prescribe/Refill `icd10_codes` come from the patient's active conditions, not this search.)_
+**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), [Prescribe](/sdk/commands/#prescribe), [Refill](/sdk/commands/#refill), and [Adjust Prescription](/sdk/commands/#adjustprescription) (`icd10_codes` the patient doesn't have charted as an active condition), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands.
 
 Search ICD-10 conditions by text, or resolve a specific code. This backs the condition/diagnosis autocompletes on commands such as [Diagnose](/sdk/commands/#diagnose), [Assess](/sdk/commands/#assess), and [Medical History](/sdk/commands/#medicalhistory). Query parameters:
 
-| Parameter    | Type   | Description                                                                        |
-|--------------|--------|-----------------------------------------------------------------------------------|
-| `search`     | string | Full-text search over ICD-10 conditions.                                          |
-| `icd10_code` | string | Resolve an exact ICD-10 code instead of searching. Dots optional (`E119` / `E11.9`). |
-| `date`       | string | Optional. `YYYY-MM-DD`; resolves codes as of that date.                           |
-| `limit`      | int    | Optional. Maximum number of results.                                              |
+| Parameter        | Type   | Description                                                                                          |
+|------------------|--------|------------------------------------------------------------------------------------------------------|
+| `search`         | string | Full-text search over ICD-10 conditions. A code or code prefix, with or without dots, matches by code. |
+| `icd10_code`     | string | Resolve one exact ICD-10 code instead of searching. Pass the code without dots (`E119`).              |
+| `icd10_code__in` | string | Resolve several exact ICD-10 codes in one request. Pass a comma-separated list without dots (`E784,E7841`). |
+| `date`           | string | Optional. `YYYY-MM-DD`; returns only codes effective on that date.                                   |
+| `limit`          | int    | Optional. Number of results per page. Defaults to 1000.                                              |
+| `page`           | int    | Optional. Page number to return, starting at 1.                                                      |
 
 ```python
 from urllib.parse import urlencode
@@ -701,22 +790,43 @@ response_json = ontologies_http.get_json(
 response_json = ontologies_http.get_json(
     f"/icd/condition/?{urlencode({'icd10_code': 'E119'})}"
 ).json()
+
+# resolve several codes in one request
+codes = ["E784", "E7841", "E119"]
+response_json = ontologies_http.get_json(
+    f"/icd/condition/?{urlencode({'icd10_code__in': ','.join(codes)})}"
+).json()
 ```
 
-Returns a `results` list of matching conditions:
+Returns a page of matching conditions in `results`, with the total match count in `count`:
 
 ```json
 {
+  "count": 1,
+  "next": null,
+  "previous": null,
   "results": [
     {
-      "icd10_code": "E11.9",
+      "icd10_code": "E119",
       "icd10_text": "Type 2 diabetes mellitus without complications",
       "snomed_concept_id": "44054006",
-      "preferred_snomed_term": "Type 2 diabetes mellitus"
+      "preferred_snomed_term": "Type 2 diabetes mellitus",
+      "end_effective_date": null
     }
   ]
 }
 ```
+
+Each result's `end_effective_date` is the last day that result is valid (`YYYY-MM-DD`), or `null` while the result is current. A `date` on the end date still returns the result.
+
+One code can return several results:
+
+- One result for each SNOMED mapping.
+- An end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one.
+
+A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
+
+When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
 
 #### `GET /cpt/immunization/` — search immunizations
 
@@ -799,6 +909,8 @@ Search SNOMED family relationships (mother, father, sibling, …).
 | Parameter         | Type   | Description                                                  |
 |-------------------|--------|--------------------------------------------------------------|
 | `term__icontains` | string | Case-insensitive substring match on the relationship term.   |
+
+Results are ordered by term length, shortest first, so an exact match comes before longer terms that contain it. For example, `sister` returns Sister before Half-sister.
 
 ```python
 from urllib.parse import urlencode
@@ -946,7 +1058,7 @@ def screen_medication_against_allergies(patient: Patient, considered_med: Medica
     return ontologies_http.get_json(f"/fdb/medication-allergy/?{params}").json()
 ```
 
-The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An empty list `[]` means no interactions (all clear):
+The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An `RXNORM` code can map to several FDB medications, and each one that matches an allergy gets its own object. An empty list `[]` means no interactions (all clear):
 
 ```json
 [
@@ -963,6 +1075,15 @@ The response is a list of interaction objects — one per matched allergy, disti
 ]
 ```
 
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications), give it in `consideredMedication` as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If the codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `drug` then holds only the routed medication's id and description:
+
+```json
+"drug": {
+  "med_routed_medication_id": 3949,
+  "med_routed_medication_description": "warfarin oral"
+}
+```
+
 ### Screening for drug–drug interactions
 
 **Used by:** the [Prescribe](/sdk/commands/#prescribe) safety screening; also callable directly from a plugin (it is not tied to a command field).
@@ -975,6 +1096,8 @@ The sibling `GET /fdb/medication-list-interaction/` endpoint checks a single can
 |------------------------|-------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `consideredMedication` | JSON string | The candidate drug's FDB codings as a flat list of `[code, "FDB"]` pairs, e.g. `[["217012", "FDB"]]`.                              |
 | `medicationList`       | JSON string | The patient's existing meds as a list of per-drug coding lists — **one inner list per drug**, e.g. `[[["155744", "FDB"]], [["261266", "FDB"]]]`. |
+
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications) in either parameter, give it as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If a drug's codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `existing_medication` or `considered_medication` then holds the routed medication id, and `existing_medication_description` holds its description, such as `warfarin oral`.
 
 > **Group `medicationList` one inner list per drug.** If you flatten it to one entry per coding row, a multi-coding drug can appear to interact with itself and produce false positives.
 
@@ -1454,6 +1577,119 @@ class InvitePatient(BaseHandler):
 ```
 
 For a full, runnable plugin that mints a link, delivers it over a configurable provider, and reports the provider's delivery status, see the [patient_portal_link example plugin](https://github.com/canvas-medical/canvas-plugins/tree/main/example-plugins/patient_portal_link).
+
+## Searching for open appointment slots
+
+A plugin with its own booking screen can offer the same open appointment times as the native Canvas booking screens by calling `appointment_slots_http.search_slots()`. Canvas runs its own slot search: it expands recurring availability and its exceptions, subtracts booked appointments and holds, and applies the visit type. Your plugin doesn't rebuild that calculation from [Calendar](/sdk/data-calendar/) and [Appointment](/sdk/data-appointment/) records, and later fixes to the native search apply to your screen too.
+
+To change the slots the native scheduler offers patients instead of building your own screen, see [Shape Self-Scheduling](/sdk/patient-portal/#shape-self-scheduling).
+
+```python?partial=true
+from canvas_sdk.utils.appointment_slots import Slot, SlotSearchError, appointment_slots_http
+```
+
+Like `patient_portal_http`, `appointment_slots_http` is imported from its own module, and it exposes only `search_slots`.
+
+### search_slots
+
+Searches for open appointment times and returns them as a list of `Slot` objects. Each call runs a new search.
+
+**Parameters**:
+
+| Name                     | Type                  | Required | Description |
+| :----------------------- | :-------------------- | :------- | :---------- |
+| `location_id`            | _string_              | `true`   | The `id` of the [PracticeLocation](/sdk/data-practicelocation/). |
+| `start`                  | _datetime_            | `true`   | The start of the search, with a time zone. Canvas returns only the slots that start at or after it. To require a minimum notice, add it here, for example `now + timedelta(hours=24)`. |
+| `end`                    | _datetime_            | `true`   | The end of the search, with a time zone. It must be after `start` and at most 31 days after it. |
+| `duration`               | _integer_             | `true`   | The visit length in minutes, from `1` to `1440`. |
+| `staff_ids`              | _list of strings_     | `false`  | The `id` of each [Staff](/sdk/data-staff/) member to search. Each must be a schedulable provider. Omit it to search every schedulable provider. |
+| `visit_type_id`          | _string_              | `false`  | The `id` of the visit type's [NoteType](/sdk/data-note/#notetype). Availability limited to other visit types is left out. |
+| `exclude_appointment_id` | _string_              | `false`  | The `id` of an [Appointment](/sdk/data-appointment/) being rescheduled. Its own time is returned as open. |
+| `grid_minutes`           | _integer_             | `false`  | The spacing of slot start times, from `1` to `60`. Defaults to `15`. Canvas also offers back-to-back starts from the beginning of each open period, so some starts fall between grid stops, such as one right after a booking ends. |
+| `respect_holds`          | _boolean_             | `false`  | Whether to apply the same-day and next-day holds on provider calendars. Defaults to `True`. |
+
+**Returns**: a list of `Slot` objects, each an open time with one provider. A `Slot` can't be changed after it's created.
+
+| Attribute  | Type       | Description |
+| :--------- | :--------- | :---------- |
+| `staff_id` | _string_   | The `id` of the [Staff](/sdk/data-staff/) member the slot is with. |
+| `start`    | _datetime_ | When the appointment would start, in the instance's time zone. |
+| `end`      | _datetime_ | When the appointment would end, in the instance's time zone. |
+
+A slot isn't a hold, and another booking can take it after you search. Search again just before you book.
+
+**Errors**:
+
+- `ValueError`: `start` or `end` has no time zone. Pass a time-zone-aware datetime, such as `datetime.now(timezone.utc)`.
+- `SlotSearchError`: the search didn't complete. Catch this exception rather than the underlying `requests` exceptions, which a plugin can't catch. Its `status_code` and `message` attributes describe the cause:
+  - `400`: a parameter names a record Canvas doesn't have, or a value is outside the ranges above. The message names the parameter.
+  - `503`: Canvas couldn't read the provider calendars. Try the search again later.
+  - `0`: the plugin couldn't reach Canvas.
+
+**Example**:
+
+The following SimpleAPI route returns the 30-minute slots a logged-in patient can book at a location over the next week, starting 24 hours from now.
+
+```python
+from datetime import datetime, timedelta, timezone
+from http import HTTPStatus
+
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.simple_api import JSONResponse, Response
+from canvas_sdk.handlers.simple_api import PatientSessionAuthMixin, SimpleAPIRoute
+from canvas_sdk.utils.appointment_slots import SlotSearchError, appointment_slots_http
+from canvas_sdk.v1.data import Staff
+
+
+class OpenSlots(PatientSessionAuthMixin, SimpleAPIRoute):
+    PATH = "/slots"
+
+    def get(self) -> list[Response | Effect]:
+        location_id = self.request.query_params["location_id"]
+
+        # Patients must book at least 24 hours ahead.
+        start = datetime.now(timezone.utc) + timedelta(hours=24)
+
+        try:
+            slots = appointment_slots_http.search_slots(
+                location_id=location_id,
+                start=start,
+                end=start + timedelta(days=7),
+                duration=30,
+            )
+        except SlotSearchError as error:
+            # A 400 means the request itself needs fixing; anything else is worth retrying.
+            status = (
+                HTTPStatus.BAD_REQUEST
+                if error.status_code == 400
+                else HTTPStatus.SERVICE_UNAVAILABLE
+            )
+            return [JSONResponse({"error": error.message}, status_code=status)]
+
+        # Look up every provider's name in one query, rather than once per slot.
+        staff_names = {
+            staff["id"]: f"{staff['first_name']} {staff['last_name']}"
+            for staff in Staff.objects.filter(
+                id__in={slot.staff_id for slot in slots}
+            ).values("id", "first_name", "last_name")
+        }
+
+        return [
+            JSONResponse(
+                {
+                    "slots": [
+                        {
+                            "staff_id": slot.staff_id,
+                            "staff_name": staff_names.get(slot.staff_id),
+                            "start": slot.start.isoformat(),
+                            "end": slot.end.isoformat(),
+                        }
+                        for slot in slots
+                    ]
+                }
+            )
+        ]
+```
 
 <br/>
 <br/>
