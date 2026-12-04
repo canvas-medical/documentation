@@ -957,7 +957,7 @@ FDB patient education monographs are the drug leaflets that the [Educational Mat
 
 #### `GET /fdb/patient-education-monograph/`
 
-Search monographs by drug title or brand name. Titles that start with the search term come first.
+Search monographs by drug title or brand name.
 
 | Parameter | Type   | Description                                                            |
 |-----------|--------|------------------------------------------------------------------------|
