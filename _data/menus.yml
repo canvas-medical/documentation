@@ -1083,6 +1083,9 @@ effects_module:
   - title: "Send Contact Verification"
     url: /sdk/effect-send-contact-verification/
     description: Send an email or SMS verification to a patient contact point.
+  - title: "Send Patient Messages"
+    url: /sdk/effect-patient-messages/
+    description: Text or email a patient through Canvas's own text and email providers.
   - title: "ServiceProvider"
     url: /sdk/effect-service-provider/
     description: Create, update, and soft-deactivate providers in a customer-managed provider directory.
