@@ -42,6 +42,9 @@ credentials for it to use. Navigate to `<YOUR_CANVAS_URL>/auth/applications/regi
 and choose `Public` client type, `Authorization code` grant type, the `RSA`
 algorithm, and set the redirect uri for your SMART application. In
 `Allowed scopes`, select each scope that your SMART application requests.
+A public client must send a PKCE challenge with `code_challenge_method=S256`
+in its authorize request; see [Authorization
+Code](/api/customer-authentication/#authorization-code).
 Registering
 an application takes the Administrative Developer or Clinical Developer
 role, or a group with the **Can register and manage OAuth applications**
