@@ -55,7 +55,7 @@ for remark in posting.remark_codes.all():
     print(remark.claim_line_item.proc_code, remark.remark_code)
 ```
 
-{% include alert.html type="warning" content="<b>Deprecation Notice:</b> The <code>billing_line_item</code> attribute on <code>NewLineItemPayment</code>, <code>NewLineItemAdjustment</code>, and <code>LineItemTransfer</code> is deprecated. It can return an unrelated charge, because the stored ID belongs to a claim line item, not a billing line item. Use <code>claim_line_item.billing_line_item</code> instead. <code>billing_line_item_id</code> holds the same claim line item ID as <code>claim_line_item_id</code>." %}
+{% include alert.html type="warning" content="<b>Deprecation Notice:</b> The <code>billing_line_item</code> attribute on <code>NewLineItemPayment</code>, <code>NewLineItemAdjustment</code>, <code>LineItemTransfer</code>, and <code>LineItemAllowed</code> is deprecated. Use <code>claim_line_item.billing_line_item</code> instead. <code>billing_line_item</code> returns the charge of the claim line item that the amount was posted to. <code>billing_line_item_id</code> holds that charge's ID, or <code>None</code> when the claim line item has no charge." %}
 
 To see the [card charges](#creditcardcharge) behind a [payment collection](#paymentcollection), and whether each one went through:
 
