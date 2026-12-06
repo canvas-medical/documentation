@@ -41,8 +41,8 @@ If no plugin returns a `NoteRestrictionsEffect`, the note is unrestricted by def
 | Attribute         | Type            | Description                                                                                                                                                     | Required |
 |-------------------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
 | `restrict_access` | `bool`          | Whether the requesting user is restricted from editing this note. Defaults to `False`.                                                                          | No       |
-| `blur_content`    | `bool`          | Whether the note body should be blurred for the requesting user. Defaults to `False`.                                                                           | No       |
-| `banner_message`  | `str` \| `None` | Message shown in the warning banner at the top of the note. If `None`, a default "This note is currently restricted." message is displayed. Defaults to `None`. | No       |
+| `blur_content`    | `bool`          | Whether the note body should be blurred for the requesting user. Takes effect only when `restrict_access` is `True`. Defaults to `False`.                       | No       |
+| `banner_message`  | `str` \| `None` | Message shown in the warning banner at the top of the note. The banner appears only when `restrict_access` is `True`. If `None`, a default "This note is currently restricted." message is displayed. Defaults to `None`. | No       |
 
 ### What the restrictions control
 
@@ -142,8 +142,8 @@ class NoteAccessChangedHandler(BaseHandler):
 
 ## Common use cases
 
-- **Concurrent edit protection** — prevent multiple providers from editing the same note simultaneously; the second user sees a banner and disabled inputs until the first provider's session expires.
-- **Role-based note type access** — restrict certain note types (e.g. sensitive clinical notes) to a specific set of staff members.
+- **Concurrent edit protection**: prevent multiple providers from editing the same note simultaneously. The second user sees a banner and disabled inputs until the first provider's session expires.
+- **Role-based note type access**: restrict certain note types, such as sensitive clinical notes, to a specific set of staff members.
 - **Sensitive note hiding**: blur the content of notes that hold sensitive information, so other users don't see it on screen. The blur is a display setting, as described in [What the restrictions control](#what-the-restrictions-control).
 
 For full working implementations of these patterns, see the [**note-timeline-restrictions**](https://github.com/canvas-medical/canvas-plugins/tree/main/example-plugins/note-timeline-restrictions) example plugin, which covers concurrent edit locking, role-based access via a dashboard, automatic lock expiry via a cron job, and real-time updates.
