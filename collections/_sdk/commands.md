@@ -3297,7 +3297,7 @@ UpdateDiagnosisCommand(
 
 Change to a code the patient already has, and set the Assess fields on that condition:
 
-```python?partial=true
+```python
 from canvas_sdk.commands import UpdateDiagnosisCommand
 from canvas_sdk.commands.constants import CategoryDomain
 
@@ -3615,7 +3615,7 @@ medical_history = MedicalHistoryCommand(
 
 **Usage Example**:
 
-```python?partial=true
+```python
 from canvas_sdk.commands import AssessCommand
 from canvas_sdk.commands.constants import CategoryDomain
 
