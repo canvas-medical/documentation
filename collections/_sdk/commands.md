@@ -3226,6 +3226,8 @@ The SDK skips this check when it can't tell yet whose chart the command writes t
 - A refused edit leaves the command's fields unchanged.
 - The refusal appears only in Canvas's server logs, as for any refused effect.
 
+So when the handler creates the note, confirm that `new_condition_code` is on the patient's chart before you send the four fields. For example, check the patient's [Condition](/sdk/data-condition/#condition) records for a committed condition with that code.
+
 Some edits change `new_condition_code` from a charted code to one that isn't on the chart and send none of the four fields. Such an edit clears any fields the command held. The new condition takes the original's categories.
 
 Clinicians set the same fields on the Change Diagnosis card. The card shows them when the new diagnosis is a condition already on the chart. That holds whether a clinician picks the condition or a plugin's command names its code. When a clinician picks the condition, the onset date, the box, and the domain are filled in from it. Committing assesses that condition, even if another condition on the chart has the same code. Plugins can read what was entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
