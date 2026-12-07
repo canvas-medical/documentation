@@ -3031,8 +3031,8 @@ For each ICD-10 code in the responses, committing the command assesses the patie
 
 Before it records anything, the commit checks these ICD-10 codes against the note's date of service, as an [Assess](#assess) commit does:
 
-- A response code with no active charted condition fails when it was retired before the date of service, with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.`
-- A charted condition the commit reuses fails when any of its codes was retired before the date of service, with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.`
+- A response code retired before the date of service fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.`, even when the patient has a charted condition with that code. Answer with the replacement code.
+- A charted condition the commit reuses fails when one of its other codes was retired before the date of service, with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.`
 
 **Note:** The StructuredAssessmentCommand is a subclass of the QuestionnaireCommand, so it supports all the questionnaire features. That includes recording responses either with the `answers` parameter or with the `questions` property and `add_response()` — see [Recording responses](#questionnaire).
 
