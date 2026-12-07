@@ -828,17 +828,18 @@ Canvas checks `icd10_code` against the ICD-10 terminology when it applies the ef
 
 Committing the command checks `condition_id` again. If the condition was entered in error after it was picked, or isn't on the patient's chart, the commit fails with the error `The condition picked in this Assess was entered in error or is not on this patient's chart. Pick the condition again.`
 
-Committing the command also checks the condition's ICD-10 codes against the note's date of service. An ICD-10 code is retired when the ICD-10 terminology stops using it, and Canvas records the last day each code is valid. A code can be assessed through that day. If one of the condition's codes was retired before the date of service, the commit fails with an error that gives the last valid day and how to assess the condition instead:
+Committing the command also checks the condition's ICD-10 codes against the note's date of service. An ICD-10 code is retired when the ICD-10 terminology stops using it, and Canvas records the last day each code is valid. A code can be assessed through that day. If one of the codes was retired before the date of service, the commit fails with an error that gives the last valid day and what to assess instead:
 
-- An active condition fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.` Recode it first with an [UpdateDiagnosis](#updatediagnosis) command, which Canvas shows as Change Diagnosis.
-- A condition that isn't active, such as a resolved one, fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Assess the code that replaced it instead, which adds it as a new condition.` UpdateDiagnosis recodes only active conditions, so set `icd10_code` to the replacement code instead.
+- An `icd10_code` that matches no charted condition records no new condition. The commit fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.` Set `icd10_code` to the replacement code.
+- An active charted condition fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.` Recode it first with an [UpdateDiagnosis](#updatediagnosis) command, which Canvas shows as Change Diagnosis.
+- A charted condition that isn't active, such as a resolved one, fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Assess the code that replaced it instead, which adds it as a new condition.` UpdateDiagnosis recodes only active conditions, so set `icd10_code` to the replacement code instead.
 
 How the check applies:
 
 - The date of service is the note's date in the installation's time zone, the day the note and its claim show. An evening visit keeps its own date even when it's already the next day in UTC.
-- The check applies whether `condition_id` or `icd10_code` names the condition, and whether a clinician or a plugin commits the command. An `icd10_code` with a retired code fails even when the patient has no charted condition with it, so the commit records no new condition.
+- The check applies whether `condition_id` or `icd10_code` names the condition, and whether a clinician or a plugin commits the command.
 - When a condition has several ICD-10 codes, the earliest retirement date among them applies.
-- A [StructuredAssessment](#structuredassessment) commit runs the same check on the charted conditions it reuses.
+- A [StructuredAssessment](#structuredassessment) commit runs the same check on the ICD-10 codes in its responses.
 
 ---
 
@@ -3026,7 +3027,12 @@ stop_medication = StopMedicationCommand(
 
 **Validation**:
 
-For each ICD-10 code in the responses, committing the command assesses the patient's active condition already charted with that code, or records a new condition when there is none. If a charted condition it would reuse has an ICD-10 code retired before the note's date of service, the commit fails before it records anything, with the same error as an [Assess](#assess) commit.
+For each ICD-10 code in the responses, committing the command assesses the patient's active condition already charted with that code, or records a new condition when there is none. Codes match regardless of dots and case, so a response coded `J449` assesses a charted `J44.9` condition.
+
+Before it records anything, the commit checks these ICD-10 codes against the note's date of service, as an [Assess](#assess) commit does:
+
+- A response code with no active charted condition fails when it was retired before the date of service, with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.`
+- A charted condition the commit reuses fails when any of its codes was retired before the date of service, with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.`
 
 **Note:** The StructuredAssessmentCommand is a subclass of the QuestionnaireCommand, so it supports all the questionnaire features. That includes recording responses either with the `answers` parameter or with the `questions` property and `add_response()` — see [Recording responses](#questionnaire).
 
