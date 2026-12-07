@@ -378,6 +378,19 @@ if sign_event:
     signed_by = sign_event.originator  # CanvasUser who signed
 ```
 
+#### Locked versus signed when counting finalized notes
+
+When an export or report has to decide which notes count as signed, keep these points in mind:
+
+- **Whether a note can be signed depends on its note type version.** Read `is_sig_required` from `note.note_type_version`, not from the current version of the note type. Canvas offers the `Sign` transition only when that version has `is_sig_required` set. For any other note, `LKD` (Locked) is the final state, and the note has no `SGN` events.
+- **Signing always follows a lock.** `SGN` is reachable only from `LKD` or `SGN`, so a signed note's history shows a `LKD` event followed by a `SGN` event. A note whose type requires a signature can still be left at `LKD`, because locking and signing are separate transitions. That happens when someone locks it without signing, or when a plugin issues [`lock()`](/sdk/effect-notes/#lock) without [`sign()`](/sdk/effect-notes/#sign).
+- **The "only the note's provider" setting doesn't change what counts as signed.** `RESTRICT_NOTE_SIGNING_TO_PROVIDER` controls who may lock, sign, and amend a note. It doesn't turn a lock into a signature, and it doesn't require a sign after a lock.
+- **Notes finalized before the Signed state existed are handled differently depending on that setting.** The release that added `SGN` and `is_sig_required` treated existing data like this:
+  - On instances where `RESTRICT_NOTE_SIGNING_TO_PROVIDER` was on, every note type got `is_sig_required` based on its category. Every earlier lock on a signature-requiring note type got a matching `SGN` event with the same originator and timestamp as the lock.
+  - On instances where it was off, each existing note type was retired and replaced with a new version carrying `is_sig_required`. Notes created before then still point to the retired version, which has no signature requirement. Those notes end at `LKD` and can't be signed.
+
+So you can't treat `LKD` as a signature across the board. For notes whose `note_type_version.is_sig_required` is `True`, count only `SGN`. For older notes on a version without that requirement, `LKD` is the final state Canvas recorded.
+
 {% include alert.html type="info" content="The PDF reached here through <code>DocumentReference</code> (<code>document_url</code>) is one of the consumer-read copies described under <a href=\"/sdk/data-note/#notestatechangeevent\">NoteStateChangeEvent</a>. On an instance with the exclusion setting enabled, the PDF omits entered-in-error commands — see that section." %}
 
 ### Find all open notes
