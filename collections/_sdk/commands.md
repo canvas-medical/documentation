@@ -1895,6 +1895,8 @@ Any other error makes the resend fail with a validation error, and the prescript
 
 The electronic prescribing validations above still apply to a resend. When a resend succeeds, Canvas clears the prescription's `error_message`.
 
+**Sending a prescription twice:** A plugin that submits a prescription twice doesn't send it twice. This can happen in a batch or from a button selected twice. Before sending, Canvas moves the prescription to the `pending` [status](/sdk/data-prescription/#prescriptionstatus). A second `send()` finds it no longer `open` or `error`. It fails with the validation error `This prescription is already being sent.` This applies to the first send of an open prescription as well as to a resend.
+
 **Overriding the prescriber address:** By default, the prescriber address transmitted on the prescription is derived from the prescriber's primary practice location. For workflows where a provider works across multiple offices — for example white bagging, where the medication ships to the office where the patient is being seen — pass a `practice_location_override` to [`send()`](#send) to use a specific practice location's address instead:
 
 ```python
