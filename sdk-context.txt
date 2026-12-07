@@ -10290,6 +10290,8 @@ Name | Type | Required to commit | Description
 ---|---|---|---  
 `allergy_id` | _string_ | `true` | The id of the [AllergyIntolerance](/sdk/data-allergy-intolerance/#allergyintolerance) to remove. Must be an allergy already recorded on that patient's chart.  
 `narrative` | _string_ | `false` | Additional context or narrative for the removal (max length: 512 characters).  
+Committing this command takes the allergy off the patient's chart. Each removal is recorded as a [RemoveAllergyEvent](/sdk/data-remove-allergy-event/#removeallergyevent). The commit checks `allergy_id` again. If the allergy was removed in another note or entered in error after it was picked, the commit fails. The error is `Select one of this patient's active allergies to remove.`, and the command stays uncommitted.
+Entering this command in error puts the allergy back on the patient's chart, unless another committed Remove Allergy of the same allergy still stands.
 **Example** :
     ```python
     from canvas_sdk.commands import RemoveAllergyCommand
@@ -60098,7 +60100,7 @@ You can control the order in which Note Application tabs appear by setting the `
     ```
 > **Note:** Note Applications do not support [notification badges](/sdk/handlers-applications/#notification-badges).
 ##  Scheduling Applications 
-Scheduling Applications replace the built-in scheduling modal throughout Canvas. When you install a plugin with a scheduling application, it takes over all scheduling entry points: the schedule page, patient chart, calendar drag-and-drop, calendar reschedule, and note reschedule flows.
+Scheduling Applications replace the built-in scheduling modal throughout Canvas. When you install a plugin with a scheduling application, it takes over all scheduling entry points: the schedule page, the patient's Chart and Profile tabs, calendar drag-and-drop, calendar reschedule, and note reschedule flows.
 ###  Implementing a Scheduling Application 
 To create a Scheduling Application, your handler class should inherit from `SchedulingApplication` and define two required class attributes:
 Attribute | Description  
@@ -60150,7 +60152,7 @@ When `end` is not provided, derive it from `start + duration`.
 `origin` | Launching surface | `mode` | Slot length  
 ---|---|---|---  
 `schedule_page` | **New appointment** from the schedule page (no patient context) | `schedule` or `followup` | neither (`start` only)  
-`patient_chart` | **New appointment** from a patient's chart | `schedule` or `followup` | neither (`start` only)  
+`patient_chart` | **New appointment** from a patient's Chart or Profile tab | `schedule` or `followup` | neither (`start` only)  
 `calendar` | Drag-and-drop on the calendar to create a slot | `schedule` | `end`  
 `calendar_reschedule` | Rescheduling an existing appointment from the calendar | `reschedule` | `duration`  
 `note_reschedule` | Rescheduling an appointment from within a note | `reschedule` | `duration`  
