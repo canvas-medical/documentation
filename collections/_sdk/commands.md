@@ -1879,11 +1879,11 @@ Writes a new prescription for a medication the patient is not already on, and ca
 - A pharmacy must be specified on the command before it can be sent.
 - The command must be committed/signed before it can be sent electronically.
 - The prescriber must have an SPI (Surescripts Prescriber Identifier) number on file, or the send is restricted with `eRx unavailable, prescriber missing SPI number`. SPI is a send requirement only: a prescriber without one can still review and sign the prescription.
-- `send()` from a plugin refuses a controlled substance (a medication with a DEA schedule) with `Controlled substances can't be automatically sent.` A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
-- In the Canvas UI, for a controlled substance, the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
-- In the Canvas UI, for a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- For a controlled substance (a medication with a DEA schedule), the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
+- For a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- `send()` from a plugin refuses a controlled substance with `Controlled substances can't be automatically sent.`, even when the prescriber and patient pass the two checks above. A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
 
-These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well. The pharmacy, signing, and SPI checks apply in the Canvas UI as well as through the SDK — in the UI a restricted prescription offers no send action at all.
+These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well. All of them except the plugin refusal of controlled substances apply in the Canvas UI as well as through the SDK. In the UI, a restricted prescription offers no send action at all.
 
 **Resending a prescription that failed to send:** Call [`send()`](#send) again on a Prescribe, Refill, or AdjustPrescription command whose [prescription](/sdk/data-prescription/#prescription) has the `error` [status](/sdk/data-prescription/#prescriptionstatus) and failed for a reason a second attempt can fix. A plugin can use this to resend prescriptions that failed during a Surescripts or network outage. A resend is accepted after these failures, where Surescripts never accepted the prescription and nothing on it needs to change:
 
