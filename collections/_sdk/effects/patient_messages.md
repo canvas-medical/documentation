@@ -5,7 +5,7 @@ excerpt: "Text or email a patient through Canvas's own text and email providers.
 hidden: false
 ---
 
-The patient message effects send a text or an email to a patient from Canvas. They go through the same Twilio and email accounts that Canvas uses for its own patient messages, such as appointment reminders. Use them when a plugin needs to reach a patient and you don't want to manage your own Twilio or SendGrid credentials.
+The patient message effects send a text or an email to a patient from Canvas. They go through the same Twilio account and email provider that Canvas uses for its own patient messages, such as appointment reminders. Use them when a plugin needs to reach a patient and you don't want to manage your own text or email provider credentials.
 
 You address the message to a patient, not to a phone number or email address. Canvas picks the recipient from the patient's [contact points](/sdk/data-patient/#patientcontactpoint).
 
@@ -15,11 +15,11 @@ There are three effects:
 - `SendPatientEmail` sends an email.
 - `SendPatientNotification` sends on each channel you request, text, email, or both, that the patient can receive.
 
-Build one of them and return its `apply()` from your handler.
+Build one of them and return its `apply()` from your handler, as the [example](#example) shows.
 
 ## Turning on texting and emailing
 
-Canvas turns on texting and emailing separately for each instance, after the customer signs the terms of use. Until a channel is on, Canvas accepts the effect but sends nothing on that channel.
+Texting and emailing are each off by default. Contact Canvas support to turn on either channel for your instance, which Canvas does once you sign the terms of use. Until a channel is on, Canvas accepts the effect but sends nothing on that channel.
 
 ## Who receives the message
 
@@ -41,13 +41,12 @@ To verify a contact point first, use [Send Contact Verification](/sdk/effect-sen
 - Each channel is sent on its own. A failure on one channel doesn't stop the other.
 - If the text or email provider is temporarily unavailable, Canvas retries the send for about 30 minutes. It checks the patient's contact points again before each attempt.
 - Canvas sends the same message from a plugin to the same patient on the same channel at most once an hour. It skips a repeat within that hour.
-- On an instance that isn't a production instance, Canvas delivers only to recipients on that instance's allow-list.
 
 ## Methods
 
 ### apply() → Effect
 
-Returns the effect for your handler to return. `apply()` raises a Pydantic `ValidationError` when the effect fails one of the checks in [Validation](#validation). It's a subclass of `ValueError`, so catch it with `except ValueError`.
+Returns the effect for your handler to return. `apply()` raises a Pydantic `ValidationError` when the effect doesn't meet the requirements in [What to send](#what-to-send). It's a subclass of `ValueError`, so catch it with `except ValueError`.
 
 A successful `apply()` means Canvas accepted the message for sending, not that the patient received it. Canvas decides delivery when it sends, from these conditions at that time:
 
@@ -90,27 +89,15 @@ Sends on each requested channel where the patient has a contact point that quali
 | `html_content` | `str`       | The HTML body of the email. Required when `channels` includes `"email"`. | No |
 | `text_content` | `str`       | A plain-text email body for email clients that don't show HTML. | No |
 
-## Validation
+## What to send
 
-When you call `apply()`, the effect checks that:
+`apply()` accepts an effect that meets these requirements:
 
 - The patient exists, is active, and isn't deceased.
 - The patient has a contact point that qualifies, as [Who receives the message](#who-receives-the-message) describes, on at least one requested channel. For `SendPatientNotification`, one qualifying channel is enough.
 - The content each requested channel needs is present and not blank.
 - A text body is at most 1,600 characters.
 - `SendPatientNotification` requests at least one channel and names each channel once.
-
-When a check fails, `apply()` raises a `ValidationError` with one of these messages:
-
-- `Patient does not exist`
-- `Patient is inactive or deceased`
-- `Patient has no eligible contact point for text`, `... for email`, or `... for text or email`
-- `Text body is empty`
-- `Text body is longer than 1600 characters`
-- `Email subject is empty` or `Email html_content is empty`
-- `No channels requested`
-- `Duplicate channel: <channel>`
-- `<field> is required for <channel>`, such as `body is required for text`
 
 ## Example
 
