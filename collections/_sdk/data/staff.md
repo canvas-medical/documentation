@@ -377,7 +377,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 
 ### RoleGroup
 
-The auth groups a [Role](#role) assigns to staff created with it.
+The auth groups a [Role](#role) assigns to every staff member who holds it.
 
 | Field Name | Type                                |
 | ---------- | ----------------------------------- |

@@ -23,13 +23,13 @@ patient population.
 Both levels are always evaluated together. A user must satisfy the model permission and
 the object permission — and be an active user — for access to be granted.
 
-{% include alert.html type="info" content="Permissions are granted through auth groups. Everyone who holds a role is in its default auth groups. Staff get them when they're assigned the role. A change to a role's default auth groups in <b>Practice: Roles</b> applies to its current holders right away." %}
+{% include alert.html type="info" content="Permissions are granted through auth groups. Everyone who holds a role is in the auth groups the role assigns. Staff get them when they're assigned the role. A change to a role's auth groups in <b>Practice: Roles</b> applies to its current holders right away." %}
 
 A staff member loses a role's auth group in either of these cases, unless another of their
 roles also assigns the group:
 
 - The role is removed from the staff member.
-- The group is removed from the role's default auth groups. Every holder of the role loses it.
+- The group is removed from the role's auth groups. This applies to every holder of the role.
 
 Auth groups given to a staff member directly in **Practice: Staff Permissions** stay when
 their roles change. The exception is a group that one of these changes also removes. If the
@@ -53,8 +53,8 @@ No default group includes this permission. To use it:
    add a permission to a group.
 2. An administrator with Staff Permissions Access assigns that group to the users who shouldn't
    open the admin console, in **Practice: Staff Permissions**. To give it to everyone who holds
-   a given staff role, now and later, add the group to that role's default auth groups in
-   **Practice: Roles**.
+   a given staff role, now and later, open the role in **Practice: Roles**. Add the group under
+   **Auth groups for this role**.
 
 A user who holds this permission:
 
