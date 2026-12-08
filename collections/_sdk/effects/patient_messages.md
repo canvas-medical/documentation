@@ -5,6 +5,8 @@ excerpt: "Text or email a patient through Canvas's own text and email providers.
 hidden: false
 ---
 
+{% include alert.html type="warning" content="<b>This feature must be enabled by Canvas.</b> Texting and emailing are off by default. Canvas turns them on once your organization signs an <a href='#turning-on-texting-and-emailing'>agreement</a> covering messages sent through Canvas's Twilio and SendGrid accounts. To sign the agreement and turn on texting, emailing, or both for your instance, <a href='https://portal.usepylon.com/canvas-medical/forms/standard'>contact Canvas Support</a>. Until a channel is on, these effects send nothing on it." %}
+
 The patient message effects send a text or an email to a patient from Canvas. They go through the same Twilio account and email provider that Canvas uses for its own patient messages, such as appointment reminders. Use them when a plugin needs to reach a patient and you don't want to manage your own text or email provider credentials.
 
 You address the message to a patient, not to a phone number or email address. Canvas picks the recipient from the patient's [contact points](/sdk/data-patient/#patientcontactpoint).
