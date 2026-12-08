@@ -19,7 +19,15 @@ Build one of them and return its `apply()` from your handler, as the [example](#
 
 ## Turning on texting and emailing
 
-Texting and emailing are each off by default. Contact Canvas support to turn on either channel for your instance, which Canvas does once you sign the terms of use. Until a channel is on, Canvas accepts the effect but sends nothing on that channel.
+Texting and emailing are each off by default. Contact Canvas support to turn on either channel for your instance. Until a channel is on, Canvas accepts the effect but sends nothing on that channel.
+
+Canvas turns a channel on once your organization signs an agreement covering messages sent through Canvas's Twilio and SendGrid accounts. Its conditions include:
+
+- **No protected health information (PHI).** A message can't include a patient's diagnosis, medications, lab results, or treatment plan, or name the patient together with any health information. An appointment reminder with only the date, time, and clinic name is fine. Your plugin is responsible for keeping PHI out of the messages it sends.
+- **Transactional messages only.** Send reminders, payment notices, and practice announcements, not marketing or bulk messages. Canvas may set sending limits for your instance.
+- **Consent and anti-spam laws.** Messages follow laws such as CAN-SPAM and the TCPA, and recipients' opt-out requests, such as replying STOP, are honored.
+
+To send messages that contain PHI, use text and email providers that sign a Business Associate Agreement (BAA) with your organization. Call them from your plugin with your own credentials.
 
 ## Who receives the message
 
