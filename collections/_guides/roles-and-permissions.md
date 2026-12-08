@@ -25,6 +25,12 @@ the object permission — and be an active user — for access to be granted.
 
 {% include alert.html type="info" content="Permissions are granted through auth groups. A role's default auth groups are given to staff when they're assigned the role. Changing a role's defaults later doesn't change staff who already hold it, so update those staff individually in <b>Practice: Staff Permissions</b>." %}
 
+When a staff member's role is removed, they lose that role's auth groups, except groups that
+another of their roles also assigns. Auth groups given to a staff member directly in
+**Practice: Staff Permissions** stay when their roles change. The exception is a group that
+the removed role also assigns: it's removed with the role. If the staff member still needs
+it, give it to them again in **Practice: Staff Permissions**.
+
 Some capabilities are gated by **named feature permissions** rather than by a record type
 — printing, revenue, data integration, campaigns, the questionnaire builder, patient
 activation, and prescription cancellation among them. These behave identically in
