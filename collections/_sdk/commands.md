@@ -627,7 +627,7 @@ Replaces a prescribed medication with a different one, and can send the new pres
 |:---------------|:---------|:---------|:-------------------------------------|
 | `new_fdb_code` | _string_ | `true`   | The [FDB code](/sdk/utils/#fdb_code) of the new medication. |
 
-Check the [Prescribe](#prescribe) command for the other parameters used in the Adjust Prescription command. Adjust Prescription supports [`send()`](#send) under the same [electronic prescribing validations](#prescribe).
+Check the [Prescribe](#prescribe) command for the other parameters used in the Adjust Prescription command. Its `fdb_code`, the medication being replaced, takes an [FDB code](/sdk/utils/#fdb_code) string, not a [Coding](#coding). Adjust Prescription supports [`send()`](#send) under the same [electronic prescribing validations](#prescribe).
 
 ```python
 from canvas_sdk.commands import AdjustPrescriptionCommand, PrescribeCommand
@@ -2170,12 +2170,12 @@ The `fdb_code` parameter accepts either:
 - **String (FDB code)**: Looks up the medication in the FDB system.
 - **Coding object**: Names the medication by its code system.
   - Supported systems: `FDB`, `FULLSCRIPT`
-  - Required fields: `system`, `code`
-  - Optional field: `display`
+  - Required fields: `system`, `code`, and, for `FULLSCRIPT`, `display`
+  - Optional field: `display` for `FDB`
 
 A Coding with the `FDB` system is looked up the same way as an FDB code string.
 
-**Fullscript products:** To prescribe a Fullscript supplement, pass a Coding with the `FULLSCRIPT` system, the product's Fullscript code as `code`, and the product name as `display`. The [Fullscript example](#prescribe-fullscript-example) shows one. The prescription shows `display` as the medication name, or the code when `display` is missing.
+**Fullscript products:** To prescribe a Fullscript supplement, pass a Coding with the `FULLSCRIPT` system, the product's Fullscript code as `code`, and the product name as `display`. The [Fullscript example](#prescribe-fullscript-example) shows one. The prescription shows `display` as the medication name.
 
 - A Fullscript product has no FDB clinical quantities, so set its unit with `type_to_dispense`. Put the unit, such as `capsule`, in `description`, and pass empty strings for `representative_ndc` and `ncpdp_quantity_qualifier_code`. Without a `description`, the command has no unit to dispense.
 - Fullscript supplements are dispensed through Fullscript, not sent to a pharmacy. Don't call `send()` on a Fullscript prescription.
@@ -2897,7 +2897,7 @@ Renews a prescription for a medication the patient is already on, and can send i
 
 **Command-specific parameters**:
 
-Check the [Prescribe](#prescribe) command for the parameters used in the Refill command. Refill supports [`send()`](#send) under the same [electronic prescribing validations](#prescribe).
+Check the [Prescribe](#prescribe) command for the parameters used in the Refill command. Refill renews a medication already on the patient's chart, so its `fdb_code` takes an [FDB code](/sdk/utils/#fdb_code) string, not a [Coding](#coding). Refill supports [`send()`](#send) under the same [electronic prescribing validations](#prescribe).
 
 **Example**:
 
