@@ -131,4 +131,4 @@ class StateValidationHandler(BaseHandler):
         return []
 ```
 
-When the user changes the field to a served state, the next `APPOINTMENT__FORM__UPDATED` event returns no error, and the Book button is enabled again.
+If the user then enters a served state, your handler returns no error for the next `APPOINTMENT__FORM__UPDATED` event. The Book button is enabled again.
