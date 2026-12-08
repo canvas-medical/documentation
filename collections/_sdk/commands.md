@@ -479,7 +479,7 @@ and whether it is surgical.
 | [MedicalHistory](#medicalhistory) | You are backfilling a condition the patient had in the past that is not active now. |
 | [AddCondition](#addcondition) | The condition was diagnosed previously and is still active, you are not assessing it, and the patient's chart doesn't have its code yet. For a code already on the chart, use Assess. |
 | [SurgicalHistory](#surgicalhistory) | You are recording a past surgical procedure. |
-| [Diagnose](#diagnose) | Still available for a new active condition you are assessing for the first time, but planned for retirement in a future release. Use Assess with `icd10_code` instead. |
+| [Diagnose](#diagnose) | Deprecated. Use Assess with `icd10_code` instead. |
 
 Each of these writes a [Condition](/sdk/data-condition/#condition) when it records a new one. They
 differ in what they set on it, which is what decides where it shows up and which commands can act
@@ -1031,7 +1031,7 @@ effects = [deny_refill.originate()]
 
 ### Diagnose
 
-{% include alert.html type="warning" content="Diagnose is planned for retirement in a future release, and <code>DiagnoseCommand</code> will be deprecated then. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> for new work: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
+{% include alert.html type="warning" content="<code>DiagnoseCommand</code> is deprecated. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> instead: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
 
 Records an active condition and assesses it for the first time. See
 [Recording a condition](#recording-a-condition) for how it compares to Assess, MedicalHistory and
@@ -1056,6 +1056,11 @@ or from a protocol card, as an Assess:
   does on Diagnose. Editing a saved command to such a code raises an error instead.
 - Your handlers receive Assess events for the command, and SDK queries return it with
   `schema_key="assess"`.
+
+The same setting takes Diagnose out of the note's command menu, and a saved automation that
+inserts a Diagnose inserts an Assess instead. For a code the patient doesn't have yet, the Assess
+carries the onset date, background and today's assessment. For a charted code, it assesses the
+charted condition, keeping that condition's onset date.
 
 Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadata()` on the
 `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands
