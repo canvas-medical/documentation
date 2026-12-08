@@ -2137,7 +2137,7 @@ def compute():
 
 | Name                        | Type                          | Required to review / send | Description                                                         |
 |-----------------------------|-------------------------------|----------|---------------------------------------------------------------------|
-| `fdb_code`                  | _string_                      | `false`* | The [FDB code](/sdk/utils/#fdb_code) of the medication.             |
+| `fdb_code`                  | _string_ or _[Coding](#coding)_ | `false`* | The [FDB code](/sdk/utils/#fdb_code) of the medication, or a [Coding](#prescribe-coding-support) that names an FDB code or a Fullscript product. |
 | `compound_medication_id`    | _string_                      | `false`* | The id of an existing [CompoundMedication](/sdk/data-compound-medication/#compoundmedication) to prescribe.             |
 | `compound_medication_data`  | [`CompoundMedicationData`](#prescribe-compoundmedicationdata)      | `false`* | Data for creating a new compound medication inline.                 |
 | `icd10_codes`               | _list[string]_                | `false`  | List of ICD-10 codes (maximum 2) associated with the prescription, with or without the dot. A code that one of the patient's active [Conditions](/sdk/data-condition/#condition) has, including an encounter diagnosis kept off the problem list, names that condition. When the prescription is committed, any other valid ICD-10 code names the patient's most recently charted condition with that code and makes it active again if it's resolved. If the patient has no charted condition with that code, the commit records the code on the chart as a new active encounter diagnosis, kept off the problem list. A code that isn't a valid ICD-10 code is left out.  |
@@ -2161,6 +2161,24 @@ def compute():
 <!-- source: discussion #1026 -->
 <!-- REVIEW: clinical-accuracy sign-off required -->
 **Compound medications:** Compound medications have no FDB code, so they are referenced with `compound_medication_id` or `compound_medication_data` rather than `fdb_code`. Because a compound medication has no FDB code, the quantity-to-dispense format is not preselected — the same as the UI behavior — and must be chosen manually in the UI after the command is inserted. Do not supply `type_to_dispense` for compound medications.
+
+<a id="prescribe-coding-support"></a>
+
+**Coding support**:
+
+The `fdb_code` parameter accepts either:
+- **String (FDB code)**: Looks up the medication in the FDB system.
+- **Coding object**: Names the medication by its code system.
+  - Supported systems: `FDB`, `FULLSCRIPT`
+  - Required fields: `system`, `code`
+  - Optional field: `display`
+
+A Coding with the `FDB` system is looked up the same way as an FDB code string.
+
+**Fullscript products:** To prescribe a Fullscript supplement, pass a Coding with the `FULLSCRIPT` system, the product's Fullscript code as `code`, and the product name as `display`. The [Fullscript example](#prescribe-fullscript-example) shows one. The prescription shows `display` as the medication name, or the code when `display` is missing.
+
+- A Fullscript product has no FDB clinical quantities, so set its unit with `type_to_dispense`. Put the unit, such as `capsule`, in `description`, and pass empty strings for `representative_ndc` and `ncpdp_quantity_qualifier_code`. Without a `description`, the command has no unit to dispense.
+- Fullscript supplements are dispensed through Fullscript, not sent to a pharmacy. Don't call `send()` on a Fullscript prescription.
 
 **Command-specific actions**:
 
@@ -2282,6 +2300,34 @@ prescription = PrescribeCommand(
     prescriber_id="a7c2e9d1-3b4f-4a6c-8e0d-5f1a2b3c4d5e",
     supervising_provider_id='c3d4e5f6-7a8b-4c9d-0e1f-2a3b4c5d6e7f',
     note_to_pharmacist="Please verify patient's insurance before processing."
+)
+```
+
+<a id="prescribe-fullscript-example"></a>
+
+***Option 4: Fullscript Product***
+```python
+from canvas_sdk.commands import PrescribeCommand
+from canvas_sdk.commands.constants import ClinicalQuantity, CodeSystems, Coding
+
+prescription = PrescribeCommand(
+    fdb_code=Coding(
+        system=CodeSystems.FULLSCRIPT,
+        code="fullscript-12345",  # the product's Fullscript code
+        display="Magnesium Glycinate 120mg",
+    ),
+    sig="Take 1 capsule daily",
+    days_supply=60,
+    quantity_to_dispense=60,
+    # A supplement has no NDC or NCPDP qualifier, so only the unit is given.
+    type_to_dispense=ClinicalQuantity(
+        representative_ndc="",
+        ncpdp_quantity_qualifier_code="",
+        description="capsule",
+    ),
+    refills=0,
+    substitutions=PrescribeCommand.Substitutions.ALLOWED,
+    prescriber_id="a7c2e9d1-3b4f-4a6c-8e0d-5f1a2b3c4d5e",
 )
 ```
 
