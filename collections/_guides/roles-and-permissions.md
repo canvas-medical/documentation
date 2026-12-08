@@ -23,13 +23,17 @@ patient population.
 Both levels are always evaluated together. A user must satisfy the model permission and
 the object permission — and be an active user — for access to be granted.
 
-{% include alert.html type="info" content="Permissions are granted through auth groups. A role's default auth groups are given to staff when they're assigned the role. Changing a role's defaults later doesn't change staff who already hold it, so update those staff individually in <b>Practice: Staff Permissions</b>." %}
+{% include alert.html type="info" content="Permissions are granted through auth groups. Everyone who holds a role is in its default auth groups. Staff get them when they're assigned the role. A change to a role's default auth groups in <b>Practice: Roles</b> applies to its current holders right away." %}
 
-When a staff member's role is removed, they lose that role's auth groups, except groups that
-another of their roles also assigns. Auth groups given to a staff member directly in
-**Practice: Staff Permissions** stay when their roles change. The exception is a group that
-the removed role also assigns: it's removed with the role. If the staff member still needs
-it, give it to them again in **Practice: Staff Permissions**.
+A staff member loses a role's auth group in either of these cases, unless another of their
+roles also assigns the group:
+
+- The role is removed from the staff member.
+- The group is removed from the role's default auth groups. Every holder of the role loses it.
+
+Auth groups given to a staff member directly in **Practice: Staff Permissions** stay when
+their roles change. The exception is a group that one of these changes also removes. If the
+staff member still needs it, give it to them again in **Practice: Staff Permissions**.
 
 Some capabilities are gated by **named feature permissions** rather than by a record type
 — printing, revenue, data integration, campaigns, the questionnaire builder, patient
@@ -48,10 +52,9 @@ No default group includes this permission. To use it:
 1. Ask Canvas Support to add the permission to a group on your instance. Only Canvas Support can
    add a permission to a group.
 2. An administrator with Staff Permissions Access assigns that group to the users who shouldn't
-   open the admin console, in **Practice: Staff Permissions**. To also give it to staff who are
-   assigned a given staff role later, add the group to that role's default auth groups in
-   **Practice: Roles**. Changing a role's default auth groups doesn't affect staff who already
-   hold the role.
+   open the admin console, in **Practice: Staff Permissions**. To give it to everyone who holds
+   a given staff role, now and later, add the group to that role's default auth groups in
+   **Practice: Roles**.
 
 A user who holds this permission:
 
