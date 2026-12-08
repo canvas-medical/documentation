@@ -1402,11 +1402,14 @@ Query parameters (all optional; combine as needed):
 |----------------------------------------------------|--------|-------------------------------------------------------------------------------------------------|
 | `search` (or `query`)                              | string | Full-text search over first/last name, practice name, job title, business address, phone, and fax. |
 | `job_title__icontains`                             | string | Filter by job-title substring — pass `radiology` to limit results to imaging centers.           |
-| `business_postal_code__in`                         | string | Comma-separated ZIP codes to bias toward local results.                                         |
+| `business_postal_code__in`                         | string | Comma-separated ZIP codes. A contact matches when its business ZIP code is in the list.         |
+| `business_state__in`                               | string | Comma-separated two-letter state codes, such as `CA,TX`. A contact matches when its business state is in the list, whether the contact stores the code or the full state name. Case and surrounding spaces are ignored. |
 | `first_name__icontains`, `last_name__icontains`    | string | Filter by contact name.                                                                         |
 | `practice_name__icontains`                         | string | Filter by practice name.                                                                        |
 | `business_fax__icontains`, `business_fax`          | string | Filter by fax number (substring, or exact match).                                               |
 | `format`                                           | string | Response format; pass `json`.                                                                   |
+
+When you pass both `business_postal_code__in` and `business_state__in`, a contact matches if its ZIP code or its state is in the lists. The other filters and `search` still apply to those matches.
 
 ```python
 from urllib.parse import urlencode
@@ -1421,8 +1424,9 @@ params = {
     "search": "advanced imaging",
     "job_title__icontains": "radiology",
     "format": "json",
-    # Optional location filter:
+    # Optional location filters (a contact matches either one):
     # "business_postal_code__in": "10001,10002",
+    # "business_state__in": "NY,NJ",
 }
 response_json = science_http.get_json(f"/contacts/?{urlencode(params)}").json()
 ```
