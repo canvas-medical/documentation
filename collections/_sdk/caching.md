@@ -26,6 +26,51 @@ cache = get_cache()
 - You can set a shorter TTL when writing to the cache via the `timeout_seconds` parameter.
 - If a longer TTL is provided, a `CachingException` will be raised.
 
+<!-- source: discussion #1205 -->
+### Caching an external access token
+
+When a plugin calls an external API that issues OAuth access tokens, cache the token rather than requesting a new one on every call. Set `timeout_seconds` to the token's lifetime so the plugin fetches a fresh one only after the old one expires. Keep the client credentials in [secrets](/sdk/secrets/).
+
+```python?partial=true
+from canvas_sdk.caching.plugins import get_cache
+from canvas_sdk.utils import Http
+
+
+def get_access_token(secrets: dict) -> str:
+    cache = get_cache()
+    token = cache.get("partner_access_token")
+    if token is None:
+        response = Http().post(
+            "https://auth.example.com/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": secrets["PARTNER_CLIENT_ID"],
+                "client_secret": secrets["PARTNER_CLIENT_SECRET"],
+            },
+        )
+        body = response.json()
+        token = body["access_token"]
+        # Expire a minute early so a token never runs out mid-request.
+        cache.set("partner_access_token", token, timeout_seconds=body["expires_in"] - 60)
+    return token
+```
+
+Call it from a handler as `get_access_token(self.secrets)`.
+
+---
+
+## Storage and Capacity
+
+On a Canvas instance, the plugin cache is a table in the instance's database. Every plugin and every plugin-runner worker on the instance uses the same table. `get_cache()` prefixes each key with your plugin's name, so a plugin only reads and writes its own keys, but the table's capacity is shared by all plugins on the instance.
+
+- **Entry limit:** the cache uses the default limits of Django's database cache backend: 300 entries for the whole instance, counted across all plugins.
+- **When the cache is full:** when a write finds more than 300 entries already in the table, expired ones included, the cache first deletes expired entries. If more than 300 remain, it deletes about a third of the remaining entries, the ones whose keys sort first alphabetically. That can include entries from any plugin, entries that haven't expired, and a whole run of your plugin's keys at once, because they share a prefix.
+- **Key length:** keys are stored in a 255-character column, together with a prefix that includes the instance identifier and the plugin name. Keep keys short.
+- **Values:** values are serialized and stored in the database. The SDK sets no size limit per entry, but the cache is meant for small values.
+- **Configuration:** a plugin can't change these limits.
+
+Because any entry can be removed before it expires, treat a missing key as a normal case and be able to rebuild the value. Don't keep anything in the cache that your plugin's correctness depends on, such as "already sent this message" markers or idempotency records. Store those in [Custom Data](/sdk/custom-data/) instead.
+
 ---
 
 ## Supported Methods

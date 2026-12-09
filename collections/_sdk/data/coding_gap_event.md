@@ -7,7 +7,7 @@ hidden: false
 
 ## Introduction
 
-The `CreateCodingGapEvent`, `ValidateCodingGapEvent`, `AssessCodingGapEvent`, and `DeferCodingGapEvent` models are read-only records of the actions taken on a coding gap — create, validate, assess, and defer. Each model is the anchor for the corresponding coding gap command.
+The `CreateCodingGapEvent`, `ValidateCodingGapEvent`, `AssessCodingGapEvent`, and `DeferCodingGapEvent` models are records of the actions taken on a coding gap: create, validate, assess, and defer. Each model is the anchor for the corresponding coding gap command.
 
 A coding gap itself is represented by a [DetectedIssue](/sdk/data-detected-issue/) together with its `DetectedIssueEvidence`. These four models record only the actions taken on the coding gap. A coding gap event's `detected_issue` foreign key is nullable, so expect events without an associated `DetectedIssue`.
 
@@ -23,7 +23,7 @@ from canvas_sdk.v1.data import CreateCodingGapEvent
 create_event = CreateCodingGapEvent.objects.get(id="61a1853f-168f-4ed3-80d2-44e5d144bcf3")
 ```
 
-All four models expose the same manager, so `get`, `filter`, and `committed` are available on each. The models are read-only — there is no create or save.
+All four models expose the same manager, so `get`, `filter`, and `committed` are available on each.
 
 ## Accessing events from a patient or note
 
@@ -82,6 +82,14 @@ from canvas_sdk.v1.data import AssessCodingGapEvent
 assess_event = AssessCodingGapEvent.objects.get(id="0b2f2f8c-3c2c-4d9e-9a1a-2b6a4c7d8e90")
 conditions = assess_event.conditions.all()
 ```
+
+When a clinician accepts a coding gap with **Accept and Assess**, [`conditions`](#assesscodinggapevent) holds one [condition](/sdk/data-condition/#condition) for each picked diagnosis, and the note gets an [assessment](/sdk/data-assessment/#assessment) of each one. In the command's data, this option's `status` value is `"accept and diagnose"`.
+
+- If the patient already has a charted condition with the diagnosis's ICD-10 code, the command uses that condition instead of adding a duplicate. A resolved or investigative condition becomes active again.
+- Otherwise, the command records a new condition.
+- With **Show in problem list** on, which is the default, each condition becomes a problem list item. It takes the **Category Domain** picked in the command, and a charted condition keeps its own domain when none is picked. With the box off, each condition becomes an encounter diagnosis, with no domain.
+
+Entering the Assess Coding Gap command in error enters in error the conditions it recorded and the assessments it added. A charted condition it used stays on the chart, with its earlier categories and onset date. If the command made that condition active again, the condition is resolved again, unless an assessment committed afterward uses it.
 
 For a given condition, the assess events it was included in are reachable with the `assessed_coding_gaps` accessor on a `Condition` object:
 

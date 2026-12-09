@@ -5,8 +5,6 @@ excerpt: "Patient-facing administrative documents, such as signed consent forms 
 hidden: false
 ---
 
-# PatientAdministrativeDocument
-
 The `PatientAdministrativeDocument` model represents patient-facing administrative documents: prior authorizations, advance directives and beneficiary notices, signed consent forms and agreements, insurance and prescription cards, driver's licenses, intake forms, releases of information, powers of attorney, and workers' compensation attachments. Each carries a document file and an optional `DocumentCoding`.
 
 A signed consent form is one of these records: `patient_consents` lists the [PatientConsent](/sdk/data-patient-consent/#signed-consent-documents) records it was signed for. The blank template the patient was sent lives on the consent itself, not here.
@@ -43,7 +41,7 @@ documents = PatientAdministrativeDocument.objects.filter(patient=patient)
 
 ## Accessing the document file
 
-The `document_url` property returns a presigned S3 URL for securely accessing the document file, or `None` when no file is present.
+The `document_url` property returns a presigned S3 URL for securely accessing the document file, or `None` when no file is present. Canvas stores these documents, signed consents included, as PDFs. When the stored file's name doesn't end in a recognized file extension, the URL serves the file as a PDF with a `.pdf` download filename. For example, a consent stored under the title `Consent Form - Dr. Smith` downloads as `Consent Form - Dr. Smith.pdf`.
 
 ```python
 from canvas_sdk.v1.data import PatientAdministrativeDocument
@@ -52,6 +50,49 @@ document = PatientAdministrativeDocument.objects.exclude(document="").first()
 
 # Returns a presigned S3 URL (valid for 1 hour)
 url = document.document_url
+```
+
+## The latest annotated version
+
+When staff annotate or sign an administrative document in Canvas, Canvas saves the result as a new PDF in a [DocumentAnnotation](/sdk/data-document-annotation/) and leaves the original file unchanged. The newest annotation is the version Canvas shows. `document_url` returns the original file, so look for an annotation first and fall back to `document_url` when there's none.
+
+Find the annotations through the annotation's link to its document: resolve the [ContentType](/sdk/data-content-type/) at runtime from its stable `app_label` and `model`, never the per-environment `dbid`, and match `object_id` against the document's `dbid`. Annotations made in Data Integration before the document was filed are linked to the document when it's filed, so the same lookup finds them.
+
+```python
+from canvas_sdk.v1.data import ContentType, DocumentAnnotation, PatientAdministrativeDocument
+
+document = PatientAdministrativeDocument.objects.get(id="d2194110-5c9a-4842-8733-ef09ea5ead11")
+
+content_type = ContentType.objects.filter(app_label="api", model="patientadministrativedocument").first()
+
+latest = (
+    DocumentAnnotation.objects.filter(content_type=content_type, object_id=document.dbid)
+    .order_by("created")
+    .last()
+)
+
+# The version Canvas shows: the newest annotation, else the original file
+url = latest.document_url if latest else document.document_url
+```
+
+{% include alert.html type="info" content="<code>object_id</code> holds the related record's integer <code>dbid</code>, not its UUID <code>id</code>. A document that no one has annotated has no annotations, so handle <code>None</code>." %}
+
+## Review assignment
+
+A document is assigned for review to staff members or to a team. `reviewers` holds the assigned staff members, and `team` holds the assigned team, or `None` when no team is assigned.
+
+```python
+from canvas_sdk.v1.data import PatientAdministrativeDocument, Staff
+
+document = PatientAdministrativeDocument.objects.get(id="c1a5a35a-4ee2-4a0e-85c0-21739dc8c4a8")
+
+# The staff members and the team the document is assigned to
+reviewers = document.reviewers.all()
+team = document.team
+
+# Every document assigned to this staff member
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+assigned = PatientAdministrativeDocument.objects.filter(reviewers__id=staff.id)
 ```
 
 ## The document reference
@@ -111,29 +152,30 @@ Clinical document types are stored as [UncategorizedClinicalDocument](/sdk/data-
 
 ### PatientAdministrativeDocument
 
-| Field Name              | Type                                                                  |
-|-------------------------|-----------------------------------------------------------------------|
-| id                      | UUID                                                                  |
-| dbid                    | Integer                                                               |
-| created                 | DateTime                                                              |
-| modified                | DateTime                                                              |
-| patient                 | [Patient](/sdk/data-patient/#patient)                                 |
-| originator              | [CanvasUser](/sdk/data-canvasuser)                                    |
-| assigned_by             | [CanvasUser](/sdk/data-canvasuser)                                    |
-| team                    | [Team](/sdk/data-team/#team)                                          |
-| integration_task_review | [IntegrationTaskReview](/sdk/data-integration-task/#integrationtaskreview) |
-| code                    | [DocumentCoding](#documentcoding)                                     |
-| name                    | String                                                                |
-| review_mode             | [DocumentReviewMode](/sdk/data-enumeration-types/#documentreviewmode) |
-| junked                  | Boolean                                                               |
-| assigned_date           | DateTime                                                              |
-| team_assigned_date      | DateTime                                                              |
-| original_date           | Date                                                                  |
-| comment                 | String                                                                |
-| priority                | Boolean                                                               |
-| document                | String                                                                |
-| document_url            | String (property) — presigned S3 URL or None                          |
-| patient_consents        | QuerySet[[PatientConsent](/sdk/data-patient-consent/#patientconsent)] — the consents this document is a signed copy of |
+| Field Name              | Type                                                                       | Description                                    |
+|-------------------------|----------------------------------------------------------------------------|------------------------------------------------|
+| id                      | UUID                                                                       |                                                |
+| dbid                    | Integer                                                                    |                                                |
+| created                 | DateTime                                                                   |                                                |
+| modified                | DateTime                                                                   |                                                |
+| patient                 | [Patient](/sdk/data-patient/#patient)                                      |                                                |
+| originator              | [CanvasUser](/sdk/data-canvasuser)                                         |                                                |
+| assigned_by             | [CanvasUser](/sdk/data-canvasuser)                                         |                                                |
+| team                    | [Team](/sdk/data-team/#team)                                               |                                                |
+| reviewers               | [Staff](/sdk/data-staff/#staff)[]                                          |                                                |
+| integration_task_review | [IntegrationTaskReview](/sdk/data-integration-task/#integrationtaskreview) |                                                |
+| code                    | [DocumentCoding](#documentcoding)                                          |                                                |
+| name                    | String                                                                     |                                                |
+| review_mode             | [DocumentReviewMode](/sdk/data-enumeration-types/#documentreviewmode)      |                                                |
+| junked                  | Boolean                                                                    |                                                |
+| assigned_date           | DateTime                                                                   |                                                |
+| team_assigned_date      | DateTime                                                                   |                                                |
+| original_date           | Date                                                                       |                                                |
+| comment                 | String                                                                     |                                                |
+| priority                | Boolean                                                                    |                                                |
+| document                | String                                                                     |                                                |
+| document_url            | String (computed)                                                          | Presigned S3 URL or None                       |
+| patient_consents        | QuerySet[[PatientConsent](/sdk/data-patient-consent/#patientconsent)]      | The consents this document is a signed copy of |
 
 ### DocumentCoding
 
@@ -142,6 +184,8 @@ A coding entry representing the type of document. Also used by [UncategorizedCli
 | Field Name    | Type    |
 |---------------|---------|
 | dbid          | Integer |
+| created       | DateTime |
+| modified      | DateTime |
 | system        | String  |
 | version       | String  |
 | code          | String  |

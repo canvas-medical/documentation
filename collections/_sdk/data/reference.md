@@ -7,7 +7,7 @@ hidden: false
 
 ## Introduction
 
-The `Reference` model is the read-only record of a diagnostic view embedded in a note, created when the [Reference](/sdk/commands/#reference) command is originated — for example, when a clinician adds a diagnostic view to a note through diagnostic theater, or a plugin originates a `ReferenceCommand`. It captures a snapshot of the referenced diagnostic view's rendered table. The command creates the reference record when it is originated, and commits it when the command is committed.
+The `Reference` model is the record of a diagnostic view embedded in a note, created when the [Reference](/sdk/commands/#reference) command is originated, for example when a clinician adds a diagnostic view to a note through diagnostic theater, or a plugin originates a `ReferenceCommand`. It captures a snapshot of the referenced diagnostic view's rendered table. The command creates the reference record when it is originated, and commits it when the command is committed.
 
 ## Basic usage
 
@@ -62,6 +62,6 @@ committed = Reference.objects.committed()
 | entered_in_error | [CanvasUser](/sdk/data-canvasuser)                       | The user who entered the record in error, if it has been.                              |
 | patient          | [Patient](/sdk/data-patient/#patient)                    | The patient the reference was recorded for.                                            |
 | note             | [Note](/sdk/data-note/#note)                             | The note it was recorded on.                                                           |
-| diagnostic_view  | [DiagnosticView](/sdk/data-diagnostic-view/#diagnosticview) | The diagnostic view that was referenced. May be null if no view was set when the command was originated, or if the supplied view id did not match a diagnostic view on the instance and was discarded. |
+| diagnostic_view  | [DiagnosticView](/sdk/data-diagnostic-view/#diagnosticview) | The diagnostic view that was referenced. May be null if no view was set when the command was originated. |
 | name             | String (up to 100 characters)                            | The label shown on the note, captured at origination. May be an empty string. Derived from the diagnostic view when the command is originated and not recalculated if the command is later pointed at a different diagnostic view with `edit()`. |
 | content          | JSON                                                     | A snapshot of the referenced diagnostic view's rendered table, captured when the reference was created and not updated if the command is later pointed at a different diagnostic view with `edit()`. |

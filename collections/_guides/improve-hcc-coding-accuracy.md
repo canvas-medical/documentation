@@ -19,9 +19,9 @@ By surfacing relevant data when and where it's needed, you can eliminate unneces
 
 ## Create Coding Gaps via FHIR Detected Issue
 
-The [DetectedIssue FHIR resource](/api/detectedissue)) can be used to surface an actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient; e.g. Drug-drug interaction, ineffective treatment frequency, procedure-condition conflict, gaps in care, etc. 
+The [DetectedIssue FHIR resource](/api/detectedissue) can be used to surface an actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient; e.g. Drug-drug interaction, ineffective treatment frequency, procedure-condition conflict, gaps in care, etc. 
 
-A key use case is surfacing potential codings gaps that come from external sources. 
+A key use case is surfacing potential coding gaps that come from external sources.
 
 The workflow within Canvas is centered around issues created with the `DetectedIssue.code` set to `CODINGGAP`. Although we are leveraging it in our R4 endpoint, `CODINGGAP` was introduced to the value set in R5, and can be used for surfacing conditions that may be present on historical claims but not yet diagnosed within the current year, suspect conditions, or condition data from external sources. The code should be structured as follows:
 
@@ -140,7 +140,7 @@ The API can be leveraged to create coding gaps in various states. There are also
 
 - **Create Coding Gap** serves as a manual way to add coding gaps to the chart. Staff have the ability to create and validate in the same step. 
 - **Validate Coding Gap** allows the care team (often CDI Reviewers) to review the external date and confirm that the gap should be surfaced to a clinician. 
-- **Assess Coding Gap** allows clinicians to accept or refute the diagnose and choose the appropriate diagnosis to add to the visit. 
+- **Assess Coding Gap** allows clinicians to accept or refute the gap. **Accept and Assess** assesses each picked diagnosis on the visit, reusing the matching condition already on the chart or adding a new one, and **Show in problem list** decides whether those conditions go on the problem list or are recorded as encounter diagnoses. 
 - **Defer Coding Gap** allows clinicians to acknowledge the gap and snooze it for a period of time so that they can return to it at a later date. This may be necessary if the patient is unable to provide enough detail or they run out of time during a visit. When recapture rate is an important metric, this allow reporting to reflect an action was taken. 
 
 ## Annotate ICD-10 Codes

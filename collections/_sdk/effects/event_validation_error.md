@@ -9,6 +9,18 @@ hidden: false
 
 The `EventValidationError` effect is used to block the creation of an event (such as a NoteStateChangeEvent create) when custom validation fails. If this effect is returned by a protocol in response to an event (e.g., `NOTE_STATE_CHANGE_EVENT_PRE_CREATE`), the event is aborted and the provided error message is surfaced to the user.
 
+Build an `EventValidationError`, add one or more errors with `add_error()`, and return its `apply()` from your handler.
+
+## Methods
+
+### add_error(message: str | ValidationError) → EventValidationError
+
+Adds a validation error to the effect, either as a message string or a `ValidationError`. It returns the effect, so calls can be chained.
+
+### apply() → Effect
+
+Blocks the event and shows the errors to the user.
+
 ## Attributes
 
 | Attribute | Type                  | Description                                       | Required |
@@ -92,7 +104,7 @@ class MyHandler(BaseHandler):
 
 | Event | Behavior |
 |---|---|
-| [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change (e.g. lock, push charges) and displays errors in the UI. |
+| [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change, such as lock or push charges. Each error appears on its own line at the end of the note header, where it stays until the user reloads the note or a later change to the note succeeds. |
 | [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointments) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip. |
 
 ## Implementation Details

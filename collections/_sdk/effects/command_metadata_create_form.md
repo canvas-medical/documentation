@@ -5,71 +5,40 @@ excerpt: "Effect for dynamically displaying additional fields on a command"
 hidden: false
 ---
 
-## Overview
-
 The `CommandMetadataCreateFormEffect` allows developers to dynamically display additional fields with a command in a note. The values entered in these fields are stored as [command metadata](/sdk/data-command/#commandmetadata) against the target `command_uuid`.
 
-The effect is returned from a handler that responds to the `COMMAND__FORM__GET_ADDITIONAL_FIELDS` event.
+Build a `CommandMetadataCreateFormEffect` with the [form fields](#formfield) to show, then return its `apply()` from a `COMMAND__FORM__GET_ADDITIONAL_FIELDS` handler.
 
-```python
-from canvas_sdk.effects.command_metadata import (
-    CommandMetadataCreateFormEffect,
-    FormField,
-    InputType,
-)
+## Methods
 
-CommandMetadataCreateFormEffect(
-    command_uuid="command-uuid",
-    form_fields=[
-        FormField(
-            key="reason",
-            label="Reason",
-            type=InputType.SELECT,
-            options=["Routine", "Follow-up", "Other"],
-        ),
-    ],
-)
-```
+### apply() → Effect
 
-## Structure
+Displays the form fields with the command.
 
-### **FormField**
-
-A FormField consists of the following properties:
-
-#### Attributes
-
-| Attribute          | Type                 | Description                                                                                                                                                                                        |
-|--------------------|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `key`              | `str`                | unique identifier of the field - command metadata key                                                                                                                                              |
-| `label`            | `str`                | the label that will be displayed on the field                                                                                                                                                      |
-| `type`             | `InputType`          | the type of the input - TEXT, SELECT, DATE.                                                                                                                                                        |
-| `required`         | `bool`               | if the input is required.                                                                                                                                                                          |
-| `editable`         | `bool`               | if the input can be editabled.                                                                                                                                                                     |
-| `options`          | `list[str]`          | possible options for when the input type is set to "SELECT”                                                                                                                                        |
-| `value`            | `str`                | default value used only when no CommandMetadata row exists for this key. If the user has previously saved a value (including a cleared/empty value) the stored row wins and this field is ignored. |
-
-
-### **CommandMetadataCreateFormEffect**
-
-A CommandMetadataCreateFormEffect consists of the following properties:
-
-#### Attributes
-
-| Attribute          | Type              | Description                                                       |
-|--------------------|-------------------|-------------------------------------------------------------------|
-| `command_uuid`     | `str`             | the UUID of the command these fields should be rendered on.       |
-| `form_fields`      | `list[FormField]` | list of fields.                                                   |
-
-## Validation
-
-The effect validates inputs before it is applied:
-
-- `command_uuid` is required.
+- `command_uuid` and `form_fields` are required.
 - `options` may only be set on fields whose `type` is `InputType.SELECT`; providing `options` on a `TEXT` or `DATE` field raises a validation error.
 - Every `key` must be unique across `form_fields`. Duplicates raise a validation error per duplicated key.
 
-## Example Usage
+## Attributes
+
+| Attribute      | Type                                | Description                                                 | Required |
+|----------------|-------------------------------------|-------------------------------------------------------------|----------|
+| `command_uuid` | `str`                               | The id of the [command](/sdk/data-command/) these fields should be rendered on. | Yes      |
+| `form_fields`  | `list[`[`FormField`](#formfield)`]` | List of fields.                                             | Yes      |
+
+## FormField
+
+| Attribute  | Type        | Description                                                  |
+|------------|-------------|--------------------------------------------------------------|
+| `key`      | `str`       | Unique identifier of the field; the command metadata key.    |
+| `label`    | `str`       | The label displayed on the field.                            |
+| `type`     | `InputType` | The type of the input: `TEXT`, `SELECT`, or `DATE`. Defaults to `TEXT`. |
+| `required` | `bool`      | Whether the input is required. Defaults to `False`.          |
+| `editable` | `bool`      | Whether the input can be edited. Defaults to `True`.         |
+| `options`  | `list[str]` | Possible options when the input type is `SELECT`. Only allowed on `SELECT` fields. |
+| `value`    | `str`       | Default value for the field. See [Default values](#default-values). |
+
+## Example
 
 The following handler declares two extra fields on every plan command when the platform requests additional fields for it:
 
@@ -115,6 +84,12 @@ class PlanCommandAdditionalFields(BaseHandler):
 
 Once the user fills out these fields, their values are persisted as command metadata and can be read back through the SDK [command metadata](/sdk/data-command/#commandmetadata) table.
 
+## Default values
+
+Set `value` on a `FormField` to give the field a default. When a command is originated, Canvas sends your handler a `COMMAND__FORM__GET_ADDITIONAL_FIELDS` event with the `purpose` `"form"` and saves each non-empty `value` in its response as command metadata for that key. The save happens before Canvas sends the `POST_COMMAND_ORIGINATE` event, so a handler for that event can read the defaults as [CommandMetadata](/sdk/data-command/#commandmetadata).
+
+Once a key has a stored row, the stored value wins and `value` is ignored. This includes a value the user saves, even a cleared or empty one. If two plugins declare a default for the same key, Canvas saves only the first one it receives.
+
 ## Rendering on the printed note
 
 The same `COMMAND__FORM__GET_ADDITIONAL_FIELDS` event fires when a command is rendered for printing (single-command print URL or full note printout). The platform uses the response to label and order the fields shown beneath each command in the printed output.
@@ -122,7 +97,7 @@ The same `COMMAND__FORM__GET_ADDITIONAL_FIELDS` event fires when a command is re
 Two things differ from the chart-form render path:
 
 - **Values come from stored command metadata, not from `FormField.value`.** The platform pairs each field declared in your effect with the matching `CommandMetadata` row by `key`. Whatever value is on `FormField` is ignored during print rendering. You do not need to populate `value` for print.
-- **Fields with no stored value or a blank value are skipped.** Only fields the user actually filled in will appear in the printout.
+- **Fields with no stored value or a blank value are skipped.** Only fields with a stored value appear in the printout, including [defaults](#default-values) saved when the command was originated.
 - **Fields you do not declare are hidden.** A `CommandMetadata` row whose `key` is not in your response will not print, even if it exists in the database. This matches the chart UI: removing or renaming a key in your effect makes the prior data invisible.
 
 ### Branching on `purpose`

@@ -41,6 +41,19 @@ And you can also access all of the Business Lines under a given Organization:
 ['New Patients that love cheese', 'Spanish Speaking Patients', 'One Medical']
 ```
 
+## Accessing the logo
+
+The `logo_url` property returns a presigned S3 URL for the business line's logo image, or `None` when no logo is set. Use it to brand plugin output, such as a patient portal page or a generated document, with the logo configured in Canvas. The URL is valid for one hour, so generate it when you need it rather than storing it.
+
+```python
+from canvas_sdk.v1.data import Patient
+
+patient = Patient.objects.get(id="aebe4d3f5d18410388dc69c4b5169fc3")
+
+# Presigned S3 URL to the logo image, or None if no logo is set
+logo_url = patient.business_line.logo_url if patient.business_line else None
+```
+
 ## Filtering
 
 The `filter` method can be used to filter by desired attributes. The following examples show commonly used operations to filter Business Line data:
@@ -63,6 +76,8 @@ The `filter` method can be used to filter by desired attributes. The following e
 | ------------ | --------------------------------------- |
 | id           | UUID                                    |
 | dbid         | Integer                                 |
+| created      | DateTime                                |
+| modified     | DateTime                                |
 | name         | String                                  |
 | description  | String                                  |
 | area_code    | String                                  |
@@ -70,7 +85,49 @@ The `filter` method can be used to filter by desired attributes. The following e
 | active       | Boolean                                 |
 | state        | [BusinessLineState](#businesslinestate) |
 | organization | [Organization](/sdk/data-organization)  |
+| logo         | File (S3 key)                           |
+| logo_url     | String (computed)                       |
 | patients     | QuerySet[[Patient](/sdk/data-patient/#patient)] |
+| settings     | QuerySet[[BusinessLineSetting](#businesslinesetting)] |
+
+### BusinessLineSetting
+
+A business line's own settings, which Canvas uses for the business line's patients. Each setting has a `name` and a JSON `value`:
+
+| Name                               | Value                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `appointmentReminders`             | A reminder schedule, in the same shape as the [organization's](/sdk/data-organization/#organizationsetting). |
+| `appointmentReminderCustomization` | The text Canvas adds to reminder messages, in the same shape as the [organization's](/sdk/data-organization/#organizationsetting). |
+| `phoneNumber`                      | The phone number Canvas sends the business line's patients text messages from, such as appointment reminders, as a string. Canvas assigns it when the business line is created with an area code. |
+
+Canvas uses a business line's `appointmentReminderCustomization` or `phoneNumber` for a patient when all of these are true:
+
+- Business lines are enabled on the instance.
+- The business line is active.
+- The patient belongs to the business line.
+- The business line's value isn't empty.
+
+Otherwise, Canvas uses the instance-wide value, such as the organization's `appointmentReminderCustomization`. The reminder schedule always comes from the organization's `appointmentReminders`.
+
+```python
+from canvas_sdk.v1.data import Patient
+
+patient = Patient.objects.get(id="aebe4d3f5d18410388dc69c4b5169fc3")
+
+if patient.business_line:
+    customization = patient.business_line.settings.filter(
+        name="appointmentReminderCustomization"
+    ).first()
+```
+
+| Field Name    | Type                          |
+| ------------- | ----------------------------- |
+| dbid          | Integer                       |
+| created       | DateTime                      |
+| modified      | DateTime                      |
+| business_line | [BusinessLine](#businessline) |
+| name          | String                        |
+| value         | JSON                          |
 
 ## Enumeration types
 

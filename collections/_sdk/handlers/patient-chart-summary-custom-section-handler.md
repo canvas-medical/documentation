@@ -16,7 +16,7 @@ To implement a custom section you need two things:
 1. A `PatientChartSummaryConfiguration` handler that includes the section in the layout.
 2. A `PatientChartSummaryCustomSectionHandler` subclass that returns the section content.
 
-Both handlers must be registered in `CANVAS_MANIFEST.json`.
+Both handlers must be registered in [`CANVAS_MANIFEST.json`](/sdk/canvas_manifest/#handlers).
 
 ## Creating a Custom Section Handler
 
@@ -59,6 +59,10 @@ class MySectionHandler(PatientChartSummaryCustomSectionHandler):
 
 - **`handle()`**
   Called when Canvas requests the content for this section. Must return a list containing a single [`PatientChartSummaryCustomSection`](/sdk/patient-chart-summary-custom-section-effect/) effect.
+
+### Section height
+
+Each section starts 200 pixels tall. To fit the section to its content, have the section's HTML send a `RESIZE` message with its height. See [Frame height](/sdk/patient-chart-summary-custom-section-effect/#frame-height).
 
 ## Configuring Chart Summary Sections
 

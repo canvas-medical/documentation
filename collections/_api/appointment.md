@@ -150,15 +150,17 @@ sections:
               There are a few things to note with this attribute: <br><br>
 
                 1.If the `appointmentType` attribute is omitted from the body completely, the note type that has `Is default appointment type` will be used (usually Office Visit if unchanged)<br><br>
-                2.If the code / system pair does not exist, you will see a 422 error status with error message `Appointment Type does not exist with code: {code} and system: {system}` <br><br>
-                3.If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable`.
+                2.If the code / system pair does not exist, you will see a 422 error status with error message `Note type not found for code {code} and system {system}.` The pair must match the note type's Code and System exactly, including case. The request's system must be `INTERNAL` or `http://snomed.info/sct`, so a note type saved with System `internal` (lowercase) can't be booked. To book it, change its System to `INTERNAL` in Event and Note Types settings. Code and System must be a unique pair among active note types, so if another active note type already uses `INTERNAL` with the same Code, the change fails until one of them has a different Code. <br><br>
+                3.If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable.` <br><br>
+                4.The note type's `Is Active` setting is not checked. An inactive note type that is still marked `Is Scheduleable` can be booked. To stop the API from booking a note type, turn off `Is Scheduleable`.
             update_description: >-
               There are a few things to note with this attribute: <br><br>
 
                 1. If the `appointmentType` is an Other Event that does not require a patient, you must provide the `appointmentType` in the upload payload to pass validation. <br><br>
                 2. For all appointments that require a patient, if the `appointmentType` attribute is omitted from the body completely on an update, the note type will stay as it already is in Canvas.<br><br>
-                3. If the code / system pair does not exist, you will see a 422 error status with error message `Appointment Type does not exist with code: {code} and system: {system}` <br><br>
-                4. If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable`.
+                3. If the code / system pair does not exist, you will see a 422 error status with error message `Note type not found for code {code} and system {system}.` The pair must match the note type's Code and System exactly, including case. <br><br>
+                4. If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable.` <br><br>
+                5. The note type's `Is Active` setting is not checked, so an inactive note type that is still `Is Scheduleable` is accepted.
             attributes:
               - name: coding
                 type: array[json]
@@ -326,9 +328,10 @@ sections:
           - name: date
             type: string
             description: Filter by start time. See [Date Filtering](/api/date-filtering) for more information.
+          # sources: discussions #1123, #653
           - name: status
             type: string
-            description: The status of the appointment.
+            description: The status of the appointment. Accepts one value per request, so a comma-separated list of statuses is not supported. To retrieve appointments across several statuses, make one request per status and combine the results.
             search_options:
               - value: proposed
               - value: pending
@@ -352,7 +355,7 @@ sections:
         create:
           description: Create an **Appointment**<br><br>
             It is recommended to utilize the [FHIR Slot Search](/api/slot#search) to find appointment times for a specific practitioner.<br><br>
-            **Prevent Double Booking** By default, Canvas does not prevent appointments from being created if there is already an existing appointment for that provider. However, Canvas has a config setting to disable double booking. If double booking is not allowed and the Appointment Create or Appointment Update request is trying to book an appointment for a given Provider that already has a scheduled appointment at that time, you will see a 422 error status with the following error message returned `This appointment time is no longer available.`
+            **Prevent Double Booking** By default, Canvas does not prevent appointments from being created if there is already an existing appointment for that provider. However, Canvas has a config setting to disable double booking. If double booking is not allowed and the Appointment Create or Appointment Update request is trying to book an appointment for a given Provider that already has a scheduled appointment at that time, you will see a 422 error status with the following error message returned `This appointment time is no longer available.` On instances in the [Google Calendar Sync beta](/product-updates/google-calendar-sync/), busy time from a provider's connected Google calendars counts as a scheduled appointment for this check. That busy time is not an Appointment, so it is not returned by Appointment search.
           responses: [201, 400, 401, 403, 405, 422]
           example_request: appointment-create-request
           example_response: appointment-create-response
