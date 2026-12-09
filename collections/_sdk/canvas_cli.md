@@ -280,7 +280,7 @@ $ canvas deploy --plugin [PUBLISHER/]NAME [--plugin ...] --ref REF [OPTIONS]
 
 - `--plugin TEXT`: A released plugin to deploy, written `[<publisher>/]<name>@<version>`, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. With `--ref`, write each one as `[<publisher>/]<name>`, with no version, and every `--plugin` deploys at that ref. Takes no `PLUGIN_DIR`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together) and [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref).
 - `--instance TEXT`: Instance slug to deploy to, repeatable. Without it, `deploy` targets the only instance you can deploy to, and otherwise lists the choices.
-- `--ref TEXT`: Deploy a pushed branch, tag or commit as-is, without pushing. With `--plugin`, every named plugin deploys at this ref. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
+- `--ref TEXT`: Deploy a pushed branch, tag or full commit SHA as-is, without pushing. With `--plugin`, every named plugin deploys at this ref. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
 - `--no-push`: Deploy the pushed `main` as-is, without pushing.
 - `--push-only`: Push HEAD to `main`, or to the `--branch` branch, without deploying it to any instance, so the plugin's code and its [catalog listing](/sdk/canvas_manifest/#catalog) are updated on Canvas Platform. Takes no `--instance`, `--ref` or `--no-push`.
 - `--branch TEXT`: Push HEAD to this branch on Canvas Platform instead of `main` and deploy that commit. Canvas Platform deploys a commit that isn't on `main` only to your organization's [test instances](/guides/designating-test-instances/). Refuses `main` and the plugin's default branch. Works with `--push-only` and `--snapshot`, and takes no `--ref` or `--no-push`.
@@ -391,7 +391,7 @@ When a deployment would leave the plugins on an instance pinning different versi
 
 #### Deploying several plugins at one ref
 
-`canvas deploy --plugin` with `--ref` deploys several plugins at a branch, tag or commit they share, in one deployment. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
+`canvas deploy --plugin` with `--ref` deploys several plugins at a ref they share, a branch, tag or full commit SHA, in one deployment. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
 
 ```console
 $ canvas deploy plugins/acme__intake --snapshot --push-only
