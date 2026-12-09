@@ -378,6 +378,16 @@ if sign_event:
     signed_by = sign_event.originator  # CanvasUser who signed
 ```
 
+#### Locked versus signed when counting finalized notes
+
+When an export or report has to decide which notes count as signed, keep these points in mind:
+
+- **Whether a note can be signed depends on its note type version.** Read [`is_sig_required`](/sdk/data-note/#notetype) from `note.note_type_version`, not from the current version of the note type.
+- **Locked isn't signed.** Count notes whose current state is `SGN`, or notes with an `SGN` event after their latest `LKD` event. Don't count `SGN` events: an amended note keeps its earlier `SGN` event, and one note can have several.
+- **Discharge records several events.** Discharging an inpatient note records `DSC` (Discharged), then `LKD`, then `SGN` when the note type version requires a signature.
+- **The "Sign Note" label records a lock.** With `RESTRICT_NOTE_SIGNING_TO_PROVIDER` on, the UI labels the Lock action "Sign Note". That action records `LKD`, not `SGN`.
+- **Older notes can differ.** Notes finalized before the Signed state existed may end at `LKD` with no way to sign them. On some instances, `SGN` events were backfilled from earlier locks. To find out how your instance's history was handled, [contact Canvas Support](https://canvas-medical.help.usepylon.com/).
+
 {% include alert.html type="info" content="The PDF reached here through <code>DocumentReference</code> (<code>document_url</code>) is one of the consumer-read copies described under <a href=\"/sdk/data-note/#notestatechangeevent\">NoteStateChangeEvent</a>. On an instance with the exclusion setting enabled, the PDF omits entered-in-error commands — see that section." %}
 
 ### Find all open notes

@@ -2909,6 +2909,10 @@ RefillCommand(
 | `allergy_id` | _string_ | `true`   | The id of the [AllergyIntolerance](/sdk/data-allergy-intolerance/#allergyintolerance) to remove. Must be an allergy already recorded on that patient's chart.        |
 | `narrative`  | _string_ | `false`  | Additional context or narrative for the removal (max length: 512 characters). |
 
+Committing this command takes the allergy off the patient's chart. Each removal is recorded as a [RemoveAllergyEvent](/sdk/data-remove-allergy-event/#removeallergyevent). The commit checks `allergy_id` again. If the allergy was removed in another note or entered in error after it was picked, the commit fails. The error is `Select one of this patient's active allergies to remove.`, and the command stays uncommitted.
+
+Entering this command in error puts the allergy back on the patient's chart, unless another committed Remove Allergy of the same allergy still stands.
+
 **Example**:
 
 ```python
