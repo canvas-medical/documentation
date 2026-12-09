@@ -262,13 +262,14 @@ $ canvas init [OPTIONS] [PLUGIN_TYPE]
 
 ### `canvas deploy`
 
-Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy released versions of one or more plugins in one deployment instead, without a plugin folder or a push.
+Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy one or more plugins already on Canvas Platform in one deployment instead, without a plugin folder or a push. They deploy at released versions, or with `--ref` at a branch, tag or commit they share.
 
 **Usage**:
 
 ```console
 $ canvas deploy [OPTIONS] PLUGIN_DIR
 $ canvas deploy --plugin [PUBLISHER/]NAME@VERSION [--plugin ...] [OPTIONS]
+$ canvas deploy --plugin [PUBLISHER/]NAME [--plugin ...] --ref REF [OPTIONS]
 ```
 
 **Arguments**:
@@ -277,9 +278,9 @@ $ canvas deploy --plugin [PUBLISHER/]NAME@VERSION [--plugin ...] [OPTIONS]
 
 **Options**:
 
-- `--plugin TEXT`: A released plugin to deploy, written `[<publisher>/]<name>@<version>`, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. Takes no `PLUGIN_DIR`, `--ref`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together).
+- `--plugin TEXT`: A released plugin to deploy, written `[<publisher>/]<name>@<version>`, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. With `--ref`, write each one as `[<publisher>/]<name>`, with no version, and every `--plugin` deploys at that ref. Takes no `PLUGIN_DIR`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together) and [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref).
 - `--instance TEXT`: Instance slug to deploy to, repeatable. Without it, `deploy` targets the only instance you can deploy to, and otherwise lists the choices.
-- `--ref TEXT`: Deploy a pushed branch, tag or commit as-is, without pushing. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
+- `--ref TEXT`: Deploy a pushed branch, tag or commit as-is, without pushing. With `--plugin`, every named plugin deploys at this ref. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
 - `--no-push`: Deploy the pushed `main` as-is, without pushing.
 - `--push-only`: Push HEAD to `main`, or to the `--branch` branch, without deploying it to any instance, so the plugin's code and its [catalog listing](/sdk/canvas_manifest/#catalog) are updated on Canvas Platform. Takes no `--instance`, `--ref` or `--no-push`.
 - `--branch TEXT`: Push HEAD to this branch on Canvas Platform instead of `main` and deploy that commit. Canvas Platform deploys a commit that isn't on `main` only to your organization's [test instances](/guides/designating-test-instances/). Refuses `main` and the plugin's default branch. Works with `--push-only` and `--snapshot`, and takes no `--ref` or `--no-push`.
@@ -387,6 +388,20 @@ Use it when plugins have to change at the same time. For example, when two plugi
 `--plugin` is also how you deploy a plugin another organization publishes. Name its publisher, such as `--plugin canvas-medical/scribe_core@2.0.0`.
 
 When a deployment would leave the plugins on an instance pinning different versions of a dependency, Canvas Platform refuses it and names the plugins. If each plugin in the way has a release that fits, the refusal ends with the `canvas deploy --plugin ...` command that deploys them together, and `deploy` prints it as an error. For a deploy of one plugin at a terminal, `deploy` then asks `Deploy them together? [y/N]`. Answer `y` to send the same deployment again, with the plugin at the commit or version you named it at and the plugins in the way added at those releases. Under `--yes`, without a terminal, for a deploy that names several `--plugin`, or if you answer `n`, nothing is deployed; run the printed command to deploy them together.
+
+#### Deploying several plugins at one ref
+
+`canvas deploy --plugin` with `--ref` deploys several plugins at a branch, tag or commit they share, in one deployment. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
+
+```console
+$ canvas deploy plugins/acme__intake --snapshot --push-only
+$ canvas deploy plugins/acme__billing --snapshot --push-only
+$ canvas deploy --plugin acme__intake --plugin acme__billing --ref main --instance acme-staging
+```
+
+With `--ref`, name each plugin as `[<publisher>/]<name>`, such as `canvas-medical/scribe_core`, with no version. Canvas Platform deploys each plugin's commit at that ref. A `--plugin` that names a version is refused before anything is sent; leave out `--ref` to deploy released versions instead.
+
+To change variables in the same deployment, store them first with [`canvas config set --no-deploy`](#canvas-config-set). The deploy carries the stored values forward for the keys each revision declares.
 
 **Plugin repository layout**
 
@@ -939,6 +954,8 @@ Set (or update) one or more plugin variables. Pass one or more `KEY=value` pairs
 
 For a plugin Canvas Platform manages, the values are stored in Canvas Platform and a configure deployment brings them to the running plugin on each `--instance`. Without `--instance`, the only instance the plugin is installed on that you can configure is targeted. Values are kept per instance, and a later `canvas deploy` carries them forward for the keys that revision declares; see [Waiting for the outcome](#canvas-deploy).
 
+With `--no-deploy`, the values are stored in Canvas Platform and no configure deployment starts, so they reach the running plugin on its next deploy. Use it to change variables for several plugins and bring the changes out in one deployment, as in [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref). `--no-deploy` works only for a plugin Canvas Platform manages.
+
 For a plugin Canvas Platform does not manage, once you're signed out (see [Which plugins go through Canvas Platform](#which-plugins-go-through-canvas-platform)), the values are written to the instance directly with `credentials.ini` (deprecated; see [Instance API credentials](#instance-api-credentials-credentialsini-deprecated)).
 
 **Usage**:
@@ -978,6 +995,7 @@ $ canvas config set acme__my_plugin $'REDIRECT_ALLOWLIST_INTERNAL=/panel\n/patie
 - `--secret KEY=VALUE`: Set a sensitive value for a key no revision of the manifest declares, repeatable
 - `--variable KEY=VALUE`: Set a non-sensitive value for a key no revision of the manifest declares, repeatable
 - `--host TEXT`: Canvas instance to connect to, for a plugin Canvas Platform does not manage
+- `--no-deploy`: Store the values in Canvas Platform without starting a configure deployment. They apply on the plugin's next deploy. Only for a plugin Canvas Platform manages
 - `--help`: Show this message and exit.
 
 > Whether each value is treated as sensitive is determined by the plugin's `CANVAS_MANIFEST.json` (`variables: [{name, sensitive}]`) — `canvas config set` does not change the sensitive flag of a declared variable.
