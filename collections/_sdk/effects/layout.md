@@ -292,6 +292,7 @@ Values in the `PatientNoteHeaderDropdownConfiguration.Items` enum are:
 | FAX_NOTE                  | Fax the note to an external recipient                                      |
 | FAX_EVENT_HISTORY         | View fax event history for the note                                        |
 | MOVE_COMMANDS             | Move commands from this note to another note                               |
+| CHANGE_NOTE_TYPE          | Change the note's [note type](/sdk/effect-notes/#change-a-notes-type)     |
 
 <br/>
 <br/>
