@@ -889,7 +889,11 @@ Reschedules an existing appointment by creating a new appointment and cancelling
 
 **Note**: At least one field (besides `instance_id`) must be modified. `patient_id` cannot be updated after creation.
 
-`reschedule()` works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
+`reschedule()` works only while the appointment's note is in the `BOOKED`, `REVERTED`, or `SCHEDULING` [state](/sdk/data-note/#notestates). In any other state, such as `CANCELLED`, `NOSHOW`, or `LOCKED`, `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are. To book a cancelled or no-show visit again, [revert](#revert-appointment) the appointment first, then reschedule it.
+
+`reschedule()` accepts only the note's current appointment, which is the appointment most recently created on the note, such as the one the latest reschedule made. For an appointment that has already been rescheduled, `reschedule()` raises a `ValidationError` that names the current appointment's ID. Reschedule that appointment instead.
+
+`reschedule()` also works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
 
 To change the time of a checked-in visit, set `datetime_of_service` with [`Note.update()`](#update-note). It makes the same change as **Change date of service** in the note's menu, and moves the appointment's start time and the note's date of service together.
 
@@ -945,7 +949,7 @@ class MyHandler(BaseHandler):
 
 `revert() → Effect`
 
-Reverts a booked or checked-in appointment back to a state where it can be checked in, cancelled, rescheduled, or marked as no-show.
+Reverts a cancelled, no-show, or checked-in appointment. The appointment's note returns to the `REVERTED` state, where the appointment can be checked in, cancelled, rescheduled, or marked as no-show.
 
 #### Attributes
 

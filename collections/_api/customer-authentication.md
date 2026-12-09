@@ -81,10 +81,10 @@ Open the following URL in the user's browser:
   echo -n '{"patient":"PATIENT_KEY_HERE"}' | base64
   # Result: eyJwYXRpZW50IjoiUEFUSUVOVF9LRVlfSEVSRSJ9
 
-  # Or with an empty patient (if no specific patient context is needed,
+  # Or with no patient (if no specific patient context is needed,
   # or the token must call staff APIs such as the Note API)
-  echo -n '{"patient":""}' | base64
-  # Result: eyJwYXRpZW50IjoiIn0=
+  echo -n '{}' | base64
+  # Result: e30=
   ```
 
 - **URL-encode special characters in scopes:** Scopes like `user/*.read` contain `/` which must be encoded as `%2F` in the URL. For example: `scope=user%2F*.read%20user%2F*.write`
@@ -94,7 +94,7 @@ Open the following URL in the user's browser:
 **Example authorize URL:**
 
 ```text
-{YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=eyJwYXRpZW50IjoiIn0=
+{YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=e30=
 ```
 
 After the user clicks **Authorize**, they are redirected to your `redirect_uri` with a `code` parameter:
@@ -139,8 +139,7 @@ curl --request POST '{YOUR_CANVAS_EHR_INSTANCE}/auth/token/' \
   "expires_in": 36000,
   "token_type": "Bearer",
   "scope": "user/*.read user/*.write",
-  "refresh_token": "A_REFRESH_TOKEN",
-  "patient": ""
+  "refresh_token": "A_REFRESH_TOKEN"
 }
 ```
 

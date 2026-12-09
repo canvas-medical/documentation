@@ -2108,10 +2108,30 @@ Writes a new prescription for a medication the patient is not already on, and ca
 - A pharmacy must be specified on the command before it can be sent.
 - The command must be committed/signed before it can be sent electronically.
 - The prescriber must have an SPI (Surescripts Prescriber Identifier) number on file, or the send is restricted with `eRx unavailable, prescriber missing SPI number`. SPI is a send requirement only: a prescriber without one can still review and sign the prescription.
-- For a controlled substance, the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
-- For a controlled substance (a medication with a DEA schedule), the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- For a controlled substance (a medication with a DEA schedule), the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
+- For a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- `send()` from a plugin refuses a controlled substance with `Controlled substances can't be automatically sent.`, even when the prescriber and patient pass the two checks above. A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
 
-These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well, and in the Canvas UI as well as through the SDK — in the UI a restricted prescription offers no send action at all.
+These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well. All of them except the plugin refusal of controlled substances apply in the Canvas UI as well as through the SDK. In the UI, a restricted prescription offers no send action at all.
+
+<a id="resending-a-prescription"></a>
+**Resending a prescription that failed to send:** Call [`send()`](#send) again on a Prescribe, Refill, or AdjustPrescription command whose [prescription](/sdk/data-prescription/#prescription) has the `error` [status](/sdk/data-prescription/#prescriptionstatus). The resend works when the prescription failed for a reason a second attempt can fix. A plugin can use this to resend prescriptions that failed during a Surescripts or network outage. A resend is accepted after these failures, where Surescripts never accepted the prescription and nothing on it needs to change:
+
+- Surescripts returned error 600 or 602 when Canvas sent the prescription.
+- The e-prescribing gateway returned HTTP 503.
+- Canvas couldn't connect to the e-prescribing gateway.
+- Surescripts couldn't match Canvas's certificate to an account.
+
+Any other error makes the resend fail with a validation error, and the prescription keeps its `error` status. Some of those errors need a change to the prescription before it can go out. Others, such as a timeout or an error Surescripts reported after accepting the prescription, mean the pharmacy may already have it. A resend could then send the patient a duplicate.
+
+The electronic prescribing validations above still apply to a resend, so a plugin can't resend a controlled substance. When a resend succeeds, Canvas clears the prescription's `error_message`.
+
+**Sending a prescription twice:** A plugin that submits a prescription twice doesn't send it twice. Before sending, Canvas moves the prescription to the `pending` [status](/sdk/data-prescription/#prescriptionstatus), so only one of two overlapping sends goes out. A second `send()` fails in one of two ways:
+
+- When it overlaps the first send, it fails with the validation error `This prescription is already being sent.`
+- When it arrives after the prescription has left the `open` and `error` statuses, it fails with `Command cannot be sent.`
+
+Both apply to the first send of an open prescription as well as to a resend.
 
 **Overriding the prescriber address:** By default, the prescriber address transmitted on the prescription is derived from the prescriber's primary practice location. For workflows where a provider works across multiple offices — for example white bagging, where the medication ships to the office where the patient is being seen — pass a `practice_location_override` to [`send()`](#send) to use a specific practice location's address instead:
 
