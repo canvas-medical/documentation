@@ -29887,6 +29887,34 @@ This `user` context is available in an `ActionButton`'s `visible()` and `handle(
   </tbody>
 </table>
 
+### Note Header Assignee
+
+<a id="patient_note_header_assignee__post_search"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">PATIENT_NOTE_HEADER_ASSIGNEE__POST_SEARCH</th></tr>
+    <tr><td colspan="2">Occurs when a note header's "Assigned to" dropdown loads its staff and teams. Respond with a <a href='/sdk/layout-effect/#note-header-assignee-options'>NoteHeaderAssigneeOptions</a> effect to reorder or hide them. <code>results</code> lists all teams, sorted by name, then all active staff, sorted by last and first name. <code>note_id</code> is the <a href='/sdk/data-note/'>Note</a>'s <code>dbid</code>, or <code>null</code>.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": patient_id
+"type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
+      <td><pre>"user":
+    "type": "Staff"
+    "id": staff_id
+"note_id": int or null
+"results": list of:
+    "id": staff_id or team_id
+    "type": "staff" or "team"
+    "label": str</pre></td>
+    </tr>
+  </tbody>
+</table>
+
 ### Note Footer Configuration
 
 <table>
