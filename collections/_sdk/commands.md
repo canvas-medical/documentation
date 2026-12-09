@@ -1061,9 +1061,9 @@ Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadat
 `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands
 already in a note keep working when the setting is turned on or off.
 
-The setting also changes what clinicians see in a note. Diagnose leaves the note's command menu,
-whatever the instance's command settings say. A saved automation that adds a Diagnose adds an Assess
-instead.
+The setting also changes what clinicians see in a note. When Assess is turned on in the instance's
+command settings, Diagnose leaves the note's command menu, even if Diagnose is turned on there too.
+A saved automation that adds a Diagnose adds an Assess instead.
 
 **Command-specific parameters**:
 
