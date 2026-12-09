@@ -9717,9 +9717,21 @@ Writes a new prescription for a medication the patient is not already on, and ca
   - A pharmacy must be specified on the command before it can be sent.
   - The command must be committed/signed before it can be sent electronically.
   - The prescriber must have an SPI (Surescripts Prescriber Identifier) number on file, or the send is restricted with `eRx unavailable, prescriber missing SPI number`. SPI is a send requirement only: a prescriber without one can still review and sign the prescription.
-  - For a controlled substance, the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
-  - For a controlled substance (a medication with a DEA schedule), the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
-These validations apply to Refill and AdjustPrescription as well, and in the Canvas UI as well as through the SDK — in the UI a restricted prescription offers no send action at all.
+  - For a controlled substance (a medication with a DEA schedule), the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
+  - For a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+  - `send()` from a plugin refuses a controlled substance with `Controlled substances can't be automatically sent.`, even when the prescriber and patient pass the two checks above. A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
+These validations apply to Refill and AdjustPrescription as well. All of them except the plugin refusal of controlled substances apply in the Canvas UI as well as through the SDK. In the UI, a restricted prescription offers no send action at all.
+**Resending a prescription that failed to send:** Call `send()` again on a Prescribe, Refill, or AdjustPrescription command whose [prescription](/sdk/data-prescription/#prescription) has the `error` [status](/sdk/data-prescription/#prescriptionstatus). The resend works when the prescription failed for a reason a second attempt can fix. A plugin can use this to resend prescriptions that failed during a Surescripts or network outage. A resend is accepted after these failures, where Surescripts never accepted the prescription and nothing on it needs to change:
+  - Surescripts returned error 600 or 602 when Canvas sent the prescription.
+  - The e-prescribing gateway returned HTTP 503.
+  - Canvas couldn't connect to the e-prescribing gateway.
+  - Surescripts couldn't match Canvas's certificate to an account.
+Any other error makes the resend fail with a validation error, and the prescription keeps its `error` status. Some of those errors need a change to the prescription before it can go out. Others, such as a timeout or an error Surescripts reported after accepting the prescription, mean the pharmacy may already have it. A resend could then send the patient a duplicate.
+The electronic prescribing validations above still apply to a resend, so a plugin can't resend a controlled substance. When a resend succeeds, Canvas clears the prescription's `error_message`.
+**Sending a prescription twice:** A plugin that submits a prescription twice doesn't send it twice. Before sending, Canvas moves the prescription to the `pending` [status](/sdk/data-prescription/#prescriptionstatus), so only one of two overlapping sends goes out. A second `send()` fails in one of two ways:
+  - When it overlaps the first send, it fails with the validation error `This prescription is already being sent.`
+  - When it arrives after the prescription has left the `open` and `error` statuses, it fails with `Command cannot be sent.`
+Both apply to the first send of an open prescription as well as to a resend.
 **Overriding the prescriber address:** By default, the prescriber address transmitted on the prescription is derived from the prescriber's primary practice location. For workflows where a provider works across multiple offices — for example white bagging, where the medication ships to the office where the patient is being seen — pass a `practice_location_override` to `send()` to use a specific practice location's address instead:
     ```python
     from canvas_sdk.commands import PrescribeCommand
@@ -25481,6 +25493,18 @@ Specify an attribute with `filter` to filter by that attribute:
     questionnaires = Questionnaire.objects.filter(name="Tobacco")
     interviews = Interview.objects.filter(progress_status="F")
     ```
+###  By the plugin that created it 
+`plugin_name` holds the name of the plugin that created a questionnaire version, and is an empty string when no plugin did. Canvas sets it when a plugin installs a questionnaire from its [manifest](/sdk/effect-questionnaires/#manifest-yaml-template) or publishes one with the [CreateQuestionnaire](/sdk/effect-questionnaires/#createquestionnaire-effect) effect. A version that replaces another through any other route, such as an edit in the Questionnaire Builder, keeps the `plugin_name` of the version it replaces. Each archived version keeps its own value.
+Use it to tell your plugin's questionnaires apart from other plugins' forms and from forms built in Canvas. To leave another plugin's forms out of a list, exclude its name. Questionnaires that no plugin created stay in the results:
+    ```python
+    from canvas_sdk.v1.data.questionnaire import Questionnaire
+    questionnaires = Questionnaire.objects.exclude(plugin_name__in=["other_plugin"])
+    ```
+For versions that existed before Canvas began recording `plugin_name`, Canvas filled in the value from each plugin's questionnaire configuration. These versions keep an empty value:
+  - Versions that a `CreateQuestionnaire` effect published.
+  - Versions from a plugin that was uninstalled by then.
+  - Versions created before the plugin was installed.
+  - Versions of a form that a Questionnaire Builder edit renamed.
 ###  By ValueSet 
 See [Value Sets](/sdk/data-value-sets/) for the library of built-in value sets and how to create your own.
 Filtering by ValueSet works a little differently. The `find` method on the model manager is used to perform `ValueSet` filtering:
@@ -25605,6 +25629,7 @@ search_tags | String
 questions | Question[]  
 use_in_shx | Boolean  
 carry_forward | String  
+plugin_name | String. See By the plugin that created it  
 interview_responses | InterviewQuestionResponse[]  
 item_groups | QuestionnaireItemGroup[]  
 questionnaire_results | QuestionnaireResult[]  
@@ -33375,7 +33400,9 @@ Attribute | Type | Description | Required
 `status` | `AppointmentProgressStatus` or `None` | Updated status | No  
 `external_identifiers` | `list[AppointmentIdentifier]` or `None` | Updated external identifiers | No  
 **Note** : At least one field (besides `instance_id`) must be modified. `patient_id` cannot be updated after creation.
-`reschedule()` works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
+`reschedule()` works only while the appointment's note is in the `BOOKED`, `REVERTED`, or `SCHEDULING` [state](/sdk/data-note/#notestates). In any other state, such as `CANCELLED`, `NOSHOW`, or `LOCKED`, `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are. To book a cancelled or no-show visit again, revert the appointment first, then reschedule it.
+`reschedule()` accepts only the note's current appointment, which is the appointment most recently created on the note, such as the one the latest reschedule made. For an appointment that has already been rescheduled, `reschedule()` raises a `ValidationError` that names the current appointment's ID. Reschedule that appointment instead.
+`reschedule()` also works only while the note's note type has the category Appointment. Checking the patient in changes the note to the visit's note type, such as an office or telehealth visit, whose category is Encounter. From then on the appointment can't be rescheduled: `reschedule()` raises a `ValidationError` and returns no effect, and the appointment and note stay as they are.
 To change the time of a checked-in visit, set `datetime_of_service` with `Note.update()`. It makes the same change as **Change date of service** in the note's menu, and moves the appointment's start time and the note's date of service together.
 Rescheduling adds a `BKD` (Booked) entry to the appointment note's [state history](/sdk/data-note/#notestatechangeevent). The entry has the user who triggered the effect as its `originator`, or Canvas Bot if no user triggered it.
 ####  Example Usage 
@@ -33409,7 +33436,7 @@ Attribute | Type | Description | Required
     ```
 ###  Revert Appointment 
 `revert() → Effect`
-Reverts a booked or checked-in appointment back to a state where it can be checked in, cancelled, rescheduled, or marked as no-show.
+Reverts a cancelled, no-show, or checked-in appointment. The appointment's note returns to the `REVERTED` state, where the appointment can be checked in, cancelled, rescheduled, or marked as no-show.
 ####  Attributes 
 Attribute | Type | Description | Required  
 ---|---|---|---  
@@ -33949,6 +33976,104 @@ The route answers:
     delete = PatientIdentificationCard(card_id=card.dbid).delete()
     ```
 ----- END PAGE https://docs.canvasmedical.com/sdk/effect-patient-identification-card/
+
+
+----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-patient-messages/
+> **Warning:** **This feature must be enabled by Canvas.** Texting and emailing are off by default. Canvas turns them on once your organization signs an agreement covering messages sent through Canvas's Twilio and SendGrid accounts. To sign the agreement and turn on texting, emailing, or both for your instance, [contact Canvas Support](https://portal.usepylon.com/canvas-medical/forms/standard). Until a channel is on, these effects send nothing on it. 
+The patient message effects send a text or an email to a patient from Canvas. They go through the same Twilio account and email provider that Canvas uses for its own patient messages, such as appointment reminders. Use them when a plugin needs to reach a patient and you don't want to manage your own text or email provider credentials.
+You address the message to a patient, not to a phone number or email address. Canvas picks the recipient from the patient's [contact points](/sdk/data-patient/#patientcontactpoint).
+There are three effects:
+  - `SendPatientText` sends a text.
+  - `SendPatientEmail` sends an email.
+  - `SendPatientNotification` sends on each channel you request, text, email, or both, that the patient can receive.
+Build one of them and return its `apply()` from your handler, as the example shows.
+##  Turning on texting and emailing 
+Texting and emailing are each off by default. Contact Canvas support to turn on either channel for your instance. Until a channel is on, Canvas accepts the effect but sends nothing on that channel.
+Canvas turns a channel on once your organization signs an agreement covering messages sent through Canvas's Twilio and SendGrid accounts. Its conditions include:
+  - **No protected health information (PHI).** A message can't include a patient's diagnosis, medications, lab results, or treatment plan, or name the patient together with any health information. An appointment reminder with only the date, time, and clinic name is fine. Your plugin is responsible for keeping PHI out of the messages it sends.
+  - **Transactional messages only.** Send reminders, payment notices, and practice announcements, not marketing or bulk messages. Canvas may set sending limits for your instance.
+  - **Consent and anti-spam laws.** Messages follow laws such as CAN-SPAM and the TCPA, and recipients' opt-out requests, such as replying STOP, are honored.
+To send messages that contain PHI, use text and email providers that sign a Business Associate Agreement (BAA) with your organization. Call them from your plugin with your own credentials.
+##  Who receives the message 
+Canvas sends to the patient's top-ranked contact point (the lowest `rank`) for the channel that meets all of these conditions:
+  - `has_consent` is true.
+  - `last_verified` is set.
+  - `state` is active.
+  - `opted_out` is false.
+A phone contact point receives texts, and an email contact point receives emails. Texts come from the same number as Canvas's other automated patient texts. If a phone number can't take texts, such as an invalid number or a landline, Canvas texts the next phone contact point that qualifies.
+To verify a contact point first, use [Send Contact Verification](/sdk/effect-send-contact-verification/).
+##  When Canvas sends 
+  - Canvas sends after the effect's changes are saved. If applying the effects fails and nothing is saved, no message goes out.
+  - Canvas checks the patient and contact points again when it sends. A patient can reply STOP or withdraw consent after your handler built the effect. If the patient no longer has a contact point that qualifies on a channel, Canvas skips that channel.
+  - Each channel is sent on its own. A failure on one channel doesn't stop the other.
+  - If the text or email provider is temporarily unavailable, Canvas retries the send for about 30 minutes. It checks the patient's contact points again before each attempt.
+  - Canvas sends the same message from a plugin to the same patient on the same channel at most once an hour. It skips a repeat within that hour.
+##  Methods 
+###  apply() → Effect 
+Returns the effect for your handler to return. `apply()` raises a Pydantic `ValidationError` when the effect doesn't meet the requirements in What to send. It's a subclass of `ValueError`, so catch it with `except ValueError`.
+A successful `apply()` means Canvas accepted the message for sending, not that the patient received it. Canvas decides delivery when it sends, from these conditions at that time:
+  - Whether the channel is turned on for the instance.
+  - The instance's text and email provider setup.
+  - The patient's contact points.
+Canvas doesn't report the result of the send back to your plugin. It retries temporary failures itself, as When Canvas sends describes, so [`.set_async(max_retries=...)`](/sdk/effects/#async-execution) doesn't change retries for these effects.
+##  SendPatientText 
+Texts the patient's top-ranked phone contact point that qualifies.
+Attribute | Type | Description | Required  
+---|---|---|---  
+`patient_id` | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes  
+`body` | `str` | The text of the message. It can't be empty or longer than 1,600 characters. | Yes  
+##  SendPatientEmail 
+Emails the patient's top-ranked email contact point that qualifies.
+Attribute | Type | Description | Required  
+---|---|---|---  
+`patient_id` | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes  
+`subject` | `str` | The subject line. It can't be empty. | Yes  
+`html_content` | `str` | The HTML body of the email. It can't be empty. | Yes  
+`text_content` | `str` | A plain-text body for email clients that don't show HTML. | No  
+##  SendPatientNotification 
+Sends on each requested channel where the patient has a contact point that qualifies, and skips the others. Give the content for every channel you request.
+Attribute | Type | Description | Required  
+---|---|---|---  
+`patient_id` | `str` | The id of the [`Patient`](/sdk/data-patient/#patient) (a dashless UUID). | Yes  
+`channels` | `list[str]` | The channels to send on: `"text"`, `"email"`, or both. Each channel can appear once. Defaults to `["text", "email"]`. | No  
+`body` | `str` | The text message, at most 1,600 characters. Required when `channels` includes `"text"`. | No  
+`subject` | `str` | The email subject line. Required when `channels` includes `"email"`. | No  
+`html_content` | `str` | The HTML body of the email. Required when `channels` includes `"email"`. | No  
+`text_content` | `str` | A plain-text email body for email clients that don't show HTML. | No  
+##  What to send 
+`apply()` accepts an effect that meets these requirements:
+  - The patient exists, is active, and isn't deceased.
+  - The patient has a contact point that qualifies, as Who receives the message describes, on at least one requested channel. For `SendPatientNotification`, one qualifying channel is enough.
+  - The content each requested channel needs is present and not blank.
+  - A text body is at most 1,600 characters.
+  - `SendPatientNotification` requests at least one channel and names each channel once.
+##  Example 
+This handler confirms a new appointment by text and email. It sends on whichever channels the patient can receive, and sends nothing when the patient has no contact point that qualifies.
+    ```python
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.effects.communications import SendPatientNotification
+    from canvas_sdk.events import EventType
+    from canvas_sdk.handlers import BaseHandler
+    from canvas_sdk.v1.data import Appointment
+    class ConfirmAppointment(BaseHandler):
+        RESPONDS_TO = EventType.Name(EventType.APPOINTMENT_CREATED)
+        def compute(self) -> list[Effect]:
+            appointment = Appointment.objects.get(id=self.event.target.id)
+            start = appointment.start_time.strftime("%B %d at %I:%M %p")
+            notification = SendPatientNotification(
+                patient_id=appointment.patient.id,
+                body=f"Your appointment is booked for {start}.",
+                subject="Your appointment is booked",
+                html_content=f"<p>Your appointment is booked for {start}.</p>",
+                text_content=f"Your appointment is booked for {start}.",
+            )
+            try:
+                return [notification.apply()]
+            except ValueError:
+                return []
+    ```
+To send on one channel only, use `SendPatientText` or `SendPatientEmail`, or pass `channels=["text"]` or `channels=["email"]`.
+----- END PAGE https://docs.canvasmedical.com/sdk/effect-patient-messages/
 
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-patient-metadata/
@@ -35220,6 +35345,7 @@ There is also no event to wait on: no [event type](/sdk/events/) fires when a qu
 Questionnaire names are globally unique, so emitting the effect with a name already in use:
   - archives the existing questionnaire and renames it `<name> (v<id>)`,
   - then creates a new questionnaire in its place.
+The new version records your plugin's name in [`plugin_name`](/sdk/data-questionnaire/#by-the-plugin-that-created-it), and the archived version keeps its own `plugin_name`.
 Each emission publishes a new version rather than editing the current one, so repeated emissions leave a chain of superseded versions. That is what keeps completed interviews intact: their responses stay attached to the questions they were answered against, which editing a questionnaire in place would change underneath them.
 > **Warning:** Drive this effect from an explicit trigger, such as a SimpleAPI route. A handler on a recurring event supersedes the questionnaire every time it fires. 
 To read the branching logic back after publishing, see the [Question](/sdk/data-questionnaire/#question) and [QuestionEnablementCondition](/sdk/data-questionnaire/#questionenablementcondition) data models.
@@ -36860,7 +36986,7 @@ Event Type | Disallowed Effect Types
 `PATIENT_PORTAL__GET_LOGIN_EMAIL` | `PATIENT_PORTAL__SEND_INVITE`  
 For example, if you have a plugin that responds to `PATIENT_CHART__CONDITIONS` events, you cannot return `ADD_BANNER_ALERT` or `ADD_OR_UPDATE_PROTOCOL_CARD` effects from that plugin, as this could create an infinite loop where the effect triggers another conditions event.
 ##  Effect Classes 
-[ Appointment Labels Programmatically manage labels on appointments for categorization and automation. ](/sdk/effect-appointment-labels/) [ Appointment Metadata Interact with appointment metadata. ](/sdk/effect-appointment-metadata/) [ Appointment Metadata Create Form Effect for dynamically displaying forms when scheduling an appointment. ](/sdk/appointment-metadata-create-form-effect/) [ Appointments Create, update, and cancel patient appointments. ](/sdk/effect-notes/#appointment-effect) [ Application Notification Badge Display and update a notification badge count on an application icon. ](/sdk/effect-application-notification-badge/) [ Banner Alerts Contextual information in a patient's chart. ](/sdk/effect-banner-alerts/) [ Batch Originate Commands Efficiently insert multiple commands into a note in a single batch operation. ](/sdk/effect-batch-originate/) [ Billing Line Items Add, modify, or remove billing codes on a note. ](/sdk/effect-billing-line-items/) [ C-CDA Export Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient. ](/sdk/effect-create-ccda-export/) [ Charge Stored Card Charge a patient's stored payment card on file. ](/sdk/effect-charge-stored-card/) [ Claims Manage labels, update line items, move to a queue, or post a payment. ](/sdk/effect-claims/) [ Command Metadata Attach custom key-value metadata to command records. ](/sdk/effect-command-metadata/) [ Configure Command Buttons Hide or disable command buttons in specific patient chart locations. ](/sdk/effect-configure-command-buttons/) [ Command Metadata Create form Adds additional fields to commands that are stored as command metadata. ](/sdk/command-metadata-create-form-effect/) [ Command Validation Validate commands and return structured error messages to users. ](/sdk/effect-command-validation/) [ Compound Medications Create or update compound medications. ](/sdk/effect-compound-medication/) [ Coverage Create, update, expire, remove, and reorder a patient's insurance coverages. ](/sdk/effect-coverage/) [ Create Calendar Create a calendar for a provider. ](/sdk/calendar-create-effect/) [ Create Patient Preferred Pharmacies Create preferred pharmacies for a patient. ](/sdk/effect-create-patient-preferred-pharmacies/) [ Custom HTML and Django Templates Render custom HTML using Django templates. ](/sdk/layout-effect/#custom-html-and-django-templates) [ Data Integration Manage documents in the Data Integration queue. ](/sdk/effect-data-integration/) [ Default Homepage Set a provider's default homepage in Canvas. ](/sdk/default-homepage-effect/) [ Event Validation Error Effect for blocking event creation with a validation error message. ](/sdk/effect-event-validation-error/) [ External Events Create or update external clinical events from ADT feeds. ](/sdk/effect-external-event/) [ Fax Fax a note, referral, imaging order, lab order or letter. ](/sdk/effect-fax/) [ HTTP Request Have the platform issue an HTTP request on behalf of a plugin. ](/sdk/effect-http-request/) [ Lab Report Create, update, enter-in-error, and attach results to a lab report. ](/sdk/effect-lab-report/) [ Layout Effects Modify or interact with the layout in Canvas. ](/sdk/layout-effect/) [ Manage Calendar Events Manage calendar events. ](/sdk/calendar-event-management-effects/) [ Messages Interact with messages in Canvas. ](/sdk/effect-messages/) [ Note Custom Content Render custom HTML blocks inside a clinical note. ](/sdk/effect-note-custom-content/) [ Note Footer Configuration Configure a note's footer — for example, hide Canvas's default state-transition buttons. ](/sdk/effect-note-footer-configuration/) [ Note Metadata Attach custom key-value metadata to note records. ](/sdk/effect-note-metadata/) [ Note Restrictions Control access to notes in real time — restrict editing, blur content, and show banners via plugin-driven effects. ](/sdk/effect-note-restrictions/) [ Notes Interact with notes in Canvas. ](/sdk/effect-notes/) [ Observations Create or update clinical observations. ](/sdk/effect-observation/) [ Patient Interact with patient data. ](/sdk/effect-patient/) [ Patient Chart Group Effect for grouping items on a patient chart section. ](/sdk/patient-chart-group-effect/) [ Patient Chart Summary Custom Section Serve content for a custom section in the patient chart summary. ](/sdk/patient-chart-summary-custom-section-effect/) [ Patient Consent Record a patient's decision on a consent and file the signed document. ](/sdk/effect-record-patient-consent/) [ Patient External ID Create a new external identifier for a patient. ](/sdk/effect-create-patient-external-identifier/) [ Patient Facility Address Create, update, or delete patient facility address associations. ](/sdk/effect-patient-facility-address/) [ Patient Group Interact with patient group data. ](/sdk/effect-patient-group/) [ Patient Identification Card Create, update, or delete a patient's identification card images. ](/sdk/effect-patient-identification-card/) [ Patient Metadata Interact with patient metadata. ](/sdk/effect-patient-metadata/) [ Patient Metadata Create Form Effect for dynamically displaying forms in the Patient profile. ](/sdk/patient-metadata-create-form-effect/) [ Patient Portal Customize your Patient Portal. ](/sdk/patient-portal/) [ Patient Timeline Configure a patient's timeline by excluding specific note types. ](/sdk/effect-patient-timeline/) [ Payment Processor Effects returned by custom payment processors. ](/sdk/payment-processor-effect/) [ Phone Dial Configuration Make patient-chart phone numbers clickable for device or plugin dialing. ](/sdk/effect-phone-dial-configuration/) [ Protocol Cards Calls to action in a patient's chart, commonly used for decision support intervention. ](/sdk/effect-protocol-cards/) [ Questionnaires Interact with questionnaires and interviews. ](/sdk/effect-questionnaires/) [ Record Usage Record units of a plugin's work that its catalog listing prices. ](/sdk/effect-record-usage/) [ Redirect Navigate the Canvas frontend to an allowlisted URL, page, or application. ](/sdk/effect-redirect/) [ Refill Request Assign a pending refill request to a staff member, or ignore it. ](/sdk/effect-update-refill-request/) [ Reload Action Buttons Re-evaluate a note's or patient's action buttons in real time. ](/sdk/effect-reload-action-buttons/) [ Send Contact Verification Send an email or SMS verification to a patient contact point. ](/sdk/effect-send-contact-verification/) [ ServiceProvider Create, update, and soft-deactivate providers in a customer-managed provider directory. ](/sdk/effect-service-provider/) [ Staff External ID Create, update, or delete an external identifier for a staff member. ](/sdk/effect-staff-external-identifier/) [ Staff Metadata Interact with staff metadata. ](/sdk/effect-staff-metadata/) [ Surescripts Query insurance eligibility, medication history, and benefits through Surescripts. ](/sdk/effect-surescripts/) [ Task Metadata Interact with Task metadata. ](/sdk/effect-task-metadata/) [ Tasks Create or update tasks. ](/sdk/effect-tasks/) [ Commands The building blocks of many end-user workflows in Canvas, including nearly all clinical workflows for documentation. ](/sdk/commands/)
+[ Appointment Labels Programmatically manage labels on appointments for categorization and automation. ](/sdk/effect-appointment-labels/) [ Appointment Metadata Interact with appointment metadata. ](/sdk/effect-appointment-metadata/) [ Appointment Metadata Create Form Effect for dynamically displaying forms when scheduling an appointment. ](/sdk/appointment-metadata-create-form-effect/) [ Appointments Create, update, and cancel patient appointments. ](/sdk/effect-notes/#appointment-effect) [ Application Notification Badge Display and update a notification badge count on an application icon. ](/sdk/effect-application-notification-badge/) [ Banner Alerts Contextual information in a patient's chart. ](/sdk/effect-banner-alerts/) [ Batch Originate Commands Efficiently insert multiple commands into a note in a single batch operation. ](/sdk/effect-batch-originate/) [ Billing Line Items Add, modify, or remove billing codes on a note. ](/sdk/effect-billing-line-items/) [ C-CDA Export Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient. ](/sdk/effect-create-ccda-export/) [ Charge Stored Card Charge a patient's stored payment card on file. ](/sdk/effect-charge-stored-card/) [ Claims Manage labels, update line items, move to a queue, or post a payment. ](/sdk/effect-claims/) [ Command Metadata Attach custom key-value metadata to command records. ](/sdk/effect-command-metadata/) [ Configure Command Buttons Hide or disable command buttons in specific patient chart locations. ](/sdk/effect-configure-command-buttons/) [ Command Metadata Create form Adds additional fields to commands that are stored as command metadata. ](/sdk/command-metadata-create-form-effect/) [ Command Validation Validate commands and return structured error messages to users. ](/sdk/effect-command-validation/) [ Compound Medications Create or update compound medications. ](/sdk/effect-compound-medication/) [ Coverage Create, update, expire, remove, and reorder a patient's insurance coverages. ](/sdk/effect-coverage/) [ Create Calendar Create a calendar for a provider. ](/sdk/calendar-create-effect/) [ Create Patient Preferred Pharmacies Create preferred pharmacies for a patient. ](/sdk/effect-create-patient-preferred-pharmacies/) [ Custom HTML and Django Templates Render custom HTML using Django templates. ](/sdk/layout-effect/#custom-html-and-django-templates) [ Data Integration Manage documents in the Data Integration queue. ](/sdk/effect-data-integration/) [ Default Homepage Set a provider's default homepage in Canvas. ](/sdk/default-homepage-effect/) [ Event Validation Error Effect for blocking event creation with a validation error message. ](/sdk/effect-event-validation-error/) [ External Events Create or update external clinical events from ADT feeds. ](/sdk/effect-external-event/) [ Fax Fax a note, referral, imaging order, lab order or letter. ](/sdk/effect-fax/) [ HTTP Request Have the platform issue an HTTP request on behalf of a plugin. ](/sdk/effect-http-request/) [ Lab Report Create, update, enter-in-error, and attach results to a lab report. ](/sdk/effect-lab-report/) [ Layout Effects Modify or interact with the layout in Canvas. ](/sdk/layout-effect/) [ Manage Calendar Events Manage calendar events. ](/sdk/calendar-event-management-effects/) [ Messages Interact with messages in Canvas. ](/sdk/effect-messages/) [ Note Custom Content Render custom HTML blocks inside a clinical note. ](/sdk/effect-note-custom-content/) [ Note Footer Configuration Configure a note's footer — for example, hide Canvas's default state-transition buttons. ](/sdk/effect-note-footer-configuration/) [ Note Metadata Attach custom key-value metadata to note records. ](/sdk/effect-note-metadata/) [ Note Restrictions Control access to notes in real time — restrict editing, blur content, and show banners via plugin-driven effects. ](/sdk/effect-note-restrictions/) [ Notes Interact with notes in Canvas. ](/sdk/effect-notes/) [ Observations Create or update clinical observations. ](/sdk/effect-observation/) [ Patient Interact with patient data. ](/sdk/effect-patient/) [ Patient Chart Group Effect for grouping items on a patient chart section. ](/sdk/patient-chart-group-effect/) [ Patient Chart Summary Custom Section Serve content for a custom section in the patient chart summary. ](/sdk/patient-chart-summary-custom-section-effect/) [ Patient Consent Record a patient's decision on a consent and file the signed document. ](/sdk/effect-record-patient-consent/) [ Patient External ID Create a new external identifier for a patient. ](/sdk/effect-create-patient-external-identifier/) [ Patient Facility Address Create, update, or delete patient facility address associations. ](/sdk/effect-patient-facility-address/) [ Patient Group Interact with patient group data. ](/sdk/effect-patient-group/) [ Patient Identification Card Create, update, or delete a patient's identification card images. ](/sdk/effect-patient-identification-card/) [ Patient Metadata Interact with patient metadata. ](/sdk/effect-patient-metadata/) [ Patient Metadata Create Form Effect for dynamically displaying forms in the Patient profile. ](/sdk/patient-metadata-create-form-effect/) [ Patient Portal Customize your Patient Portal. ](/sdk/patient-portal/) [ Patient Timeline Configure a patient's timeline by excluding specific note types. ](/sdk/effect-patient-timeline/) [ Payment Processor Effects returned by custom payment processors. ](/sdk/payment-processor-effect/) [ Phone Dial Configuration Make patient-chart phone numbers clickable for device or plugin dialing. ](/sdk/effect-phone-dial-configuration/) [ Protocol Cards Calls to action in a patient's chart, commonly used for decision support intervention. ](/sdk/effect-protocol-cards/) [ Questionnaires Interact with questionnaires and interviews. ](/sdk/effect-questionnaires/) [ Record Usage Record units of a plugin's work that its catalog listing prices. ](/sdk/effect-record-usage/) [ Redirect Navigate the Canvas frontend to an allowlisted URL, page, or application. ](/sdk/effect-redirect/) [ Refill Request Assign a pending refill request to a staff member, or ignore it. ](/sdk/effect-update-refill-request/) [ Reload Action Buttons Re-evaluate a note's or patient's action buttons in real time. ](/sdk/effect-reload-action-buttons/) [ Send Contact Verification Send an email or SMS verification to a patient contact point. ](/sdk/effect-send-contact-verification/) [ Send Patient Messages Text or email a patient through Canvas's own text and email providers. ](/sdk/effect-patient-messages/) [ ServiceProvider Create, update, and soft-deactivate providers in a customer-managed provider directory. ](/sdk/effect-service-provider/) [ Staff External ID Create, update, or delete an external identifier for a staff member. ](/sdk/effect-staff-external-identifier/) [ Staff Metadata Interact with staff metadata. ](/sdk/effect-staff-metadata/) [ Surescripts Query insurance eligibility, medication history, and benefits through Surescripts. ](/sdk/effect-surescripts/) [ Task Metadata Interact with Task metadata. ](/sdk/effect-task-metadata/) [ Tasks Create or update tasks. ](/sdk/effect-tasks/) [ Commands The building blocks of many end-user workflows in Canvas, including nearly all clinical workflows for documentation. ](/sdk/commands/)
 ##  Effect Types 
 The following effects are available to be applied in Canvas.
 ###  Banner Alerts & Protocol Cards 
@@ -37052,6 +37178,13 @@ SEND_MESSAGE | Send a message.
 CREATE_AND_SEND_MESSAGE | Create and send a message in one step.  
 EDIT_MESSAGE | Edit a message.  
 [ASSIGN_MESSAGE_TEAM](/sdk/effect-messages/#assigning-a-message-to-a-team) | Assign a message to a team, change its team, or unassign it.  
+###  Patient Messages 
+Check out the [Send Patient Messages](/sdk/effect-patient-messages/) documentation.
+Effect | Description  
+---|---  
+[SEND_PATIENT_TEXT](/sdk/effect-patient-messages/#sendpatienttext) | Text a patient through Canvas.  
+[SEND_PATIENT_EMAIL](/sdk/effect-patient-messages/#sendpatientemail) | Email a patient through Canvas.  
+[SEND_PATIENT_NOTIFICATION](/sdk/effect-patient-messages/#sendpatientnotification) | Text, email, or both, on each channel the patient can receive.  
 ###  Observations 
 Check out the [Observation Effects](/sdk/effect-observation/) documentation.
 Effect | Description  
