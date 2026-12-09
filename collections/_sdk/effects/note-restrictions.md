@@ -46,11 +46,10 @@ If no plugin returns a `NoteRestrictionsEffect`, the note is unrestricted by def
 
 ### What the restrictions control
 
-- **`restrict_access` stops edits.** Before saving a change to the note's body or to a letter in the note, Canvas sends `GET_NOTE_RESTRICTIONS` for the user making the change and refuses the change when `restrict_access` is `True`. In the chart, the note also opens read-only for that user. For these checks Canvas waits up to 10 seconds for an answer. If the plugin runner errors or doesn't answer in time, the change is allowed.
-- **`blur_content` and `banner_message` change only the display.** The chart blurs the note body in the user's browser and shows the banner. The note's content is still sent to the browser, so the user can read it with the browser's developer tools.
-- **Other ways of reading the note don't check restrictions.** For example, the FHIR API returns a note's data without sending `GET_NOTE_RESTRICTIONS`.
+- **`restrict_access`** makes the note read-only for that user, and Canvas refuses edits to its body and its letters.
+- **`blur_content`** and **`banner_message`** are display settings that apply only when `restrict_access` is `True`.
 
-{% include alert.html type="warning" content="A note restriction is not a read permission. Blurring a note does not prevent the restricted user from receiving its content." %}
+{% include alert.html type="info" content="Note restrictions control editing and how the note is displayed, not who can read it." %}
 
 ### Example
 
@@ -143,8 +142,8 @@ class NoteAccessChangedHandler(BaseHandler):
 ## Common use cases
 
 - **Concurrent edit protection**: prevent multiple providers from editing the same note simultaneously. The second user sees a banner and disabled inputs until the first provider's session expires.
-- **Role-based note type access**: restrict certain note types, such as sensitive clinical notes, to a specific set of staff members.
-- **Sensitive note hiding**: blur the content of notes that hold sensitive information, so other users don't see it on screen. The blur is a display setting, as described in [What the restrictions control](#what-the-restrictions-control).
+- **Role-based note type access**: restrict who can edit certain note types, such as sensitive clinical notes, to a specific set of staff members.
+- **Sensitive note hiding**: blur the content of notes that hold sensitive information on screen for other users.
 
 For full working implementations of these patterns, see the [**note-timeline-restrictions**](https://github.com/canvas-medical/canvas-plugins/tree/main/example-plugins/note-timeline-restrictions) example plugin, which covers concurrent edit locking, role-based access via a dashboard, automatic lock expiry via a cron job, and real-time updates.
 
