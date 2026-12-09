@@ -32702,8 +32702,12 @@ Property | Value | Description
 Attribute | Type | Description | Required  
 ---|---|---|---  
 `restrict_access` | `bool` | Whether the requesting user is restricted from editing this note. Defaults to `False`. | No  
-`blur_content` | `bool` | Whether the note body should be blurred for the requesting user. Defaults to `False`. | No  
-`banner_message` | `str` | `None` | Message shown in the warning banner at the top of the note. If `None`, a default "This note is currently restricted." message is displayed. Defaults to `None`. | No  
+`blur_content` | `bool` | Whether the note body should be blurred for the requesting user. Takes effect only when `restrict_access` is `True`. Defaults to `False`. | No  
+`banner_message` | `str` | `None` | Message shown in the warning banner at the top of the note. The banner appears only when `restrict_access` is `True`. If `None`, a default "This note is currently restricted." message is displayed. Defaults to `None`. | No  
+###  What the restrictions control 
+  - **`restrict_access`** makes the note read-only for that user, and Canvas refuses edits to its body and its letters.
+  - **`blur_content`** and **`banner_message`** are display settings that apply only when `restrict_access` is `True`.
+> **Info:** Note restrictions control editing and how the note is displayed, not who can read it. 
 ###  Example 
     ```python
     from canvas_sdk.effects import Effect
@@ -32765,9 +32769,9 @@ Attribute | Type | Description | Required
     ```
 * * *
 ##  Common use cases 
-  - **Concurrent edit protection** — prevent multiple providers from editing the same note simultaneously; the second user sees a banner and disabled inputs until the first provider's session expires.
-  - **Role-based note type access** — restrict certain note types (e.g. sensitive clinical notes) to a specific set of staff members.
-  - **Sensitive note hiding** — blur the content of notes containing sensitive information for users who should not see the full details.
+  - **Concurrent edit protection** : prevent multiple providers from editing the same note simultaneously. The second user sees a banner and disabled inputs until the first provider's session expires.
+  - **Role-based note type access** : restrict who can edit certain note types, such as sensitive clinical notes, to a specific set of staff members.
+  - **Sensitive note hiding** : blur the content of notes that hold sensitive information on screen for other users.
 For full working implementations of these patterns, see the [**note-timeline-restrictions**](https://github.com/canvas-medical/canvas-plugins/tree/main/example-plugins/note-timeline-restrictions) example plugin, which covers concurrent edit locking, role-based access via a dashboard, automatic lock expiry via a cron job, and real-time updates.
 ----- END PAGE https://docs.canvasmedical.com/sdk/effect-note-restrictions/
 
