@@ -262,7 +262,7 @@ $ canvas init [OPTIONS] [PLUGIN_TYPE]
 
 ### `canvas deploy`
 
-Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy one or more plugins already on Canvas Platform in one deployment instead, without a plugin folder or a push. They deploy at released versions, or with `--ref` at a branch, tag or commit they share.
+Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy one or more plugins already on Canvas Platform in one deployment instead, without a plugin folder or a push. They deploy at released versions, or with `--ref` at a branch or tag they share.
 
 **Usage**:
 
@@ -278,7 +278,7 @@ $ canvas deploy --plugin [PUBLISHER/]NAME [--plugin ...] --ref REF [OPTIONS]
 
 **Options**:
 
-- `--plugin TEXT`: A released plugin to deploy, written `[<publisher>/]<name>@<version>`, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. With `--ref`, write each one as `[<publisher>/]<name>`, with no version, and every `--plugin` deploys at that ref. Takes no `PLUGIN_DIR`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together) and [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref).
+- `--plugin TEXT`: A plugin already on Canvas Platform to deploy, written `[<publisher>/]<name>@<version>` for a released version, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. With `--ref`, write each one as `[<publisher>/]<name>`, with no version, and every `--plugin` deploys at that ref. Takes no `PLUGIN_DIR`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together) and [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref).
 - `--instance TEXT`: Instance slug to deploy to, repeatable. Without it, `deploy` targets the only instance you can deploy to, and otherwise lists the choices.
 - `--ref TEXT`: Deploy a pushed branch, tag or full commit SHA as-is, without pushing. With `--plugin`, every named plugin deploys at this ref. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
 - `--no-push`: Deploy the pushed `main` as-is, without pushing.
@@ -391,7 +391,7 @@ When a deployment would leave the plugins on an instance pinning different versi
 
 #### Deploying several plugins at one ref
 
-`canvas deploy --plugin` with `--ref` deploys several plugins at a ref they share, a branch, tag or full commit SHA, in one deployment. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
+`canvas deploy --plugin` with `--ref` deploys several plugins at a branch or tag they share, such as `main`, in one deployment. Each plugin has its own repository on Canvas Platform, and a snapshot is a new commit there, so a commit SHA, including your monorepo's, names at most one plugin's commit. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
 
 ```console
 $ canvas deploy plugins/acme__intake --snapshot --push-only
