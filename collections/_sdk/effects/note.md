@@ -139,12 +139,15 @@ Set `note_type_id` to move a note to another note type, such as a telehealth vis
 
 A note's type can change when all of these hold:
 
-- The note is in the `NEW`, `CVD` (checked in), or `ULK` (unlocked) [state](/sdk/data-note/#notestates).
+- The note is in the `NEW`, `CVD` (checked in), `ULK` (unlocked), `UND` (undeleted), or `PSH` (charges pushed) [state](/sdk/data-note/#notestates).
 - The note's current type and the new type both have the category `ENCOUNTER`.
 - The new type is active. When the note has an appointment, the new type is also scheduleable.
 - The new type is different from the note's current type.
+- When the note's current type is billable, its claim hasn't been submitted. A submitted claim is in the `FiledAwaitingResponse`, `RejectedNeedsReview`, `AdjudicatedOpenBalance`, `PatientBalance`, or `ZeroBalance` [queue](/sdk/data-claim/#claimqueues).
 
 Otherwise `update()` raises a `ValidationError` and returns no effect.
+
+A billable note whose claim has been submitted keeps its type. To change it to a type that isn't billable, first move its claim to the `Trash` queue, for example with [`ClaimEffect.move_to_queue()`](/sdk/effect-claims/#move-to-queue).
 
 When the type changes, Canvas keeps the note's appointment and claim consistent with the new type:
 
@@ -152,6 +155,7 @@ When the type changes, Canvas keeps the note's appointment and claim consistent 
 - Canvas sets the note's `place_of_service` for the new type and copies it to the line items of the note's claims.
 - The note's appointment changes to the new type.
 - When the new type isn't billable and the old one was, the claim moves to the `Trash` [queue](/sdk/data-claim/#claimqueues). When a non-billable note changes to a billable type, the claim moves to `NeedsClinicianReview`.
+- Canvas adds a [comment](/sdk/data-claim/#claimcomment) to the note's claim that names the old and new note types. When the note's previous type isn't billable and its claim was submitted before it moved to `Trash`, the comment says so.
 - Canvas records the change as a [`NoteTypeChange`](/sdk/data-note/#notetypechange), with the plugin's name in `plugin_name`.
 
 ```python
