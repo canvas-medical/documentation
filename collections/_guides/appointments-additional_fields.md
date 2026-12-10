@@ -98,7 +98,7 @@ Below, you can see how it will appear in the app — these fields will be stored
 
 #### 5. Validate field values before booking
 
-To stop a booking based on what the user enters in your fields, add a handler for the [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointments) event. Canvas sends this event as the user fills in the scheduling form. The event's `selected_values["additional_fields"]` context holds one `{"key": ..., "values": ...}` entry for each of your fields. `key` is the `FormField` key, and `values` is the field's current value, or `""` when the field is empty.
+To stop a booking based on what the user enters in your fields, add a handler for the [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointment__form__updated) event. Canvas sends this event as the user fills in the scheduling form. The event's `selected_values["additional_fields"]` context holds one `{"key": ..., "values": ...}` entry for each of your fields. `key` is the `FormField` key, and `values` is the field's current value, or `""` when the field is empty.
 
 Return an [`EventValidationError`](/sdk/effect-event-validation-error/) effect to disable the Book button. Its error messages appear as a tooltip on the button.
 
