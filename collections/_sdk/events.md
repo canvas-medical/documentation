@@ -69,6 +69,7 @@ The actor is available in the following contexts:
 - **SSO events** — `SSO__PROCESS_ADDITIONAL_REQUEST_DATA`, `SSO__GET_POST_LOGIN_REDIRECT`
 - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
 - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
+- **Card refund events** — `REVENUE__CARD_PAYMENT__REFUND_RESPONSE`, carrying the actor of the effect that requested the refund, and `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED`, carrying the user who started the refund
 - **Patient portal events** — all `PATIENT_PORTAL__*` events
 
 ```python
@@ -30201,6 +30202,92 @@ Apart from `success` and `error`, every value arrives as a string or `null`, inc
 "payment_card_id": str   # echoed, a <a href='/sdk/data-payment-card/'>PaymentCard</a> id under Stripe
 "claim_id": str          # echoed, a <a href='/sdk/data-claim/'>Claim</a> id, null when none
 "amount": str            # echoed, the dollar amount submitted</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+### Card Refund Events
+
+These events report card refunds. `REVENUE__CARD_PAYMENT__REFUND_RESPONSE` answers a <a href="{% link _sdk/effects/card_refund.md %}">Refund Card Payment</a> effect, and only the refund's outcome; correlate it with your effect using `idempotency_key`. `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED` report every card refund, whether staff made it in Canvas or a plugin made it, so a plugin can follow refunds it didn't make. Nothing a handler returns changes the refund.
+
+Amounts and ids arrive as strings. The context is already parsed into a dictionary on `self.event.context`.
+
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_PAYMENT__REFUND_RESPONSE</th></tr>
+    <tr><td colspan="2">Occurs when a <a href="{% link _sdk/effects/card_refund.md %}">RefundCardPayment</a> effect has been processed, whether or not the refund was made. Carries no card data or PHI.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": credit_card_charge_id
+"type": <a href='/sdk/data-posting/#creditcardcharge'>CreditCardCharge</a></pre></td>
+      <td><pre>"idempotency_key": str        # echoed, use this to correlate
+"refund_id": str              # the <a href='/sdk/data-posting/#cardrefund'>CardRefund</a> id, null when refused
+"credit_card_charge_id": str  # echoed
+"claim_id": str               # echoed, null for a whole-payment refund
+"amount": str                 # the amount refunded, or echoed when refused
+"status": str                 # submitting, pending, succeeded or failed; null when refused
+"error":                      # null unless refused or declined
+    "code": str               # see <a href="{% link _sdk/effects/card_refund.md %}#error-codes">Error codes</a>
+    "message": str</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_REFUND__CREATED</th></tr>
+    <tr><td colspan="2">Occurs when a card refund is made, from Canvas or a plugin, once the payment provider has given its first answer, or none.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refund_id
+"type": <a href='/sdk/data-posting/#cardrefund'>CardRefund</a></pre></td>
+      <td><pre>"refund_id": str
+"patient_id": str             # the <a href='/sdk/data-patient/#patient'>Patient</a> who paid
+"credit_card_charge_id": str
+"amount": str
+"reason": str                 # requested_by_patient, duplicate or fraudulent
+"status": str                 # submitting, pending, succeeded or failed
+"succeeded_at": str           # ISO 8601, null until it succeeds
+"failure_reason": str         # the provider's reason, null unless it failed
+"claim_refunds": [            # what it took from each claim
+    "claim_id": str
+    "amount": str
+]
+"plugin_name": str            # the plugin that made it, null when made in Canvas
+"originator":                 # null when Canvas made it for a plugin
+    "id": str                 # the <a href='/sdk/data-staff/#staff'>Staff</a> who started it</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+`claim_refunds` lists each claim once the refund is posted, which is when the provider accepts it. Before that, a claim refund lists its claim with the amount asked for, and a whole-payment refund lists none.
+
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_REFUND__UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when a card refund's status changes after it was made: Canvas's status checks, or Check status in the claim's activity log, found the provider had finished it, declined it, or reversed it when the card's bank returned it.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refund_id
+"type": <a href='/sdk/data-posting/#cardrefund'>CardRefund</a></pre></td>
+      <td><pre># Every field of REVENUE__CARD_REFUND__CREATED, as the refund
+# now stands, and:
+"previous_status": str        # the status before this change</pre></td>
     </tr>
   </tbody>
 </table>
