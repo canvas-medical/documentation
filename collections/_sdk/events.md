@@ -4150,7 +4150,7 @@ These events follow a patient portal invite or password reset link through its l
 <table>
   <thead>
     <tr><th colspan="2">STAFF_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a staff is updated.</td></tr>
+    <tr><td colspan="2">Occurs when a field on a staff member's <a href='/sdk/data-staff/#staff'>Staff</a> record changes, and when one of their <a href='/sdk/data-staff/#stafflicense'>licenses</a> is added, changed, or removed. A save that changes no field on the record doesn't emit it. Adding or removing a role doesn't emit it, and neither does changing an address or contact point. To read a staff member's current roles, query <a href='/sdk/data-staff/#staffrole'><code>Staff.roles</code></a>.</td></tr>
   </thead>
   <tbody>
     <tr>
