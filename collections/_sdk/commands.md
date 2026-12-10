@@ -3597,6 +3597,12 @@ medical_history = MedicalHistoryCommand(
 
 These values come from the `clinical_quantities` array returned by the [medication search](/sdk/utils/#searching-for-medications): `representative_ndc` ← `representative_ndc`, `ncpdp_quantity_qualifier_code` ← `erx_ncpdp_script_quantity_qualifier_code`, and `description` ← `clinical_quantity_description`.
 
+On a Prescribe, Refill, or AdjustPrescription command, Canvas uses the first of these dosage forms of the medication that applies:
+
+- The form whose NDC and qualifier code both match. A Refill can send the NDC that the medication search lists today, even when the patient's record holds that form under an older NDC.
+- The one form with the same qualifier code, and the same `description` when you send one.
+- The medication's only form.
+
 **Usage Example**:
 
 ```python
