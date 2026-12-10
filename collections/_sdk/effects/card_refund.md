@@ -38,7 +38,7 @@ The effect's actor is recorded as who started the refund, and it is held to the 
 
 | Attribute | Type | Description | Required |
 |---|---|---|---|
-| credit_card_charge_id | String | The [CreditCardCharge](/sdk/data-posting/#creditcardcharge) id of the payment to refund. | Yes |
+| credit_card_charge_id | UUID or String | The [CreditCardCharge](/sdk/data-posting/#creditcardcharge) id of the payment to refund. | Yes |
 | idempotency_key | UUID or String | A key that makes the refund safe to retry. Reusing it returns the same refund rather than refunding twice. See [Idempotency](#idempotency). | Yes |
 | claim_id | UUID or String | A [Claim](/sdk/data-claim/#claim) the payment paid. Only what the payment paid on that claim is refunded. When omitted, the whole payment is refunded. | No |
 | amount | Decimal | The amount to refund, in dollars, with up to two decimal places. Must be greater than `0`. When omitted, everything left on the claim or payment is refunded. | No |
@@ -95,6 +95,7 @@ class RefundCanceledVisitPayments(BaseHandler):
 
 `.apply()` raises a `ValidationError` when:
 
+- `credit_card_charge_id` or `claim_id` isn't a UUID, for example a `dbid`.
 - The `credit_card_charge_id` does not match a card charge.
 - A supplied `claim_id` does not match a claim.
 - `amount` is `0` or less, or has more than two decimal places.
