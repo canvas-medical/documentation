@@ -84,7 +84,7 @@ handlers-applications).
    - `top`: The item will be placed on the top section.
    - `bottom`: The item will be placed in the bottom section - this section should display items that open in a new window.
 7. **menu_order**: How the items will be ordered in the menu. e.g 100, 200
-8. **show_in_panel**: If you want to increase your application’s visibility and display it alongside other panel buttons (instead of in the applications drawer), you can set this attribute
+8. **show_in_panel**: If you want to increase your application’s visibility and display it alongside other panel buttons (instead of in the applications drawer), you can set this attribute. A panel icon has no label, so Canvas shows the application's `name` in a tooltip when a user hovers over it
 9. **panel_priority**: How the applications will be ordered in the panel section. e.g 100, 200
 
 ## Step 4: Overriding the Application Behavior
@@ -128,10 +128,9 @@ When opened in a patient's chart, both right chart pane targets stay open while 
 
 ## Step 5: Deploying the Application
 
-Sign in with [`canvas login`](/sdk/canvas_cli/#signing-in-to-canvas-platform) if you haven't, then validate and deploy your application to an instance:
+Sign in with [`canvas login`](/sdk/canvas_cli/#signing-in-to-canvas-platform) if you haven't, then deploy your application to an instance. `canvas deploy` runs the checks in [`canvas validate`](/sdk/canvas_cli/#canvas-validate) before it pushes:
 
 ```bash
-canvas validate <path/to/application>
 canvas deploy <path/to/application> --instance <instance>
 ```
 
