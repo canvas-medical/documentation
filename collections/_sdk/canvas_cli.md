@@ -8,13 +8,15 @@ title: "Canvas CLI"
 
 ### Installation using `pip`
 
-To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11, 3.12, or 3.13 is required.
+To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required.
+
+On Python 3.15, installing `canvas` also requires a C++ compiler. The `snowflake-connector-python` package that `canvas` depends on publishes no Python 3.15 wheels, so the installer builds it from source.
 
 To upgrade the Canvas CLI if you installed using `pip`, execute `pip install --upgrade canvas`.
 
 ### Installation using `uv`
 
-To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version.
+To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version. If it uses Python 3.15, the install needs a C++ compiler, as described in [Installation using `pip`](#installation-using-pip).
 
 To upgrade the Canvas CLI if you installed using `uv`, execute `uv tool upgrade canvas`.
 
@@ -116,6 +118,8 @@ You can define your default host with `is_default=true`. If no default is explic
 - When the target is `localhost` or another host that is not a Canvas instance, the command goes straight to that host with its `credentials.ini` client, signed in or not, without asking Canvas Platform. The target is every host you name with `--host` or `--instance`, or, with neither option, the default host in `credentials.ini`. For example, with a `[localhost]` default, `canvas enable acme__intake` enables the plugin on `localhost`, even when Canvas Platform has it installed on `acme`.
 - On a machine that is not signed in, the command goes straight to the instance with its `credentials.ini` client.
 - Signed in with `canvas login` or a [service account token](#service-accounts-for-cicd), the CLI asks Canvas Platform for the plugin, whatever its name. If Canvas Platform manages it, the command goes through Canvas Platform, and each `--instance` must be one Canvas Platform manages in your list of instances. Any other plugin aimed at a Canvas instance, or named with no `--instance`, no `--host` and no default host in `credentials.ini`, is refused, and so is an `--instance` outside your list. The refusal comes with the way to sign out: `canvas logout`, or unsetting `CANVAS_PLATFORM_TOKEN` when a service account token is in use.
+
+When more than one organization publishes a plugin with the same name, `--instance` chooses the one installed on that instance. Without `--instance`, Canvas Platform chooses the one your organization publishes. The `config` commands list, set and unset the variables of the plugin Canvas Platform chose. When Canvas Platform can't choose, the command stops and names the publishers. Pass `--instance` with an instance that plugin is installed on to choose it. Every `--instance` in one command must resolve to the same publisher, so to work with two publishers' plugins of that name, run the command once per publisher.
 
 To work with a plugin Canvas Platform does not manage on a Canvas instance, sign out first. `credentials.ini` keeps working for those plugins until December 14, 2026.
 
@@ -417,6 +421,8 @@ $ canvas deploy plugins/acme__intake --snapshot --instance acme-staging
 With `--snapshot`, `deploy`:
 
 1. Refuses uncommitted changes in the package rather than committing them, even with `--yes`. It also refuses a package holding a git submodule, a symbolic link, or a file stored through a git filter such as Git LFS or git-crypt, which would not reach an instance as their content.
+   - It refuses a package holding a Python file that git ignores, as described in **Plugin repository layout** above, since that file is not committed. A file committed with `git add -f` is tracked, so it passes.
+   - Other ignored files, such as JavaScript, CSS or templates, are left out of the snapshot without a warning. To ship files a build step writes, see [Ship generated files and shared code](/guides/working-with-a-monorepo/#ship-generated-files-and-shared-code).
 2. Builds one new commit on top of Canvas Platform's `main` whose package folder is the package as committed at HEAD. Files on `main` beside the package folder are kept. If the package is unchanged, nothing is pushed and the commit already on `main` is deployed.
 3. Pushes that commit from a temporary repository, so the larger repository's `origin`, git config and index are never changed. It then deploys the commit, or stops there with `--push-only`.
 
@@ -522,7 +528,7 @@ $ canvas install [OPTIONS] PLUGIN_NAME
 
 `canvas install` runs the same checks as [`canvas validate`](#canvas-validate) before it uploads anything:
 - Manifest validation (schema, tags, handler resolution)
-- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes)
+- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes, and every packaged file for credentials)
 - Sandbox-load validation (imports every handler in the sandbox)
 
 If the static lint reports an error, or a handler fails to load (for example, because of a disallowed import like `subprocess`), the install stops before the plugin is built or uploaded. Run `canvas validate` first for detailed per-handler results.
@@ -667,18 +673,18 @@ $ canvas validate [OPTIONS] PLUGIN_NAME
 This command runs full pre-flight validation combining:
 
 1. **Manifest validation** — Schema checks, tag validation, handler resolution, and unreferenced handler warnings (everything `validate-manifest` does).
-2. **Static lint** — Scans the plugin's source for sandbox-forbidden constructs and Custom Data mistakes before any code runs.
+2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower. It also scans every packaged file for credentials.
 3. **Sandbox-load validation** — Imports every handler the way the plugin runner will, catching violations that would otherwise surface only at runtime on the instance.
 
 #### Static lint
 
-Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin — skipping directories like `tests`, `build`, and `dist` *within* the plugin — for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
+Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin, skipping directories like `tests`, `build`, and `dist` *within* the plugin, for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. The credential rules read every packaged file instead (see **Credentials** below). Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
 
 ```console
 $ canvas validate my_plugin
   ⚠ my_plugin/handlers/protocol.py:42  [custom-model-id-vs-dbid]  Widget.objects.filter(id=…) — CustomModels use `dbid` as their primary key (only core SDK models have `id`). Use `dbid=…` instead.
 
-These issues will fail on the instance (sandbox / Custom Data):
+These issues must be fixed before the plugin can be installed:
   ✗ my_plugin/handlers/protocol.py:18  [type-blocked]  `type()` takes one argument in the sandbox. Declare classes with `class … :` rather than `type(name, bases, dict)`.
 ```
 
@@ -712,6 +718,23 @@ These issues will fail on the instance (sandbox / Custom Data):
 | --- | --- |
 | `secret-compared-with-eq` | `==` or `!=` between a plugin secret (`self.secrets[...]`, `self.secrets.get(...)`, or a local variable assigned from one) and a value from the request (a `credentials` field, a header, a query parameter, or a path parameter). Compare secrets in constant time instead: use [`APIKeyAuthMixin`](/sdk/handlers-simple-api-http/#authentication-mixins), or `hmac.compare_digest(a.encode(), b.encode())`. A secret compared with a constant isn't flagged. |
 | `requests-no-timeout` | A `requests.get`, `post`, `put`, `patch`, `delete`, `head`, `options`, or `request` call with no `timeout=` argument and no `**kwargs`. Without a timeout, `requests` waits for a slow server indefinitely, and the handler waits with it. Pass `timeout=`, or use [`Http`](/sdk/utils/#making-requests-with-http), which always sets one. |
+
+**Queries (warnings).** A query inside a loop returns correct results, but each item of the loop costs a database round trip, so the handler slows as the data grows:
+
+| Rule code | Flags |
+| --- | --- |
+| `query-in-loop` | A database query inside a `for` loop or comprehension whose items come from a queryset (a `.objects` chain, or a local variable assigned from one) or from an HTTP response's `.json()`. It flags a `<Model>.objects` read and, in a loop over a queryset, a read through a relation of the loop variable, such as `patient.conditions.filter(...)`. Writes such as `create()`, `update()`, and `delete()` aren't flagged, and neither are `all()`, `count()`, and `exists()` on a relation the loop's queryset names in `prefetch_related(...)`. A `Prefetch(...)` with `to_attr=` stores its rows on that attribute, so reads through the relation itself are still flagged. Fetch the rows before the loop, with `prefetch_related(...)` or one `filter(<field>__in=[...])` read into a dict, and look them up inside it. On a relation that's already prefetched, other reads such as `first()` or `filter()` still run a query per item: read `.all()` and pick from it in Python instead. |
+
+The rule checks one function at a time. It doesn't follow a query into a helper function that the loop calls, and it doesn't check a loop over a function parameter.
+
+**Credentials (errors and warnings).** These rules read every text file in the plugin package, not just `.py` files: the files listed under [What gets packaged](#canvas-install), including files under `tests/`. `canvas validate` and `canvas install` read these files. `canvas deploy` reads the files it pushes instead: tracked files and new files git does not ignore, hidden ones included, in the package with `--snapshot` or in the whole repository otherwise. Keep each credential in a [plugin variable](/sdk/secrets/) marked `sensitive` and read it with `self.secrets[...]`. When a finding reports a real credential, move it to a variable and rotate it. An API key finding shows the key's first four characters and its length, so you can tell which key it is. The other credential findings show no part of the value.
+
+| Rule code | Flags |
+| --- | --- |
+| `hardcoded-credential` (error) | An API key or token: an Anthropic key (`sk-ant-api`, `sk-ant-admin`), a Slack bot or user token (`xoxb-`, `xoxp-`), a Stripe live secret or restricted key (`sk_live_`, `rk_live_`), a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), or an OpenAI project key (`sk-proj-`). In a Markdown or reStructuredText file (`.md`, `.rst`), where examples live, it's a warning instead. |
+| `hardcoded-credential` (error) | A service-account private key: a JSON `private_key` field holding a key body, the shape of a downloaded Google service-account file. Store the service-account JSON in a sensitive plugin variable and sign with [`jwt`](/sdk/sandboxing-and-allowed-imports/): `jwt.encode(claims, key, algorithm="RS256")`. In a `.md` or `.rst` file it's a warning instead. |
+| `hardcoded-credential` (warning) | Any other private key header, such as `-----BEGIN PRIVATE KEY-----` or `-----BEGIN RSA PRIVATE KEY-----`, in any packaged file. A mutual-TLS client key stays a warning because plugins can load one only from a file today. |
+| `possible-credential` (warning) | A quoted value of 20 or more characters assigned with `=` or `:` to a name containing `api_key`, `apikey`, `secret`, `token`, `password`, `passwd`, or `private_key`, when the value mixes lowercase letters, uppercase letters, and digits or is a run of 32 or more lowercase hex characters. URLs aren't flagged, and neither are `.md` and `.rst` files or files under a `test` or `tests` folder. |
 
 #### Sandbox-load validation
 
@@ -819,13 +842,38 @@ Subscribes to a log stream and prints to your console. Optionally fetches histor
 
 `canvas logs` chooses its credential per instance:
 
-- **An instance Canvas Platform manages**, when you're signed in with `canvas login` or a [service account token](#service-accounts-for-cicd): the CLI reads the logs with a 15-minute log token from Canvas Platform. It gets a new token before the current one expires, and a live follow reconnects with a new token when the log stream ends the old one, so a long history read or a live follow keeps running.
+- **An instance Canvas Platform manages**, when you're signed in with `canvas login` or a [service account token](#service-accounts-for-cicd): the CLI reads the logs with a 15-minute log token from Canvas Platform. It gets a new token before the current one expires and before each live-follow reconnect, so a long history read or a live follow keeps running.
 - **Any other Canvas instance, while you're signed in**: `canvas logs` refuses it with the way to sign out (`canvas logout`, or unsetting `CANVAS_PLATFORM_TOKEN`).
 - **Any instance when you're not signed in, or `localhost`**: the CLI uses the instance's `credentials.ini` client (deprecated; see [Instance API credentials](#instance-api-credentials-credentialsini-deprecated)). For a Canvas instance, it also prints a deprecation notice.
 
 When Canvas Platform can't issue a log token for a managed instance, for example because the instance runs an older Canvas release, `canvas logs` prints the reason and exits, as described in [Which instances go through Canvas Platform](#which-instances-go-through-canvas-platform).
 
 When the log stream doesn't start, `canvas logs` exits with status 1, whichever credential it used, so a script can tell a failed stream from one that ran. When Console, the Canvas log stream service, refuses the stream, the error quotes its answer, for example `Console refused the log stream for <instance>. Console answered: No instance named '<instance>' was found.` When the connection fails before the stream starts, the error gives the connection failure and asks you to run the command again. Stopping a live follow with Ctrl+C exits with status 0.
+
+#### Reconnecting a live follow
+
+A live follow keeps printing until you press Ctrl+C. When its connection drops after the stream has started, `canvas logs` reconnects on its own, so a script or terminal that follows an instance's log doesn't need its own restart logic.
+
+- **Detecting a dead connection:** the CLI pings the log stream every 30 seconds, so a connection that stops answering ends within about 40 seconds and then reconnects.
+- **Waiting between attempts:** before each reconnect, `canvas logs` prints `[notice] Reconnecting to the log stream in <seconds>s.` to stderr. The wait starts near 1 second and doubles after each attempt, up to 60 seconds. After a stream that stayed open for at least 60 seconds, the wait starts over near 1 second.
+- **Retrying failures:** when a reconnect fails because Console is restarting or unreachable, or Canvas Platform can't be reached or answers with a server error (5xx) when the CLI asks it for a new log token, `canvas logs` keeps retrying. When Console refuses the token on a reconnect, `canvas logs` quotes Console's answer and exits with status 1.
+- **Using `credentials.ini`:** the CLI reconnects with the same `credentials.ini` token. When Console ends the stream because that token is no longer active, `canvas logs` stops following and exits.
+
+The live stream can't replay the lines Console sent while the CLI was disconnected, so `canvas logs` fetches them from history. About 10 seconds after the stream resumes, it prints a notice to stderr, then prints the missed lines to stdout, oldest first and formatted like history output, with the live follow's `--plugin` filters applied:
+
+```console
+[notice] Printing the 3 lines sent while the log stream was down, 2026-11-24T03:12:03+00:00 to 2026-11-24T03:12:46+00:00.
+```
+
+The window starts 5 seconds before the dropped stream last heard from Console and ends 5 seconds after the stream resumed. The margins cover the moment the new stream takes to start delivering lines and any clock difference between your machine and the instance, so the block can repeat a few lines the live follow already printed. Live lines that arrive meanwhile print after the block, not inside it.
+
+When the history fetch fails, `canvas logs` keeps following and prints a notice with a `canvas logs --no-follow` command that prints the missed lines:
+
+```console
+[notice] The log stream dropped after 2026-11-24T03:12:03+00:00 and resumed at 2026-11-24T03:12:41+00:00. To print the lines sent in between, run: canvas logs --host my-instance --start 2026-11-24T03:12:03+00:00 --end 2026-11-24T03:12:46+00:00 --no-follow --all
+```
+
+Every notice the reconnect prints starts with `[notice]`, so a script that reads `canvas logs` output can skip those lines.
 
 **Usage**:
 

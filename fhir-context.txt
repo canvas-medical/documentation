@@ -73,6 +73,8 @@ If you need the pre-signed S3 URL itself — for example, to load it in an `<ifr
         const presignedUrl = response.headers['location'];
         // This URL works without auth — use it in an iframe, open in browser, etc.
         ```
+##  File type and download name 
+When a `DocumentReference` content file or a `Consent` source attachment is stored under a name that doesn't end in a recognized file extension, its pre-signed URL serves the file with its content type and a download filename that adds the matching extension. A dot inside the name doesn't count as an extension. Consent documents are served as `application/pdf`, so a consent stored under the title `Consent Form - Dr. Smith` downloads as `Consent Form - Dr. Smith.pdf`. A browser that opens one of these URLs displays or saves the file as that type.
 ##  Note on HTTP client redirect behavior 
 Per [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-15.4), compliant HTTP clients should strip the `Authorization` header when following a redirect to a different host. However, some HTTP clients do not do this, which can cause S3 to reject the request with a dual-auth error:
     ```xml
@@ -575,11 +577,13 @@ string required
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] required
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] required
@@ -781,11 +785,13 @@ string
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] 
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] 
@@ -959,11 +965,13 @@ string required
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] required
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] required
@@ -1199,11 +1207,13 @@ string
 The annotation - text content.
 reaction 
 array[json] 
-Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.  
+Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 manifestation 
 array[json] 
-Clinical symptoms/signs associated with the Event.
+Clinical symptoms/signs associated with the Event.  
+The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
 Click to view child attributes
 coding 
 array[json] 
@@ -2159,8 +2169,9 @@ json
 The style of appointment or patient that has been booked in the slot (not service type). Canvas supports configurable [event and note types](https://canvas-medical.help.usepylon.com/articles/6785045644-appointment-event-note-types).
 There are a few things to note with this attribute:   
 1.If the `appointmentType` attribute is omitted from the body completely, the note type that has `Is default appointment type` will be used (usually Office Visit if unchanged)  
-2.If the code / system pair does not exist, you will see a 422 error status with error message `Appointment Type does not exist with code: {code} and system: {system}`   
-3.If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable`.
+2.If the code / system pair does not exist, you will see a 422 error status with error message `Note type not found for code {code} and system {system}.` The pair must match the note type's Code and System exactly, including case. The request's system must be `INTERNAL` or `http://snomed.info/sct`, so a note type saved with System `internal` (lowercase) can't be booked. To book it, change its System to `INTERNAL` in Event and Note Types settings. Code and System must be a unique pair among active note types, so if another active note type already uses `INTERNAL` with the same Code, the change fails until one of them has a different Code.   
+3.If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable.`   
+4.The note type's `Is Active` setting is not checked. An inactive note type that is still marked `Is Scheduleable` can be booked. To stop the API from booking a note type, turn off `Is Scheduleable`.
 Click to view child attributes
 coding 
 array[json] 
@@ -2553,8 +2564,9 @@ The style of appointment or patient that has been booked in the slot (not servic
 There are a few things to note with this attribute:   
   1. If the `appointmentType` is an Other Event that does not require a patient, you must provide the `appointmentType` in the upload payload to pass validation.   
   2. For all appointments that require a patient, if the `appointmentType` attribute is omitted from the body completely on an update, the note type will stay as it already is in Canvas.  
-  3. If the code / system pair does not exist, you will see a 422 error status with error message `Appointment Type does not exist with code: {code} and system: {system}`   
-  4. If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable`.
+  3. If the code / system pair does not exist, you will see a 422 error status with error message `Note type not found for code {code} and system {system}.` The pair must match the note type's Code and System exactly, including case.   
+  4. If the code / system pair passed is not marked as `Is Scheduleable` in Canvas, you will get a 422 error status with error message `Note type: {name} is not scheduleable.`   
+  5. The note type's `Is Active` setting is not checked, so an inactive note type that is still `Is Scheduleable` is accepted.
 Click to view child attributes
 coding 
 array[json] 
@@ -8518,7 +8530,8 @@ By default, this endpoint does not prevent duplicates in the record. **Canvas re
 **Recording Diagnose as Assess**  
 As part of the rollout retiring the Diagnose command, this endpoint records conditions as described below. To use this behavior now, ahead of the rollout, [contact Canvas Support](https://canvas-medical.help.usepylon.com/). It also keeps integrations that resend conditions from adding duplicates, and it changes how plugins' Diagnose commands are recorded; see [Diagnose](/sdk/commands/#diagnose). With it on, creates work as follows:  
 **A code the patient already has:** If the patient already has an active or resolved condition with the same ICD-10 code, the request returns `422` with the ID of that condition, and nothing is written. Codes are compared ignoring dots and case. Use the existing condition instead of creating another.  
-**A new active condition:** The Condition is recorded with a committed `Assess` command in the note. The Assess narrative is the Condition's `note` text, and its onset date is `onsetDateTime`. The condition goes on the problem list unless its categories include `encounter-diagnosis`. Plugins receive Assess command events for the command.  
+**A new active condition:** The Condition is recorded with a committed `Assess` command in the note. The Assess narrative is the Condition's `note` text, and its onset date is `onsetDateTime`. The condition keeps the category and domain sent in `category`: `problem-list-item`, `encounter-diagnosis`, or `health-concern`, plus a domain such as `sdoh` for a problem list item or health concern. Plugins receive Assess command events for the command.  
+**A retired ICD-10 code:** If the Condition is active and its ICD-10 code was retired before the note's date of service, the request returns `422` and nothing is written. The date of service is that of the note you send, or the time of ingestion when you send none. A code is accepted through its last valid day. Send the code that replaced it instead.  
 **A new resolved condition:** The Condition is added as a `Past Medical History` command, as it is with the setting off.
 ### Attributes
 resourceType 
@@ -8741,7 +8754,7 @@ Plain text representation of the concept.
 verificationStatus 
 json 
 The verification status to support the clinical status of the condition.
-A `confirmed` status corresponds to a committed condition on the patient's record, whichever command recorded it, including Diagnose, Assess, Add Condition, Past Medical History, or an Assess Coding Gap accepted with Accept and Diagnose. An `entered-in-error` status means the condition, or the command that recorded it, was entered-in-error. A `provisional` condition was added as an `indication` on an Imaging Order, Refer, POC Lab Test, or Lab Order command, in a note or by a plugin, or by a protocol recommendation for a condition the patient doesn't have charted. Indications on Prescribe and Order DME commands don't add conditions.
+A `confirmed` status corresponds to a committed condition on the patient's record, whichever command recorded it, including Diagnose, Assess, Add Condition, Past Medical History, or an Assess Coding Gap accepted with Accept and Assess. An `entered-in-error` status means the condition, or the command that recorded it, was entered-in-error. A `provisional` condition was added as an `indication` on an Imaging Order, Refer, POC Lab Test, or Lab Order command, in a note or by a plugin, or by a protocol recommendation for a condition the patient doesn't have charted. Indications on Prescribe and Order DME commands don't add conditions.
 Click to view child attributes
 coding 
 array[json] 
@@ -9134,7 +9147,7 @@ Plain text representation of the concept.
 verificationStatus 
 json 
 The verification status to support the clinical status of the condition.
-A `confirmed` status corresponds to a committed condition on the patient's record, whichever command recorded it, including Diagnose, Assess, Add Condition, Past Medical History, or an Assess Coding Gap accepted with Accept and Diagnose. An `entered-in-error` status means the condition, or the command that recorded it, was entered-in-error. A `provisional` condition was added as an `indication` on an Imaging Order, Refer, POC Lab Test, or Lab Order command, in a note or by a plugin, or by a protocol recommendation for a condition the patient doesn't have charted. Indications on Prescribe and Order DME commands don't add conditions.
+A `confirmed` status corresponds to a committed condition on the patient's record, whichever command recorded it, including Diagnose, Assess, Add Condition, Past Medical History, or an Assess Coding Gap accepted with Accept and Assess. An `entered-in-error` status means the condition, or the command that recorded it, was entered-in-error. A `provisional` condition was added as an `indication` on an Imaging Order, Refer, POC Lab Test, or Lab Order command, in a note or by a plugin, or by a protocol recommendation for a condition the patient doesn't have charted. Indications on Prescribe and Order DME commands don't add conditions.
 Click to view child attributes
 coding 
 array[json] 
@@ -14873,6 +14886,7 @@ The request requires user authorization.
   - Canvas supports most OAuth flows, but this document will focus on two of the most used: 
     - **Client Credentials** : Mostly used for Machine-to-Machine authentication (e.g., CLIs, Daemons).
     - **Authorization Code** : Usually used for web/native applications since it requires a user to log in to the system.
+  - Canvas answers a request for the password grant (`grant_type=password`), and a refresh token that grant issued, with an OAuth error. Use the authorization code flow for a token that acts as a user.
 ##  Registering a third-party application on Canvas 
   - Registering a third-party application is always the first step.
   - To register, view, edit, or delete applications, you need the Administrative Developer or Clinical Developer role, or membership in a group with the **Can register and manage OAuth applications** permission. Canvas support sets up the group, and you add staff to it in **Staff Permissions**.
@@ -14881,6 +14895,7 @@ The request requires user authorization.
     1. Go to `{YOUR_CANVAS_EHR_INSTANCE}/auth/applications/` where you'll see the following page: ![Authorization Page](/assets/images/ed67823-Screenshot_2021-10-26_at_16.22.31.png)
     2. Once you click the link on that page, you'll see the following: ![Application Registration](/assets/images/8b49344-Screenshot_2021-10-26_at_16.24.01.png)
     - You'll need to set a name for the app, set the `Client type` to `Confidential`, choose one of the `Authorization grant types`, and set the `Redirect URIs` if needed. Leave the `Algorithm` at `No OIDC support` for now.
+    - Choose the application's `Allowed scopes`: the only scopes its tokens can carry. A new application starts with no allowed scopes, and every token request for it gets an `invalid_scope` error until you choose them. Choose the fewest the application needs. You can change them later on the application's edit page.
     - Here's how it should look if you created a new "Test Application" with the `client-credentials` grant type: ![Application Example](/assets/images/6190a01-Screenshot_2021-10-26_at_16.26.59.png)
     - That's it. Take note of your `Client ID` and `Client Secret`, and proceed to the section related to the `Authorization Grant Type` you chose.
 ##  Client Credentials 
@@ -14894,7 +14909,6 @@ The request requires user authorization.
     --data-urlencode 'client_secret={YOUR_CLIENT_SECRET}'
     ```
 and you'll get back a JSON which will contain an `access_token` that'll be valid for 10 hours.
-The `/api` endpoints check no scopes, and a client credentials token acts there with every permission of the application's owner. For that reason, a client credentials token must carry the `system/*.*` scope to call `/api`. Canvas refuses a token with narrower scopes there with `403 Forbidden`. The [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin endpoints check scopes, so they accept narrower tokens.
 ##  Authorization Code 
 The Authorization Code flow ensures a user of the Canvas EHR explicitly approves the token request. It's typically used by web/mobile applications that act on behalf of a specific user (staff or patient).
 The access token obtained through this flow carries the identity of the user who authorized it. This means:
@@ -14916,16 +14930,17 @@ Open the following URL in the user's browser:
         # Encode a launch context with a patient id
         echo -n '{"patient":"PATIENT_KEY_HERE"}' | base64
         # Result: eyJwYXRpZW50IjoiUEFUSUVOVF9LRVlfSEVSRSJ9
-        # Or with an empty patient (if no specific patient context is needed,
+        # Or with no patient (if no specific patient context is needed,
         # or the token must call staff APIs such as the Note API)
-        echo -n '{"patient":""}' | base64
-        # Result: eyJwYXRpZW50IjoiIn0=
+        echo -n '{}' | base64
+        # Result: e30=
         ```
   - **URL-encode special characters in scopes:** Scopes like `user/*.read` contain `/` which must be encoded as `%2F` in the URL. For example: `scope=user%2F*.read%20user%2F*.write`
   - **Authorization codes expire quickly:** The code returned in the redirect is valid for approximately 60 seconds. Exchange it for tokens immediately.
+  - **PKCE (required for public clients):** An application whose `Client type` is `Public` has no secret, so it must send a [PKCE](https://www.rfc-editor.org/rfc/rfc7636) challenge with `code_challenge_method=S256`, as SMART App Launch 2.0 requires. Canvas refuses a public client's authorize request with no `code_challenge`, or with any other method, including `plain` and an omitted `code_challenge_method`. Send the matching `code_verifier` in Step 2. See the [Note management OAuth guide](/guides/note-management-oauth/) for an example.
 **Example authorize URL:**
     ```text
-    {YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=eyJwYXRpZW50IjoiIn0=
+    {YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=e30=
     ```
 After the user clicks **Authorize** , they are redirected to your `redirect_uri` with a `code` parameter:
     ```text
@@ -14958,8 +14973,7 @@ Otherwise, Canvas shows the prompt as usual. The user still approves the first t
       "expires_in": 36000,
       "token_type": "Bearer",
       "scope": "user/*.read user/*.write",
-      "refresh_token": "A_REFRESH_TOKEN",
-      "patient": ""
+      "refresh_token": "A_REFRESH_TOKEN"
     }
     ```
   - **`access_token`** : Valid for 10 hours (36000 seconds). Use this as a `Bearer` token in API requests.
@@ -15035,14 +15049,14 @@ Using this access token in subsequent requests ensures that records referencing 
 A token carries a patient context in these cases:
   - It's a patient scoped token.
   - It comes from an authorization code flow whose `launch` context names a patient.
-These tokens work with the FHIR API, but Canvas refuses them on staff APIs. Staff APIs include the `/api` endpoints, the [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin install and management endpoints. Canvas also refuses tokens on staff APIs when the user they act as isn't a staff member, such as a patient.
-A refused token gets `403 Forbidden` on `/api`. On the Note and Letter APIs and the plugin endpoints, it gets `401 Unauthorized`. To call these APIs, request a separate token. Use the client credentials flow, or the authorization code flow with a `launch` context that names no patient.
+These tokens work with the FHIR API, but Canvas refuses them on staff APIs. Staff APIs include the [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin install and management endpoints. Canvas also refuses tokens on staff APIs when the user they act as isn't a staff member, such as a patient.
+A refused token gets `401 Unauthorized`. To call these APIs, request a separate token. Use the client credentials flow, or the authorization code flow with a `launch` context that names no patient.
 FHIR operations, such as [Create Lab Report](/api/diagnosticreport-operations/) and [Add Claim Activity Log Item](/api/claim-operations/), also need a token without a patient context, including when an app is launched from a patient's chart.
 ##  Scopes 
 Scopes control which parts of the API the token can access.
-  - **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes.
+  - **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes. An application with no allowed scopes gets an `invalid_scope` error.
   - **Authorization Code Flow:** Scopes are required and must be passed in the authorize URL.
-Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's allowed scopes first.
+Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's `Allowed scopes` first. To change them, go to `{YOUR_CANVAS_EHR_INSTANCE}/auth/applications/`, select the application, and select **Edit**.
 A patient who signs in through the authorization code flow can approve only `patient/` resource scopes, plus the launch and OpenID scopes. If the request includes a `user/` or `system/` scope, Canvas denies it and redirects with `error=access_denied`.
 Canvas implements [SMART on FHIR scopes](https://hl7.org/fhir/smart-app-launch/STU2/scopes-and-launch-context.html).
 ###  Scope syntax 
@@ -19070,7 +19084,7 @@ The status of the document reference.
   - Documents uploaded in Data Integration will have a status of `current` when created. If a document is removed from the patient's chart, it will have a status of `entered-in-error`.
   - For Clinical Note documents, the status will be `current` if it is the latest PDF of the locked note. If it is an older version due to a practitioner unlocking/ammending the note, the status will be `superseded`. If the note is deleted on the patient's chart, the status will be `entered-in-error`.
   - For Educational Material, the status will be `current` if the command is committed. If the command was entered-in-error in the chart, the status will also be `entered-in-error`.
-  - For Invoices, the status will be `current` if it is a latest version or an adhoc invoice. The status will be `entered-in-error` if there was a problem generating or sending out the invoice to the patient. The status will be `superseded` if an automated invoice gets archived as it is older than the invoice interval defined Constance Config in Settings.
+  - For Invoices, the status will be `current` if it is a latest version or an adhoc invoice. The status will be `entered-in-error` if there was a problem generating or sending out the invoice to the patient. The status will be `superseded` when the invoice is archived. Each time invoices are generated in bulk, on the automated schedule or as a batch, Canvas archives automated invoices older than the invoice interval defined in Constance Config in Settings, along with all batch invoices. If the first three invoices in a bulk run all fail to generate, Canvas stops the run and makes the archived invoices active again, so their status returns to `current`.
 **Value Options Supported:**
   - current 
   - superseded 
@@ -19390,7 +19404,7 @@ The status of the document reference.
   - Documents uploaded in Data Integration will have a status of `current` when created. If a document is removed from the patient's chart, it will have a status of `entered-in-error`.
   - For Clinical Note documents, the status will be `current` if it is the latest PDF of the locked note. If it is an older version due to a practitioner unlocking/ammending the note, the status will be `superseded`. If the note is deleted on the patient's chart, the status will be `entered-in-error`.
   - For Educational Material, the status will be `current` if the command is committed. If the command was entered-in-error in the chart, the status will also be `entered-in-error`.
-  - For Invoices, the status will be `current` if it is a latest version or an adhoc invoice. The status will be `entered-in-error` if there was a problem generating or sending out the invoice to the patient. The status will be `superseded` if an automated invoice gets archived as it is older than the invoice interval defined Constance Config in Settings.
+  - For Invoices, the status will be `current` if it is a latest version or an adhoc invoice. The status will be `entered-in-error` if there was a problem generating or sending out the invoice to the patient. The status will be `superseded` when the invoice is archived. Each time invoices are generated in bulk, on the automated schedule or as a batch, Canvas archives automated invoices older than the invoice interval defined in Constance Config in Settings, along with all batch invoices. If the first three invoices in a bulk run all fail to generate, Canvas stops the run and makes the archived invoices active again, so their status returns to `current`.
 **Value Options Supported:**
   - current 
   - superseded 
@@ -25266,7 +25280,8 @@ Type the reference refers to (e.g. "Encounter").
 operator 
 json 
 The person who generated the image.  
-The operator attribute contains a reference to the practitioner or patient that generated the media. This will show up in the Canvas UI as the value for Originator when you click the command in the tooltip that pops up. If omitted, it will default to Canvas Bot.
+The operator attribute contains a reference to the practitioner or patient that generated the media. This will show up in the Canvas UI as the value for Originator when you click the command in the tooltip that pops up. If omitted, it will default to Canvas Bot.   
+Canvas reads this attribute on create only, and read and search responses don't include it. To find a Media you created, keep the `id` returned in the create response's `Location` header.
 Click to view child attributes
 reference 
 string 
@@ -25367,17 +25382,6 @@ The reference string of the encounter in the format of `"Encounter/086cd6fe-2c94
 type 
 string 
 Type the reference refers to (e.g. "Encounter").
-operator 
-json 
-The person who generated the image.  
-The operator attribute contains a reference to the practitioner or patient that generated the media. This will show up in the Canvas UI as the value for Originator when you click the command in the tooltip that pops up. If omitted, it will default to Canvas Bot.
-Click to view child attributes
-reference 
-string 
-The reference string of the operator in the format of `"Practitioner/a39cafb9d1b445be95a2e2548e12a787"`.
-type 
-string 
-Type the reference refers to (e.g. "Practitioner").
 content 
 json 
 Actual Media.
@@ -25495,17 +25499,6 @@ The reference string of the encounter in the format of `"Encounter/086cd6fe-2c94
 type 
 string 
 Type the reference refers to (e.g. "Encounter").
-operator 
-json 
-The person who generated the image.  
-The operator attribute contains a reference to the practitioner or patient that generated the media. This will show up in the Canvas UI as the value for Originator when you click the command in the tooltip that pops up. If omitted, it will default to Canvas Bot.
-Click to view child attributes
-reference 
-string 
-The reference string of the operator in the format of `"Practitioner/a39cafb9d1b445be95a2e2548e12a787"`.
-type 
-string 
-Type the reference refers to (e.g. "Practitioner").
 content 
 json 
 Actual Media.
@@ -25742,9 +25735,6 @@ The request requires user authorization.
             "encounter": {
                 "reference": "Encounter/eae3c8a5-a129-4960-9715-fc26da30eccc"
             },
-            "operator": {
-                "reference": "Practitioner/76428138e7644ce6b7eb426fdbbf2f39"
-            },
             "content": {
                 "contentType": "image/jpeg",
                 "url": "https://fumage-example.canvasmedical.com/Media/729e5242-bad6-4bd7-905d-9716ae262971/files/content",
@@ -25861,9 +25851,6 @@ The request requires user authorization.
                         },
                         "encounter": {
                             "reference": "Encounter/eae3c8a5-a129-4960-9715-fc26da30eccc"
-                        },
-                        "operator": {
-                            "reference": "Practitioner/76428138e7644ce6b7eb426fdbbf2f39"
                         },
                         "content": {
                             "contentType": "image/jpeg",
@@ -27772,6 +27759,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string required
 The code value of the medication coding
@@ -27885,6 +27873,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string 
 The code value of the medication coding
@@ -27996,6 +27985,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string required
 The code value of the medication coding
@@ -28140,6 +28130,7 @@ The url of the medication coding.
 **Value Options Supported:**
   - http://www.nlm.nih.gov/research/umls/rxnorm 
   - http://www.fdbhealth.com/ 
+  - http://www.fdbhealth.com/routed-med-id (An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.)
 code 
 string 
 The code value of the medication coding
@@ -33010,7 +33001,7 @@ Contact parties (e.g., guardian, partner, friend, emergency contact) for the pat
 Click to view child attributes
 id 
 string 
-Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access), so writing back an earlier read doesn't restore that contact.
+Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access) or was listed as a participant on a note, so writing back an earlier read doesn't restore that contact.
 relationship 
 array[json] 
 Codings describing the relationship of the contact to the patient. Codings can come from the standard `v3-RoleCode` system or from your instance's [configurable contact categories](https://help.canvasmedical.com/articles/8258338559-contact-categories), including the built-in **Emergency contact** category (`code`: `EMC`). Multiple codings can be combined on a single relationship to capture, e.g., both a familial relationship (`SPS` = spouse) and a contact-category role (`EMC` = emergency contact).
@@ -33492,7 +33483,7 @@ Contact parties (e.g., guardian, partner, friend, emergency contact) for the pat
 Click to view child attributes
 id 
 string 
-Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access), so writing back an earlier read doesn't restore that contact.
+Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access) or was listed as a participant on a note, so writing back an earlier read doesn't restore that contact.
 relationship 
 array[json] 
 Codings describing the relationship of the contact to the patient. Codings can come from the standard `v3-RoleCode` system or from your instance's [configurable contact categories](https://help.canvasmedical.com/articles/8258338559-contact-categories), including the built-in **Emergency contact** category (`code`: `EMC`). Multiple codings can be combined on a single relationship to capture, e.g., both a familial relationship (`SPS` = spouse) and a contact-category role (`EMC` = emergency contact).
@@ -34011,7 +34002,7 @@ Contact parties (e.g., guardian, partner, friend, emergency contact) for the pat
 Click to view child attributes
 id 
 string 
-Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access), so writing back an earlier read doesn't restore that contact.
+Canvas-issued identifier for this contact. Include on update to target an existing contact; omit to create a new one. Canvas skips an entry whose `id` names a contact that staff removed from this patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access) or was listed as a participant on a note, so writing back an earlier read doesn't restore that contact.
 relationship 
 array[json] 
 Codings describing the relationship of the contact to the patient. Codings can come from the standard `v3-RoleCode` system or from your instance's [configurable contact categories](https://help.canvasmedical.com/articles/8258338559-contact-categories), including the built-in **Emergency contact** category (`code`: `EMC`). Multiple codings can be combined on a single relationship to capture, e.g., both a familial relationship (`SPS` = spouse) and a contact-category role (`EMC` = emergency contact).
@@ -43565,7 +43556,7 @@ string
 The identifier of the RelatedPerson.
 active 
 boolean 
-Whether this related person's record is in active use. `false` for a contact that staff removed from the patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access). Canvas keeps that contact for the records its family member wrote, so a read by `id` or a search by `_id` still returns it, and references to it, such as a Provenance `agent.who`, resolve. A search by `patient` leaves it out.
+Whether this related person's record is in active use. `false` for a contact that staff removed from the patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access) or was listed as a participant on a note. Canvas keeps that contact for the records that refer to it, so a read by `id` or a search by `_id` still returns it, and references to it, such as a Provenance `agent.who` or an Encounter `participant.individual`, resolve. A search by `patient` leaves it out.
 patient 
 json 
 The patient this person is related to.
@@ -43727,7 +43718,7 @@ string
 The identifier of the RelatedPerson.
 active 
 boolean 
-Whether this related person's record is in active use. `false` for a contact that staff removed from the patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access). Canvas keeps that contact for the records its family member wrote, so a read by `id` or a search by `_id` still returns it, and references to it, such as a Provenance `agent.who`, resolve. A search by `patient` leaves it out.
+Whether this related person's record is in active use. `false` for a contact that staff removed from the patient's chart after it had [family portal access](/sdk/patient-portal/#family-portal-access) or was listed as a participant on a note. Canvas keeps that contact for the records that refer to it, so a read by `id` or a search by `_id` still returns it, and references to it, such as a Provenance `agent.who` or an Encounter `participant.individual`, resolve. A search by `patient` leaves it out.
 patient 
 json 
 The patient this person is related to.
@@ -46896,7 +46887,7 @@ SMART on FHIR applications adhere to a standards-based approach to authenticatio
 ##  Where can I get a SMART app? 
 We've provided an example SMART app [here](https://github.com/canvas-medical/example-smart-on-fhir-app). You can fork it and customize, or just use ours as-is. We use GitHub pages to host it at `https://canvas-medical.github.io/example-smart-on-fhir-app/`. Please ensure the client id [listed in `launch.html`](https://github.com/canvas-medical/example-smart-on-fhir-app/blob/205b14ed8d4f4d9c57fd11a26f9a22c800f38c29/launch.html#L15) matches the client id for the credentials you configure in the next step.
 ##  Configuring credentials 
-The first step to embedding a SMART application is to configure OAuth credentials for it to use. Navigate to `<YOUR_CANVAS_URL>/auth/applications/register/` and choose `Public` client type, `Authorization code` grant type, the `RSA` algorithm, and set the redirect uri for your SMART application. Registering an application takes the Administrative Developer or Clinical Developer role, or a group with the **Can register and manage OAuth applications** permission; see [Registering a third-party application on Canvas](/api/customer-authentication/#registering-a-third-party-application-on-canvas).
+The first step to embedding a SMART application is to configure OAuth credentials for it to use. Navigate to `<YOUR_CANVAS_URL>/auth/applications/register/` and choose `Public` client type, `Authorization code` grant type, the `RSA` algorithm, and set the redirect uri for your SMART application. In `Allowed scopes`, select each scope that your SMART application requests. A public client must send a PKCE challenge with `code_challenge_method=S256` in its authorize request; see [Authorization Code](/api/customer-authentication/#authorization-code). Registering an application takes the Administrative Developer or Clinical Developer role, or a group with the **Can register and manage OAuth applications** permission; see [Registering a third-party application on Canvas](/api/customer-authentication/#registering-a-third-party-application-on-canvas).
 ![OAuth Configuration](/assets/images/guides/embedding-a-smart-app/SMART_OAuth.png)
 ##  Creating an application 
 We encourage you to read our more comprehensive guide on [creating applications via the Canvas SDK](/guides/your-first-application/), but we can provide an abridged version here.
@@ -47004,8 +46995,8 @@ This guide will walk you through practical steps to use HCC codings in Canvas fo
   - Annotate ICD-10 codes that are mapped to HCC categories
 By surfacing relevant data when and where it's needed, you can eliminate unnecessary steps, reduce cognitive load, and keep workflows aligned with patient needs.
 ##  Create Coding Gaps via FHIR Detected Issue 
-The [DetectedIssue FHIR resource](/api/detectedissue)) can be used to surface an actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient; e.g. Drug-drug interaction, ineffective treatment frequency, procedure-condition conflict, gaps in care, etc.
-A key use case is surfacing potential codings gaps that come from external sources.
+The [DetectedIssue FHIR resource](/api/detectedissue) can be used to surface an actual or potential clinical issue with or between one or more active or proposed clinical actions for a patient; e.g. Drug-drug interaction, ineffective treatment frequency, procedure-condition conflict, gaps in care, etc.
+A key use case is surfacing potential coding gaps that come from external sources.
 The workflow within Canvas is centered around issues created with the `DetectedIssue.code` set to `CODINGGAP`. Although we are leveraging it in our R4 endpoint, `CODINGGAP` was introduced to the value set in R5, and can be used for surfacing conditions that may be present on historical claims but not yet diagnosed within the current year, suspect conditions, or condition data from external sources. The code should be structured as follows:
     ```json
         "code": {
@@ -47096,7 +47087,7 @@ The protocol will surface in each patient's chart and staff can also leverage th
 The API can be leveraged to create coding gaps in various states. There are also 4 commands for clinicians and staff to manage coding gaps.
   - **Create Coding Gap** serves as a manual way to add coding gaps to the chart. Staff have the ability to create and validate in the same step.
   - **Validate Coding Gap** allows the care team (often CDI Reviewers) to review the external date and confirm that the gap should be surfaced to a clinician.
-  - **Assess Coding Gap** allows clinicians to accept or refute the diagnose and choose the appropriate diagnosis to add to the visit.
+  - **Assess Coding Gap** allows clinicians to accept or refute the gap. **Accept and Assess** assesses each picked diagnosis on the visit, reusing the matching condition already on the chart or adding a new one, and **Show in problem list** decides whether those conditions go on the problem list or are recorded as encounter diagnoses.
   - **Defer Coding Gap** allows clinicians to acknowledge the gap and snooze it for a period of time so that they can return to it at a later date. This may be necessary if the patient is unable to provide enough detail or they run out of time during a visit. When recapture rate is an important metric, this allow reporting to reflect an action was taken.
 ##  Annotate ICD-10 Codes 
 Adding an HCC tag as an annotation to ICD-10 is an easy way to increase awareness for clinicians. The example handlers below leverage a static list of ICD-codes. You could also reference a file contained within the plugin pacakge. Depending on which [HCC model](https://www.cms.gov/medicare/payment/medicare-advantage-rates-statistics/risk-adjustment) you follow, you can swap out the codes accordingly.
@@ -47378,12 +47369,14 @@ Serves the HTML application:
     from canvas_sdk.templates import render_to_string
     from canvas_sdk.v1.data import Note as NoteModel
     class AppApi(SimpleAPI):
-        """API handler for serving the note management application."""
+        """API handler for serving the note management application's page.
+        The page itself is public: it holds no patient data, and the OAuth flow inside it signs the
+        user in. Every route that returns or changes data lives on ``NoteApi``.
+        """
         PREFIX = ""
+        PUBLIC_ACCESS = True
         def authenticate(self, credentials: Credentials) -> bool:
-            """Allow access without authentication.
-            The OAuth flow will handle authentication within the app.
-            """
+            """Serve the page to anyone; it carries no data."""
             return True
         @api.get("/app")
         def note_management_app(self) -> list[Response | Effect]:

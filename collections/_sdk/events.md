@@ -713,7 +713,7 @@ To keep an external system in sync with appointment changes made in the Canvas U
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT_NO_SHOWED</th></tr>
-    <tr><td colspan="2">Occurs when an appointment is marked as a no-show.</td></tr>
+    <tr><td colspan="2">Occurs when an appointment is marked as a no-show. Unlocking or amending a no-show appointment note moves it back to No show without firing this event again.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3306,10 +3306,11 @@ Surescripts response events fire when the platform receives a response from Sure
   </tbody>
 </table>
 
+<a id="note_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">NOTE_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content.</td></tr>
+    <tr><td colspan="2">Occurs when a note is updated, including changes to fields, commands, or body content, and when a staff member changes its state, such as locking or signing it. <code>user.id</code> is the id of the note's <a href="/sdk/data-note/#note"><code>last_modified_by_staff</code></a>, so after a state change it identifies the staff member who made it. The context has no <code>user</code> when the note has no last editor.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -3374,7 +3375,7 @@ Surescripts response events fire when the platform receives a response from Sure
 <table>
   <thead>
     <tr><th colspan="2">NOTE_SUPERVISING_PROVIDER_CHANGED</th></tr>
-    <tr><td colspan="2">Occurs when a note's supervising provider is changed. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider.</td></tr>
+    <tr><td colspan="2">Occurs when a note's supervising provider is changed, including changes made in the note header's provider form and by a <a href="/sdk/effect-notes/#update-note">Note update effect</a>. The context includes the previous supervising provider's Staff ID, or <code>null</code> if the note previously had no supervising provider. The event fires after the change is saved, and the note header's supervising provider list has no search hook, so a plugin can't filter that list or block the change. To keep notes to an approved set of supervisors, respond with a Note update effect that sets the value back; see <a href="/sdk/effect-notes/#restricting-a-notes-supervising-provider">Restricting a note's supervising provider</a>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -8413,6 +8414,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8441,6 +8444,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8469,6 +8474,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8497,6 +8504,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8525,6 +8534,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8553,6 +8564,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8581,6 +8594,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8609,6 +8624,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8637,6 +8654,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8665,6 +8684,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8693,6 +8714,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8721,6 +8744,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8749,6 +8774,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -8777,6 +8804,8 @@ Refer to the [base context documentation](#context-overview) for additional deta
   "background": str
   "approximate_date_of_onset": str
   "todays_assessment": str
+  "show_in_problem_list": bool
+  "category_domain": str
 "note":
   "uuid": note_id
 "patient":
@@ -16043,6 +16072,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16073,6 +16103,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16103,6 +16134,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16154,6 +16186,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16184,6 +16217,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16214,6 +16248,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16244,6 +16279,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16274,6 +16310,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16304,6 +16341,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16334,6 +16372,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16364,6 +16403,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16394,6 +16434,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16424,6 +16465,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16454,6 +16496,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -19585,6 +19628,15 @@ shape only; dynamic per-field entries appear alongside.
     </tr>
   </tbody>
 </table>
+
+The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search term in the **Indications** field, with that term in `search_term`. Canvas runs the search on the server for every term, so a `POST_SEARCH` handler sees the results for the current term. The results list:
+
+- First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
+- Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
+
+A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and makes a resolved condition active again. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
+
+The **Indications** field of [Refill](/sdk/commands/#refill) works the same way and fires the [`REFILL__INDICATIONS__*`](#refill-prescription-command) events. [Adjust Prescription](/sdk/commands/#adjustprescription) has no **Indications** field, because its form shows **Change medication to** in that place. Its new indications come only from a plugin's [`icd10_codes`](/sdk/commands/#prescribe), and committing it records them the same way.
 
 <table>
   <thead>
@@ -30411,7 +30463,7 @@ For more information on these events, see <a href="/sdk/sso/" target="_blank">SS
     </tr>
     <tr>
       <td>PLUGIN_UPDATED</td>
-      <td>A plugin is enabled or when the plugin code has changed. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
+      <td>A plugin is enabled, its code changes, or <code>canvas config set</code> or <code>canvas config unset</code> through Canvas Platform changes one of its <a href="/sdk/secrets/#configuring-variables-from-the-cli">variables</a>. See <a href="{% link _sdk/effects/protocol_cards.md %}" target="_blank">ProtocolCards</a> and <a href="{% link _sdk/effects/banner_alerts.md %}" target="_blank">BannerAlerts</a> for examples of how to use this event.</td>
     </tr>
     <tr>
       <td>PATIENT_PROFILE__ADD_PHARMACY__POST_SEARCH</td>

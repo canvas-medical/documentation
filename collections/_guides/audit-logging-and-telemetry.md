@@ -62,7 +62,8 @@ Alongside the record audit trail, Canvas captures:
 Authorship and change history are also exposed as FHIR `Provenance` resources across
 supported resource types, giving you a queryable record of who created or revised a
 resource and when. See the [Provenance API](/api/provenance/) reference for supported
-resource types and query parameters.
+resource types and query parameters. Plugins can read the same records through the SDK
+[Provenance](/sdk/data-provenance/) data model.
 
 Clinical notes additionally carry in-application revision history, visible to users
 directly in the chart.
@@ -179,7 +180,7 @@ successive bodies appended to one file read as a single NDJSON stream. Events fo
 | `actor.invoked_by` | The plugin whose action caused the event. Absent when a user acted directly. |
 | `src_endpoint.ip`, `src_endpoint.user_agent` | Client address and browser or client identifier. Both are `null` when the event didn't come from a client request. |
 | `resources` | What the event acted on: the patient (`type` `patient`) and the record, typed by its Canvas resource name. The patient `uid` is the patient key, the same id the FHIR API uses for the Patient. A record `uid` is Canvas's internal record id, which differs from the record's FHIR resource id. On an update to a clinical record, the record's `data.changed_fields` lists the names of the fields that changed; values are never included. |
-| `enrichments` | Canvas detail. `source` is `authentication`, `activity_log`, `provenance`, or `access_control`; `event_name` names the Canvas action; `operator` is the email of the Canvas staff member signed in to the shared Canvas support account, on every event from that session, including its sign-in and anything done while it acts as another user; `impersonated_by` is the username of the administrator behind a session as another user, on every event that session produces except those whose `actor` is the administrator (`id:` followed by the administrator's user id if the username can't be read); `plugin_handler` names the plugin handler alongside `actor.invoked_by`; `payload` carries extra identifiers; `payload_withheld` lists the names of payload fields left out because they can contain names or free text. |
+| `enrichments` | Canvas detail. `source` is `authentication`, `activity_log`, `provenance`, or `access_control`; `event_name` names the Canvas action; `operator` is the email of the person signed in to the shared Canvas support account, on every event from that session, including its sign-in and anything done while it acts as another user; `okta_group` is the Okta group that let that person sign in, `Support Access` or `Canvas Instance - ` followed by the instance's `metadata.tenant_uid`, on the support account's sign-in event; `impersonated_by` is the username of the administrator behind a session as another user, on every event that session produces except those whose `actor` is the administrator (`id:` followed by the administrator's user id if the username can't be read); `plugin_handler` names the plugin handler alongside `actor.invoked_by`; `payload` carries extra identifiers; `payload_withheld` lists the names of payload fields left out because they can contain names or free text. |
 
 | `class_uid` | OCSF class | Canvas events |
 | --- | --- | --- |
