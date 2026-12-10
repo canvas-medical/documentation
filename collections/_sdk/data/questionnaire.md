@@ -138,13 +138,17 @@ For versions that existed before Canvas began recording `plugin_name`, Canvas fi
 
 `source` describes only the version it's on. A new version never copies it from the version it replaces, and an archived version keeps its own value. This is where `source` differs from [`plugin_name`](#by-the-plugin-that-created-it), which a Questionnaire Builder edit carries over from the version it replaces. So when someone edits your plugin's form in the Questionnaire Builder, the new version has your plugin's `plugin_name` and the `source` `questionnaire_builder`.
 
-To follow a questionnaire from its first version to its latest, get every version with its name, oldest first, and read each one's `source`. The results include archived versions:
+To follow a questionnaire from its first version to its latest, read the `source` of each of its versions, oldest first. The current version has the questionnaire's name. When a new version replaces one, Canvas archives the earlier version and adds ` (v<dbid>)` to its name, such as `Tobacco (v42)`, where the number is that version's `dbid`. So match both names:
 
 ```python
 from canvas_sdk.v1.data.questionnaire import Questionnaire
 from logger import log
 
-versions = Questionnaire.objects.filter(name="Tobacco").order_by("created")
+name = "Tobacco"
+versions = (
+    Questionnaire.objects.filter(name=name)
+    | Questionnaire.objects.filter(name__startswith=f"{name} (v")
+).order_by("created")
 
 for version in versions:
     log.info(f"{version.created}: {version.source}")
