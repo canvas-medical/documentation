@@ -310,7 +310,7 @@ A `QuestionEnablementCondition` controls when a `Question` is enabled, following
 
 To find the versions of your plugin's forms that someone edited in the Questionnaire Builder, filter on both fields:
 
-```python?partial=true
+```python
 from canvas_sdk.v1.data.questionnaire import Questionnaire, QuestionnaireSource
 
 edited = Questionnaire.objects.filter(
