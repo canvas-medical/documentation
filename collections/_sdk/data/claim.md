@@ -247,6 +247,7 @@ Represents a complete healthcare claim. Claim belongs to a Note and has a one-to
 | coverages                  | [ClaimCoverage](#claimcoverage)[]                     |                                           |
 | submissions                | [ClaimSubmission](#claimsubmission)[]                 |                                           |
 | postings                   | [BasePosting](/sdk/data-posting/#baseposting)[]       |                                           |
+| card_refunds               | [CardRefund](/sdk/data-posting/#cardrefund)[]         | Card refunds with the `claim` scope for this claim |
 | remits                     | [BaseRemittanceAdvice](/sdk/data-posting/#baseremittanceadvice)[] | Remits that cover the claim   |
 | full_invoices              | [Invoice](/sdk/data-invoice/#invoice)[]               | Statements the claim appeared on          |
 | claim_responses            | [ClaimResponse](#claimresponse)[]                     |                                           |
