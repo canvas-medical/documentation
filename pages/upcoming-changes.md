@@ -28,7 +28,7 @@ Stay up to date on the latest important dates for the Canvas platform.
     <tr>
       <td>Diagnose command and <code>DiagnoseCommand</code></td>
       <td style="color: orange;">Deprecation</td>
-      <td>The Assess Condition command now records new conditions as well as conditions already on the chart, and reuses a charted condition instead of adding a duplicate. We plan to retire the Diagnose command in a future release. Existing Diagnose commands in notes stay as they are, and Diagnose remains available until then. Plugins should use <a href="/sdk/commands/#assess"><code>AssessCommand</code></a> with <code>icd10_code</code> for new work; <code>DiagnoseCommand</code> keeps working for now and will be deprecated when Diagnose is retired. You may want to update clinician training materials that mention Diagnose. <a href="/release-notes/1-367-0/">Read more.</a></td>
+      <td>The Assess Condition command now records new conditions as well as conditions already on the chart, and reuses a charted condition instead of adding a duplicate. We plan to retire the Diagnose command in a future release. Existing Diagnose commands in notes stay as they are, and Diagnose remains available until then. Plugins should use <a href="/sdk/commands/#assess"><code>AssessCommand</code></a> with <code>icd10_code</code> for new work; <code>DiagnoseCommand</code> is deprecated and keeps working until Diagnose is retired. You may want to update clinician training materials that mention Diagnose. <a href="/release-notes/1-367-0/">Read more.</a></td>
       <td>TBD</td>
       <td></td>
     </tr>
