@@ -111,6 +111,25 @@ questionnaires = Questionnaire.objects.filter(name="Tobacco")
 interviews = Interview.objects.filter(progress_status="F")
 ```
 
+### By the plugin that created it
+
+`plugin_name` holds the name of the plugin that created a questionnaire version, and is an empty string when no plugin did. Canvas sets it when a plugin installs a questionnaire from its [manifest](/sdk/effect-questionnaires/#manifest-yaml-template) or publishes one with the [CreateQuestionnaire](/sdk/effect-questionnaires/#createquestionnaire-effect) effect. A version that replaces another through any other route, such as an edit in the Questionnaire Builder, keeps the `plugin_name` of the version it replaces. Each archived version keeps its own value.
+
+Use it to tell your plugin's questionnaires apart from other plugins' forms and from forms built in Canvas. To leave another plugin's forms out of a list, exclude its name. Questionnaires that no plugin created stay in the results:
+
+```python
+from canvas_sdk.v1.data.questionnaire import Questionnaire
+
+questionnaires = Questionnaire.objects.exclude(plugin_name__in=["other_plugin"])
+```
+
+For versions that existed before Canvas began recording `plugin_name`, Canvas filled in the value from each plugin's questionnaire configuration. These versions keep an empty value:
+
+- Versions that a `CreateQuestionnaire` effect published.
+- Versions from a plugin that was uninstalled by then.
+- Versions created before the plugin was installed.
+- Versions of a form that a Questionnaire Builder edit renamed.
+
 ### By ValueSet
 
 See [Value Sets](/sdk/data-value-sets/) for the library of built-in value sets and how to create your own.
@@ -272,6 +291,7 @@ A `QuestionEnablementCondition` controls when a `Question` is enabled, following
 | questions                 | [Question](#question)[]                                        |
 | use_in_shx                | Boolean                                                        |
 | carry_forward             | String                                                         |
+| plugin_name               | String. See [By the plugin that created it](#by-the-plugin-that-created-it) |
 | interview_responses       | [InterviewQuestionResponse](#interviewquestionresponse)[] |
 | item_groups               | [QuestionnaireItemGroup](#questionnaireitemgroup)[]            |
 | questionnaire_results     | [QuestionnaireResult](#questionnaireresult)[]                  |
