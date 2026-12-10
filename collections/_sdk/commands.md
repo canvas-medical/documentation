@@ -3601,7 +3601,7 @@ On a Prescribe, Refill, or AdjustPrescription command, Canvas uses the first of 
 
 - The form whose NDC and qualifier code both match. A Refill can send the NDC that the medication search lists today, even when the patient's record holds that form under an older NDC.
 - The one form with the same qualifier code, and the same `description` when you send one.
-- The medication's only form.
+- The medication's only form, even when its qualifier code differs from the one you sent.
 
 **Usage Example**:
 
