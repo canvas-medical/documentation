@@ -4424,6 +4424,7 @@ You can define your default host with `is_default=true`. If no default is explic
   - When the target is `localhost` or another host that is not a Canvas instance, the command goes straight to that host with its `credentials.ini` client, signed in or not, without asking Canvas Platform. The target is every host you name with `--host` or `--instance`, or, with neither option, the default host in `credentials.ini`. For example, with a `[localhost]` default, `canvas enable acme__intake` enables the plugin on `localhost`, even when Canvas Platform has it installed on `acme`.
   - On a machine that is not signed in, the command goes straight to the instance with its `credentials.ini` client.
   - Signed in with `canvas login` or a service account token, the CLI asks Canvas Platform for the plugin, whatever its name. If Canvas Platform manages it, the command goes through Canvas Platform, and each `--instance` must be one Canvas Platform manages in your list of instances. Any other plugin aimed at a Canvas instance, or named with no `--instance`, no `--host` and no default host in `credentials.ini`, is refused, and so is an `--instance` outside your list. The refusal comes with the way to sign out: `canvas logout`, or unsetting `CANVAS_PLATFORM_TOKEN` when a service account token is in use.
+When more than one organization publishes a plugin with the same name, `--instance` chooses the one installed on that instance. Without `--instance`, Canvas Platform chooses the one your organization publishes. The `config` commands list, set and unset the variables of the plugin Canvas Platform chose. When Canvas Platform can't choose, the command stops and names the publishers. Pass `--instance` with an instance that plugin is installed on to choose it. Every `--instance` in one command must resolve to the same publisher, so to work with two publishers' plugins of that name, run the command once per publisher.
 To work with a plugin Canvas Platform does not manage on a Canvas instance, sign out first. `credentials.ini` keeps working for those plugins until December 14, 2026.
 `--instance` names the target instances for either kind of plugin, and you can repeat it. For a plugin Canvas Platform does not manage, the CLI connects to each `--instance` directly with its `credentials.ini` client. `--host` names a single instance instead, and without either option the command uses the default host from `credentials.ini`; pass `--instance` or `--host`, not both. For a plugin Canvas Platform manages, the CLI refuses `--host`.
 Until December 14, 2026, an instance accepts direct writes for every plugin, including one Canvas Platform deployed. A `canvas install`, `config set`, `config unset` or `uninstall` that goes straight to the instance changes that instance's copy of the plugin. The next deploy from Canvas Platform installs its own revision over it and replaces the plugin's variables with the values Canvas Platform stores. Canvas Platform can also deploy over a plugin first installed with `canvas install`.
@@ -8773,7 +8774,8 @@ An encounter diagnosis is still one assessed condition, not a copy:
 **Category domain**
 A problem list item can have a domain, such as `sdoh`. An encounter diagnosis has none.
   - Clinicians choose the domain in the Assess command's **Category Domain** field, which is filled in from the condition and can be set only while **Show in problem list** is on.
-  - `AssessCommand` has no parameter for the domain. Committing a plugin's Assess with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it.
+  - Plugins set the domain with `category_domain`, a `CategoryDomain` value. Send it with `show_in_problem_list` set to `True` or left unset, since an encounter diagnosis has no domain. Sending both `category_domain` and `show_in_problem_list=False` on the same command object raises a validation error when the effect is built.
+  - If you leave `category_domain` unset or pass `None`, committing with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it. `CategoryDomain` has no empty value, so a plugin can't remove a domain while the condition stays on the problem list.
   - Plugins can read the chosen domain as `category_domain` in the command's data: `sdoh`, `functional-status`, `disability-status`, `cognitive-status`, or an empty string for none.
 **Entering an Assess in error**
 You can always enter a committed Assess in error, even when other assessments use the condition it recorded.
@@ -8787,6 +8789,7 @@ Name | Type | Required to commit | Description
 `icd10_code` | _string_ | `true`, unless `condition_id` is set | ICD-10 code of the condition being assessed. Search with the [ICD-10 condition endpoint](/sdk/utils/#get-icdcondition--icd-10-conditions). Can't be combined with `condition_id`.  
 `approximate_date_of_onset` | _ApproximateDate_ | `false` | The approximate date the condition began, or only its year or month. Committing the command saves it as the condition's onset date, replacing any date already recorded. If you leave it unset, the condition's onset date doesn't change.  
 `show_in_problem_list` | _boolean_ | `false` | Whether committing the command puts the condition on the problem list (`True`) or records it as an encounter diagnosis for this visit only (`False`). If you leave it unset or pass `None`, an encounter diagnosis stays one, and any other condition goes on the problem list, including a health concern and a new condition.  
+`category_domain` | _CategoryDomain_ | `false` | The domain of the problem list item, such as `CategoryDomain.SDOH`. Can't be combined with `show_in_problem_list=False`. If you leave it unset or pass `None`, the condition keeps its current domain, unless `show_in_problem_list` is `False`.  
 `background` | _string_ | `false` | Background information about the diagnosis.  
 `status` | _Status enum_ | `false` | The current status of the diagnosis. Must be one of `AssessCommand.Status`.  
 `narrative` | _string_ | `false` | The narrative for the current assessment (max 2048 characters; values exceeding the limit raise a validation error instead of being truncated).  
@@ -8834,6 +8837,15 @@ Passing both `condition_id` and `icd10_code` fails validation when you `originat
 Canvas checks `icd10_code` against the ICD-10 terminology when it applies the effect. A code that matches no ICD-10 condition fails with the error `ICD-10 code <code> not found`, and the command is neither created nor updated.
 `condition_id` must belong to the same patient as the note or command it is written to: the patient comes from `note_uuid` when you `originate` the command, and from the existing command when you `edit` one. A condition on another patient's chart — or an id that matches no condition at all — fails validation, and the command is neither created nor updated. This check is deferred when the target note (on `originate`) or command (on `edit`) is not yet persisted — for example, when a plugin creates the note and originates `AssessCommand`s against that same `note_uuid` in a single handler response. In that case the note's or command's patient cannot be resolved yet, so `condition_id` passes this validation. The patient-ownership check then runs later, once the command is applied and the note exists.
 Committing the command checks `condition_id` again. If the condition was entered in error after it was picked, or isn't on the patient's chart, the commit fails with the error `The condition picked in this Assess was entered in error or is not on this patient's chart. Pick the condition again.`
+Committing the command also checks the condition's ICD-10 codes against the note's date of service. An ICD-10 code is retired when the ICD-10 terminology stops using it, and Canvas records the last day each code is valid. A code can be assessed through that day. If one of the codes was retired before the date of service, the commit fails with an error that gives the last valid day and what to assess instead:
+  - An `icd10_code` that matches no charted condition records no new condition. The commit fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.` Set `icd10_code` to the replacement code.
+  - An active charted condition fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.` Recode it first with an UpdateDiagnosis command, which Canvas shows as Change Diagnosis.
+  - A charted condition that isn't active, such as a resolved one, fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Assess the code that replaced it instead, which adds it as a new condition.` UpdateDiagnosis recodes only active conditions, so set `icd10_code` to the replacement code instead.
+How the check applies:
+  - The date of service is the note's date in the installation's time zone, the day the note and its claim show. An evening visit keeps its own date even when it's already the next day in UTC.
+  - The check applies whether `condition_id` or `icd10_code` names the condition, and whether a clinician or a plugin commits the command.
+  - When a condition has several ICD-10 codes, the earliest retirement date among them applies.
+  - A StructuredAssessment commit runs the same check on the ICD-10 codes in its responses.
 * * *
 ###  ChangeMedication 
 Changes the sig on an active medication without issuing a new prescription. See Recording a medication for how it compares to the other medication commands.
@@ -10432,6 +10444,11 @@ Name | Type | Required to commit | Description
 `questionnaire_id` | _string_ | `true` | The id of the [Questionnaire](/sdk/data-questionnaire/#questionnaire) being answered by the patient. The questionnaire's use case in charting must be **Structured Assessment** , and it must be set to originate in charting.  
 `answers` | _list ofAnswer_ | `false` | The responses to record, one per question. Defaults to an empty list.  
 `assessment_id` | _string_ | `false` | The id (a UUID) of an [Assessment](/sdk/data-assessment/#assessment) made in the same note as this command. A cross-note reference or an unknown id is rejected on `originate` and `edit`. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). The command stays in the note's Assessment section. A Structured Assessment that a user adds from the note starts with no questionnaire picked, and you can still set `assessment_id` on it with `edit()`, for example in a `STRUCTURED_ASSESSMENT_COMMAND__POST_ORIGINATE` handler. When the questionnaire carries responses forward, the link given at `originate` is kept, and a link from an earlier note isn't carried into the new command.  
+**Validation** :
+For each ICD-10 code in the responses, committing the command assesses the patient's active condition already charted with that code, or records a new condition when there is none. Codes match regardless of dots and case, so a response coded `J449` assesses a charted `J44.9` condition.
+Before it records anything, the commit checks these ICD-10 codes against the note's date of service, as an Assess commit does:
+  - A response code retired before the date of service fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.`, even when the patient has a charted condition with that code. Answer with the replacement code.
+  - A charted condition the commit reuses fails when one of its other codes was retired before the date of service, with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.`
 **Note:** The StructuredAssessmentCommand is a subclass of the QuestionnaireCommand, so it supports all the questionnaire features. That includes recording responses either with the `answers` parameter or with the `questions` property and `add_response()` — see Recording responses.
 **Example** :
     ```python
@@ -10528,32 +10545,41 @@ Name | Type | Required to commit | Description
 Replaces an existing diagnosis with a different code. Committing the command resolves the original condition with the rationale "Change of diagnosis". What happens to the new code depends on whether the patient already has it charted:
   - If the patient has no charted condition with `new_condition_code`, committing records a new condition that carries the original's history. The new condition takes the original's categories, so an encounter diagnosis stays an encounter diagnosis and a health concern stays a health concern.
   - If the patient already has a charted condition with that code, committing assesses that condition instead of recording a duplicate, the way Assess with `icd10_code` does. This works the same for a plugin's `UpdateDiagnosisCommand` and for a clinician's Change Diagnosis in the note. Codes match regardless of dots and case, and an active condition is preferred over a resolved one. The `background` and `narrative` go on the new assessment, and a resolved condition becomes active again.
-The Assess fields are set only in the Canvas UI: approximate date of onset, status, **Show in problem list** , and **Category Domain**. The Change Diagnosis card shows them when a clinician picks a condition already on the chart as the new diagnosis. The onset date, the box, and the domain are filled in from the picked condition. Committing assesses that condition, even if another condition on the chart has the same code, and applies all four fields as an Assess commit does. Plugins can read what the clinician entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
-`UpdateDiagnosisCommand` has no parameters for these fields, so a plugin can't set them. A plugin's command keeps the charted condition's onset date and categories, and records the assessment with no status.
-**Finding the assessment a charted commit records**
-When the commit assesses a charted condition, the command records no condition of its own, so its [`anchor_object`](/sdk/data-command/#the-anchor-object) raises `Condition.DoesNotExist`. The command's `data` names what it assessed instead, in a `charted_condition` object that only this kind of commit writes:
-Key | Holds  
----|---  
-`charted_condition["condition_id"]` | The `dbid` of the [Condition](/sdk/data-condition/#condition) the commit assessed. `new_condition["value"]` holds the same `dbid` after the commit.  
-`charted_condition["snapshot"]["assessment_id"]` | The `dbid` of the [Assessment](/sdk/data-assessment/#assessment) the commit recorded, which holds the `background`, `narrative`, and `status`.  
-Check for `charted_condition` before reading `anchor_object`. If the command is entered in error, `charted_condition` stays in its data and the assessment it names is entered in error.
+When the new code is one the patient already has, the command can also set the fields of an Assess:
+  - `approximate_date_of_onset`
+  - `show_in_problem_list`
+  - `category_domain`
+  - `status`
+Committing applies them to the charted condition as an Assess commit does:
+  - If you leave `approximate_date_of_onset`, `show_in_problem_list`, or `category_domain` unset, the charted condition keeps its onset date, problem list status, or domain. Passing `None` for `show_in_problem_list` or `category_domain` also keeps the charted value.
+  - Committing with `show_in_problem_list=False` removes the domain, as on Assess. `CategoryDomain` has no empty value, so a plugin can set a domain but can't remove one while the condition stays on the problem list.
+  - If you leave `status` unset, the assessment has no status.
+  - `category_domain` can't be combined with `show_in_problem_list=False`. The SDK raises a validation error when the effect is built only if both are set on the same command object. It doesn't see the values an earlier originate or edit stored. An edit that sends only `category_domain` to a command whose stored `show_in_problem_list` is `False` raises no error. Committing that command is refused: it stays staged, and nothing is written to the chart.
+Send the four fields only when `new_condition_code` is already on the chart, since the card shows them only for a charted condition. If any of them comes with a code that isn't on the chart, the SDK raises a validation error when the effect is built. Your handler gets the error, and nothing is sent. The SDK looks for the code the way Canvas does when it picks the condition. It searches the patient's committed conditions that aren't entered in error, deleted, or surgical, and ignores dots, spaces, and case. An edit that sends only the fields is checked against the code the command already holds.
+The SDK skips this check when it can't tell yet whose chart the command writes to. That happens when an earlier effect in the same handler creates the note. Canvas still refuses the effect, but only after the handler returns, so the handler sees no error:
+  - A refused originate adds no command to the note. To confirm an originate worked, check the note for the command.
+  - A refused edit leaves the command's fields unchanged.
+  - The refusal appears only in Canvas's server logs, as for any refused effect.
+So when the handler creates the note, confirm that `new_condition_code` is on the patient's chart before you send the four fields. For example, check the patient's [Condition](/sdk/data-condition/#condition) records for a committed condition with that code.
+Some edits change `new_condition_code` from a charted code to one that isn't on the chart and send none of the four fields. Such an edit clears any fields the command held. The new condition takes the original's categories.
+Clinicians set the same fields on the Change Diagnosis card. The card shows them when the new diagnosis is a condition already on the chart. That holds whether a clinician picks the condition or a plugin's command names its code. When a clinician picks the condition, the onset date, the box, and the domain are filled in from it. Committing assesses that condition, even if another condition on the chart has the same code. Plugins can read what was entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
+**Finding the condition and assessment a commit landed on**
+After the command is committed, read [`assessed_condition`](/sdk/data-command/#update-diagnosis-results) and [`assessment`](/sdk/data-command/#update-diagnosis-results) on its [Command](/sdk/data-command/#command) record. They work on either path:
+  - `assessed_condition` is the [Condition](/sdk/data-condition/#condition) the commit assessed: the charted condition when the new code was already on the chart, or the new condition the commit recorded.
+  - `assessment` is the [Assessment](/sdk/data-assessment/#assessment) the commit recorded on that condition, which holds the `background`, `narrative`, and `status`.
+Both stay available after the command is entered in error, and the assessment then has `entered_in_error` set. When the commit assesses a charted condition, the command records no condition of its own, so its [`anchor_object`](/sdk/data-command/#the-anchor-object) raises `Condition.DoesNotExist`. Read `assessed_condition` instead.
     ```python
     from canvas_sdk.effects import Effect
     from canvas_sdk.events import EventType
     from canvas_sdk.handlers import BaseHandler
-    from canvas_sdk.v1.data import Assessment, Command, Condition
+    from canvas_sdk.v1.data import Command
     class ChangedDiagnosisHandler(BaseHandler):
         RESPONDS_TO = EventType.Name(EventType.UPDATE_DIAGNOSIS_COMMAND__POST_COMMIT)
         def compute(self) -> list[Effect]:
             command = Command.objects.get(id=self.target)
-            charted = command.data.get("charted_condition")
-            if charted:
-                # The new code was already on the chart, so that condition was assessed.
-                condition = Condition.objects.get(dbid=charted["condition_id"])
-                assessment = Assessment.objects.get(dbid=charted["snapshot"]["assessment_id"])
-            else:
-                # The new code was recorded as a new condition.
-                condition = command.anchor_object
+            # The charted condition if the new code was already on the chart, else the new one.
+            condition = command.assessed_condition
+            assessment = command.assessment
             return []
     ```
 Entering the command in error makes the original condition active again, unless it was resolved again after the change. If the command assessed a charted condition, entering it in error also withdraws that assessment and puts that condition back as it was:
@@ -10564,8 +10590,12 @@ Updating or removing a condition compares UpdateDiagnosis with the other conditi
 **Command-specific parameters** :
 Name | Type | Required to commit | Description  
 ---|---|---|---  
-`condition_code` | _string_ | `true` | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`.  
+`condition_code` | _string_ | `true` | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. Codes match regardless of dots and case, so `E11.9`, `e11.9`, and `E119` name the same condition.  
 `new_condition_code` | _string_ | `true` | The new ICD-10 code to replace the existing diagnosis, looked up via [`GET /icd/condition/`](/sdk/utils/#get-icdcondition--icd-10-conditions).  
+`approximate_date_of_onset` | _ApproximateDate_ | `false` | The approximate date the condition began. Send only when `new_condition_code` is already on the chart. If you leave it unset, the charted condition's onset date doesn't change.  
+`show_in_problem_list` | _boolean_ | `false` | Whether the charted condition goes on the problem list (`True`) or becomes an encounter diagnosis for this visit only (`False`), as on Assess. Send only when `new_condition_code` is already on the chart. If you leave it unset or pass `None`, the charted condition's problem list status doesn't change.  
+`category_domain` | _CategoryDomain_ | `false` | The domain of the problem list item. Send only when `new_condition_code` is already on the chart. Can't be combined with `show_in_problem_list=False`. If you leave it unset or pass `None`, the charted condition keeps its domain, unless `show_in_problem_list` is `False`, which removes it.  
+`status` | _Status enum_ | `false` | The current status of the condition. Must be one of `UpdateDiagnosisCommand.Status`, which is the same enum as `AssessCommand.Status`. Send only when `new_condition_code` is already on the chart.  
 `background` | _string_ | `false` | Background information or notes related to the updated diagnosis (max length: 2048 characters).  
 `narrative` | _string_ | `false` | A narrative or explanation about the update (max length: 2048 characters).  
 * * *
@@ -10577,6 +10607,21 @@ Name | Type | Required to commit | Description
         new_condition_code="E109",
         background="Patient previously diagnosed with diabetes type 2; now updated to diabetes type 1.",
         narrative="Updating condition based on recent clinical findings."
+    )
+    ```
+Change to a code the patient already has, and set the Assess fields on that condition:
+    ```python
+    from canvas_sdk.commands import UpdateDiagnosisCommand
+    from canvas_sdk.commands.constants import CategoryDomain
+    UpdateDiagnosisCommand(
+        note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
+        condition_code="Z5986",
+        new_condition_code="Z5900",
+        approximate_date_of_onset="09/2026",
+        show_in_problem_list=True,
+        category_domain=CategoryDomain.SDOH,
+        status=UpdateDiagnosisCommand.Status.STABLE,
+        narrative="Patient is now without stable housing."
     )
     ```
 * * *
@@ -10772,7 +10817,7 @@ Value sent | Shown in the chart | Date recorded
 `"09/2026"` | 09/2026 | 2026-09-01  
 `"6/2025"` | 6/2025 | 2025-06-01  
 `"2026-09-14"` or `date(2026, 9, 14)` | 2026-09-14 | 2026-09-14  
-The commands with `ApproximateDate` parameters are AddCondition, Allergy, Assess, Diagnose, FollowUp, ImmunizationStatement, MedicalHistory, and SurgicalHistory. Other date parameters, such as those on Goal, Task, and Immunize, take a full `date`. To annotate your own values with this type, import it from `canvas_sdk.commands.constants`.
+The commands with `ApproximateDate` parameters are AddCondition, Allergy, Assess, Diagnose, FollowUp, ImmunizationStatement, MedicalHistory, SurgicalHistory, and UpdateDiagnosis. Other date parameters, such as those on Goal, Task, and Immunize, take a full `date`. To annotate your own values with this type, import it from `canvas_sdk.commands.constants`.
 **Usage Example** :
     ```python
     from canvas_sdk.commands import MedicalHistoryCommand, PastSurgicalHistoryCommand
@@ -10788,6 +10833,25 @@ The commands with `ApproximateDate` parameters are AddCondition, Allergy, Assess
         past_medical_history="J0390",
         approximate_start_date="09/2026",
         approximate_end_date="2026-10-02"
+    )
+    ```
+###  CategoryDomain 
+`CategoryDomain` is the domain a condition on the problem list belongs to. The Assess and UpdateDiagnosis commands take it as `category_domain`. Each value is a US Core condition category, which the [FHIR Condition](/api/condition/) resource returns in `category`.
+`CategoryDomain` | Value  
+---|---  
+`SDOH` | `"sdoh"`  
+`FUNCTIONAL_STATUS` | `"functional-status"`  
+`DISABILITY_STATUS` | `"disability-status"`  
+`COGNITIVE_STATUS` | `"cognitive-status"`  
+**Usage Example** :
+    ```python
+    from canvas_sdk.commands import AssessCommand
+    from canvas_sdk.commands.constants import CategoryDomain
+    assess = AssessCommand(
+        note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
+        icd10_code="Z5900",
+        show_in_problem_list=True,
+        category_domain=CategoryDomain.SDOH
     )
     ```
 ###  ClinicalQuantity 
@@ -16641,6 +16705,17 @@ The `uncategorizedDocumentReview` anchor is available as [UncategorizedClinicalD
     review = UncategorizedClinicalDocumentReview.objects.get(dbid=command.anchor_object_dbid)
     ```
 If a command's anchor record has been deleted, `anchor_object` raises the data model's `DoesNotExist` rather than returning `None`.
+##  What an UpdateDiagnosis command assessed 
+When the new code of an [UpdateDiagnosis](/sdk/commands/#updatediagnosis) command (`updateDiagnosis`) is already on the patient's chart, committing assesses that condition. The command records no condition of its own, so its `anchor_object` raises `Condition.DoesNotExist`. Two properties return what a committed `updateDiagnosis` command landed on, whether or not the new code was already charted:
+  - `assessed_condition` returns the [Condition](/sdk/data-condition/#condition) the commit assessed: the charted condition when the new code was already on the chart, or the new condition the commit recorded.
+  - `assessment` returns the [Assessment](/sdk/data-assessment/#assessment) the commit recorded on that condition.
+Both still return their records after the command is entered in error, and the assessment then has `entered_in_error` set. Both return `None` for any other command type and for an `updateDiagnosis` command that hasn't been committed.
+    ```python
+    from canvas_sdk.v1.data.command import Command
+    command = Command.objects.get(id="c1b5a4d2-7e3f-4a8b-9c6d-2f1e0a9b8c7d")
+    condition = command.assessed_condition
+    assessment = command.assessment
+    ```
 ##  Deleted and entered-in-error commands 
 Only a staged command can be deleted. `approveChange`, `denyChange` and `adjustProtocol` commands can't be deleted at all. The note doesn't offer to delete them, and the SDK has no command class for them, so there's no `delete` effect for them either.
 Deleting a command, from the note or with the [`delete` effect](/sdk/commands/#delete), has two results:
@@ -16669,6 +16744,8 @@ custom_html | String (optional)
 anchor_object_type | String  
 anchor_object_dbid | Integer  
 anchor_object | Model (optional)  
+assessed_condition | [Condition](/sdk/data-condition/#condition) | `None` (computed)  
+assessment | [Assessment](/sdk/data-assessment/#assessment) | `None` (computed)  
 metadata | QuerySet[[CommandMetadata](/sdk/data-command/#commandmetadata)]  
 edited_by | QuerySet[[CanvasUser](/sdk/data-canvasuser)]  
 The `custom_html` field stores HTML content that is rendered alongside the command in the note. This field is optional and defaults to `None`. Use the [`set_custom_html`](/sdk/commands/#set_custom_html) method to set or clear this field on a staged command.
@@ -26206,10 +26283,16 @@ If you have a patient ID, you can get the refill requests for the patient with t
     refill_requests = RefillRequest.objects.for_patient(patient_id)
     ```
 ###  Pending requests 
-The `pending` method returns the requests still waiting for an answer: requests that aren't ignored and haven't been answered by a sent response.
+The `pending` method returns the requests in the refill queue, the ones the refill panel shows. These are the requests that aren't ignored and haven't been answered by a sent response. They're also the requests the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect can update.
 A response answers its request once the provider sends it, unless it failed to reach the pharmacy (its `status` is [`PrescriptionStatus.ERROR`](/sdk/data-prescription/#prescriptionstatus)). A request whose only responses are unsent or failed is still pending.
 Entering a response in error doesn't retract a message the pharmacy already received. A response with a `message_id` still answers its request after it's entered in error. A response entered in error before the pharmacy received it, with an empty `message_id`, doesn't answer the request.
-An upcoming release brings the refill panel and the [`UpdateRefillRequest`](/sdk/effect-update-refill-request/) effect in line with this rule. Until then, they count any sent response as an answer, including one that failed or was entered in error. So for now, `pending` can return a request that the refill panel doesn't show and the effect can't update: one whose only sent responses failed, or were entered in error before the pharmacy received them.
+A response is marked failed only when it didn't reach the pharmacy. Either it failed before Canvas sent it to the pharmacy service, or the pharmacy service or Surescripts rejected it. When the outcome of a send is unknown, the message may have reached the pharmacy. The response then keeps answering its request, and no second response is sent. The outcome is unknown after:
+  - a timeout
+  - a dropped connection
+  - a server error from the pharmacy service
+Such a response keeps the status [`PrescriptionStatus.PENDING`](/sdk/data-prescription/#prescriptionstatus) and records the error in its [`error_message`](/sdk/data-prescription/#prescription). Its status doesn't change to error, so [`PRESCRIPTION_ERRORED`](/sdk/events/#prescription-status-events) doesn't fire. Plugins that resend errored prescriptions leave it alone.
+Canvas opens a [task](/sdk/data-task/) with the tag `refill-response-unconfirmed` so someone confirms with the pharmacy. The task goes to the first of these who is active: the prescriber, the patient's team lead, or the request's [`staff`](/sdk/data-staff/#staff) member. When none of them is active, the task is unassigned. If nothing arrived, enter the response in error. The request then returns to the queue, so the provider can respond again.
+A request that Canvas couldn't match to a patient can be rejected without a note or command. Its task asks only for a call to the pharmacy to confirm that the rejection arrived, since there's no command to enter in error.
     ```python
     from canvas_sdk.v1.data.refill_request import RefillRequest
     pending_requests = RefillRequest.objects.pending()
@@ -36826,11 +36909,11 @@ There is no need to create the task first and listen for a follow-up event — j
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-update-refill-request/
 The `UpdateRefillRequest` effect changes a [refill request](/sdk/data-refill-request/) that is still in the refill queue. Use it to assign the request to a staff member, or to ignore it.
 Ignoring a request does the same thing as the **Ignore** button in the refill panel: the request leaves the queue, and nothing is sent to the pharmacy. Use it for a request that was already handled some other way. To send the pharmacy an answer, approve or deny the request instead.
-Only requests that aren't ignored and have no sent response can be updated. [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) also returns requests whose only sent responses failed, or were entered in error before the pharmacy received them. This effect can't update those requests yet; an upcoming release lets it update every request that `pending()` returns.
+The effect updates only pending requests, the ones that [`RefillRequest.objects.pending()`](/sdk/data-refill-request/#pending-requests) returns. A request whose only responses are unsent or failed is still pending, so you can reassign or ignore it.
 ##  Methods 
 ###  apply() → Effect 
 Updates the refill request.
-  - `id` must be the id of a refill request that isn't ignored and has no sent response. A request that was already ignored or answered can't be updated, including to reassign it.
+  - `id` must be the id of a [pending refill request](/sdk/data-refill-request/#pending-requests), one that `RefillRequest.objects.pending()` returns. A request that was already ignored or answered can't be updated, including to reassign it.
   - Set `assignee_id` to reassign the request, or `ignored=True` to take it out of the queue. One of them is required.
 Ignoring sets the request's `ignored` attribute and fires the [`REFILL_REQUEST_UPDATED`](/sdk/events/#refill-requests) event. It doesn't write a response to the request.
 ##  Attributes 
@@ -65616,6 +65699,45 @@ One code can return several results:
   - An end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one.
 A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
 When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
+To get every retired code at once instead of checking codes you already have, use `GET /icd/retired/`.
+####  `GET /icd/retired/`: retired ICD-10 codes 
+List every retired ICD-10 code with the last day it was valid. Use the list to find records that still carry a code a yearly ICD-10-CM update retired.
+A code is listed when every result `GET /icd/condition/` returns for it has an end date. A code that an earlier release retired and a later release brought back has a current result, so it isn't listed. Query parameters:
+Parameter | Type | Description  
+---|---|---  
+`limit` | int | Optional. Number of codes per page. Defaults to 1000.  
+`page` | int | Optional. Page number to return, starting at 1.  
+    ```python
+    from urllib.parse import urlencode
+    from canvas_sdk.utils.http import ontologies_http
+    # map each retired code to its last valid day
+    last_valid_day = {}
+    page = 1
+    while True:
+        response_json = ontologies_http.get_json(
+            f"/icd/retired/?{urlencode({'limit': 5000, 'page': page})}"
+        ).json()
+        for result in response_json["results"]:
+            last_valid_day[result["icd10_code"]] = result["end_effective_date"]
+        if response_json["next"] is None:
+            break
+        page += 1
+    ```
+Returns a page of retired codes in `results`, sorted by code, with the total number of retired codes in `count`:
+    ```json
+    {
+      "count": 1,
+      "next": null,
+      "previous": null,
+      "results": [
+        {
+          "icd10_code": "E784",
+          "end_effective_date": "2018-09-30"
+        }
+      ]
+    }
+    ```
+Each result lists one code once, without dots. Its `end_effective_date` is the last day the code was valid (`YYYY-MM-DD`): the latest end date among the code's results from `GET /icd/condition/`. Because the list is sorted by code, paging through it returns each code once.
 ####  `GET /cpt/immunization/` — search immunizations 
 **Used by:** [Immunization Statement](/sdk/commands/#immunizationstatement) (`cvx_code` / `cpt_code`).
 Search vaccines by name or code. Query parameters:
