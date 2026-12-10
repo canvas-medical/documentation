@@ -248,6 +248,7 @@ Represents a complete healthcare claim. Claim belongs to a Note and has a one-to
 | submissions                | [ClaimSubmission](#claimsubmission)[]                 |                                           |
 | postings                   | [BasePosting](/sdk/data-posting/#baseposting)[]       |                                           |
 | remits                     | [BaseRemittanceAdvice](/sdk/data-posting/#baseremittanceadvice)[] | Remits that cover the claim   |
+| card_refunds               | [CardRefund](/sdk/data-posting/#cardrefund)[]         | Card refunds made on the claim            |
 | full_invoices              | [Invoice](/sdk/data-invoice/#invoice)[]               | Statements the claim appeared on          |
 | claim_responses            | [ClaimResponse](#claimresponse)[]                     |                                           |
 | claim_state_change_events  | [ClaimStateChangeEvent](#claimstatechangeevent)[]     |                                           |
