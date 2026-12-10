@@ -401,7 +401,7 @@ $ canvas deploy --plugin acme__intake --plugin acme__billing --ref main --instan
 
 With `--ref`, name each plugin as `[<publisher>/]<name>`, such as `canvas-medical/scribe_core`, with no version. Canvas Platform deploys each plugin's commit at that ref. A `--plugin` that names a version is refused before anything is sent; leave out `--ref` to deploy released versions instead.
 
-To change variables in the same deployment, store them first with [`canvas config set --no-deploy`](#canvas-config-set). The deploy carries the stored values forward for the keys each revision declares.
+To change variables in the same deployment, store them first with [`canvas config set --no-deploy`](#canvas-config-set). For each plugin already installed on the instance, the deploy carries the stored values forward for the keys its revision declares.
 
 **Plugin repository layout**
 

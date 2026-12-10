@@ -72,7 +72,7 @@ $ canvas deploy plugins/acme__billing --snapshot --push-only
 $ canvas deploy --plugin acme__intake --plugin acme__billing --ref main --instance acme-staging
 ```
 
-To change variables in the same deployment, run `canvas config set` with `--no-deploy` before the deploy. See [Deploying several plugins at one ref](/sdk/canvas_cli/#deploying-several-plugins-at-one-ref).
+To change the variables of a plugin already installed on the instance in the same deployment, run `canvas config set` with `--no-deploy` before the deploy. See [Deploying several plugins at one ref](/sdk/canvas_cli/#deploying-several-plugins-at-one-ref).
 
 ## Ship generated files and shared code
 
