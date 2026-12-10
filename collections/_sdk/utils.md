@@ -828,6 +828,55 @@ A code is retired only when every result for it has an end date. To find charted
 
 When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
 
+To get every retired code at once instead of checking codes you already have, use [`GET /icd/retired/`](#get-icdretired-retired-icd-10-codes).
+
+#### `GET /icd/retired/`: retired ICD-10 codes
+
+List every retired ICD-10 code with the last day it was valid. Use the list to find records that still carry a code a yearly ICD-10-CM update retired.
+
+A code is listed when every result [`GET /icd/condition/`](#get-icdcondition--icd-10-conditions) returns for it has an end date. A code that an earlier release retired and a later release brought back has a current result, so it isn't listed. Query parameters:
+
+| Parameter | Type | Description                                                  |
+|-----------|------|--------------------------------------------------------------|
+| `limit`   | int  | Optional. Number of codes per page. Defaults to 1000.        |
+| `page`    | int  | Optional. Page number to return, starting at 1.              |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+# map each retired code to its last valid day
+last_valid_day = {}
+page = 1
+while True:
+    response_json = ontologies_http.get_json(
+        f"/icd/retired/?{urlencode({'limit': 5000, 'page': page})}"
+    ).json()
+    for result in response_json["results"]:
+        last_valid_day[result["icd10_code"]] = result["end_effective_date"]
+    if response_json["next"] is None:
+        break
+    page += 1
+```
+
+Returns a page of retired codes in `results`, sorted by code, with the total number of retired codes in `count`:
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "icd10_code": "E784",
+      "end_effective_date": "2018-09-30"
+    }
+  ]
+}
+```
+
+Each result lists one code once, without dots. Its `end_effective_date` is the last day the code was valid (`YYYY-MM-DD`): the latest end date among the code's results from `GET /icd/condition/`. Because the list is sorted by code, paging through it returns each code once.
+
 #### `GET /cpt/immunization/` — search immunizations
 
 **Used by:** [Immunization Statement](/sdk/commands/#immunizationstatement) (`cvx_code` / `cpt_code`).
