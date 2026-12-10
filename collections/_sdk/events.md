@@ -1020,6 +1020,8 @@ To keep an external system in sync with appointment changes made in the Canvas U
   </tbody>
 </table>
 
+<a id="appointment__form__updated"></a>
+
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT__FORM__UPDATED</th></tr>
