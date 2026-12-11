@@ -1020,6 +1020,8 @@ To keep an external system in sync with appointment changes made in the Canvas U
   </tbody>
 </table>
 
+<a id="appointment__form__updated"></a>
+
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT__FORM__UPDATED</th></tr>
@@ -1034,11 +1036,22 @@ To keep an external system in sync with appointment changes made in the Canvas U
       <td><pre>"id": appointment_id
 "type": <a href='/sdk/data-appointment/#appointment'>Appointment</a></pre></td>
        <td><pre>"patient_id": int
-"selected_values": dict
+"selected_values": {
+  "provider": list[str],
+  "location": str,
+  "visit_type": str,
+  "reason_for_visit": str,
+  "duration": str,
+  "additional_fields": [
+    {"key": str, "values": str}
+  ]
+}
 "category": <a href='/sdk/data-note/#notetypecategories'>NoteTypeCategories</a></pre></td>
     </tr>
   </tbody>
 </table>
+
+`additional_fields` holds one entry for each field that a plugin adds with the [`APPOINTMENT__FORM__GET_ADDITIONAL_FIELDS`](#appointments) event. `key` is the field's `FormField` key, and `values` is what the user entered or selected, or `""` when the field is empty. To block the booking based on those values, return an [`EventValidationError`](/sdk/effect-event-validation-error/) effect, as the [additional fields guide shows](/guides/appointments-additional_fields/#5-validate-field-values-before-booking).
 
 #### Command Metadata
 

@@ -479,7 +479,7 @@ and whether it is surgical.
 | [MedicalHistory](#medicalhistory) | You are backfilling a condition the patient had in the past that is not active now. |
 | [AddCondition](#addcondition) | The condition was diagnosed previously and is still active, you are not assessing it, and the patient's chart doesn't have its code yet. For a code already on the chart, use Assess. |
 | [SurgicalHistory](#surgicalhistory) | You are recording a past surgical procedure. |
-| [Diagnose](#diagnose) | Still available for a new active condition you are assessing for the first time, but planned for retirement in a future release. Use Assess with `icd10_code` instead. |
+| [Diagnose](#diagnose) | Deprecated. Use Assess with `icd10_code` instead. Diagnose still records a new active condition you are assessing for the first time, until its retirement in a future release. |
 
 Each of these writes a [Condition](/sdk/data-condition/#condition) when it records a new one. They
 differ in what they set on it, which is what decides where it shows up and which commands can act
@@ -1046,7 +1046,7 @@ effects = [deny_refill.originate()]
 
 ### Diagnose
 
-{% include alert.html type="warning" content="Diagnose is planned for retirement in a future release, and <code>DiagnoseCommand</code> will be deprecated then. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> for new work: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
+{% include alert.html type="warning" content="<code>DiagnoseCommand</code> is deprecated, and the Diagnose command is planned for retirement in a future release. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> instead: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
 
 Records an active condition and assesses it for the first time. See
 [Recording a condition](#recording-a-condition) for how it compares to Assess, MedicalHistory and
@@ -1075,6 +1075,10 @@ or from a protocol card, as an Assess:
 Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadata()` on the
 `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands
 already in a note keep working when the setting is turned on or off.
+
+The setting also changes what clinicians see in a note. When Assess is turned on in the instance's
+command settings, Diagnose leaves the note's command menu, even if Diagnose is turned on there too.
+A saved automation that adds a Diagnose adds an Assess instead.
 
 **Command-specific parameters**:
 
@@ -3684,6 +3688,12 @@ assess = AssessCommand(
 | `description`                   | _string_ | `false`  | The clinical quantity description to dispense (e.g. `"0.5 mL vial"`). Use this field to narrow the selection to the correct clinical quantity when multiple options are available for the same NDC and qualifier code. If omitted, the first available clinical quantity is used. |
 
 These values come from the `clinical_quantities` array returned by the [medication search](/sdk/utils/#searching-for-medications): `representative_ndc` ← `representative_ndc`, `ncpdp_quantity_qualifier_code` ← `erx_ncpdp_script_quantity_qualifier_code`, and `description` ← `clinical_quantity_description`.
+
+On a Prescribe, Refill, or AdjustPrescription command, Canvas uses the first of these dosage forms of the medication that applies:
+
+- The form whose NDC and qualifier code both match. A Refill can send the NDC that the medication search lists today, even when the patient's record holds that form under an older NDC.
+- The one form with the same qualifier code, and the same `description` when you send one.
+- The medication's only form, even when its qualifier code differs from the one you sent.
 
 **Usage Example**:
 
