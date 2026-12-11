@@ -1064,8 +1064,8 @@ All effects perform comprehensive validation before execution:
    - **Custom Description Validation**: When a note type has `allow_custom_title=False`, the system prevents custom descriptions from being added. This ensures adherence to standardized naming conventions for certain types of appointments and events.
    - **Required Field Validation**: All required fields are checked for proper values and formats before the effect is executed.
 4. **Update Restrictions**: Certain fields cannot be modified after creation:
-   - **Notes**: `patient_id` and `note_type_id` are immutable
-   - **Appointments**: `patient_id` is immutable
+   - **Notes**: `patient_id` is immutable. `note_type_id` can change only as [Change a note's type](#change-a-notes-type) describes
+   - **Appointments**: `patient_id` is immutable. After check-in, `appointment_note_type_id` accepts only the appointment's current type
    - **All Effects**: At least one field must be modified for an update operation to succeed
 
 <br/>
