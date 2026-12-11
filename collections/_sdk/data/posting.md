@@ -81,7 +81,7 @@ charge = CreditCardCharge.objects.get(id="f47ac10b-58cc-4372-a567-0e02b2c3d479")
 print(charge.card_brand, charge.card_last4)
 
 for refund in charge.refunds.filter(status=CardRefundStatus.SUCCEEDED).select_related("claim"):
-    print(refund.amount, refund.scope, refund.claim, refund.succeeded_at)
+    print(refund.amount, refund.scope, list(refund.claims), refund.succeeded_at)
 ```
 
 ## Remits
@@ -309,6 +309,7 @@ A refund of a card charge, sent to the charge's payment provider. Deleted refund
 | payment\_collection  | [PaymentCollection](#paymentcollection)               | The refund's own negative collection, holding its postings and receipt, or `None` until the provider accepts the refund |
 | scope                | [CardRefundScope](#cardrefundscope)                   | |
 | claim                | [Claim](/sdk/data-claim/#claim)                       | The claim refunded, or `None` for a whole payment refund |
+| claims               | QuerySet[[Claim](/sdk/data-claim/#claim)]             | The claims the refund took money back from: once posted, the claims of its own postings; before that, the claim of a claim refund, and none for a whole payment refund |
 | amount               | Decimal                                               | The amount refunded, always positive |
 | reason               | String                                                | `requested_by_patient`, `duplicate`, or `fraudulent` |
 | note                 | String                                                | |
