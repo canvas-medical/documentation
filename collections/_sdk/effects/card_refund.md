@@ -33,6 +33,9 @@ The effect's actor is recorded as who started the refund, and it is held to the 
 - A staff member needs the permission to take payments.
 - A patient is refused.
 - With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
+- A person can only refund claims they may open: a refund that would post on a claim of a patient they can't see, such as a dependent's on a family payment, is refused.
+
+When the effect comes from a handler for an event sent while Canvas was saving a change, the refund is made once that change is saved, and not at all if the change fails.
 
 ### Attributes
 
@@ -116,7 +119,7 @@ A refund isn't always finished when the response arrives. Its `status` is one of
 
 - `succeeded`: the money is back on the card.
 - `pending`: the payment provider accepted the refund and the card network is still working on it. It is already posted to the claims.
-- `submitting`: the payment provider didn't answer yet. Canvas keeps checking and nothing is posted until it does.
+- `submitting`: Canvas doesn't know the outcome yet, because the payment provider didn't answer or Canvas failed after the provider answered. Canvas keeps checking, nothing is posted until it knows, and `REVENUE__CARD_REFUND__UPDATED` tells you how it ended.
 - `failed`: the payment provider declined the refund, and `error` says why. Nothing is posted.
 
 A refund that is pending or submitting finishes later. Handle [`REVENUE__CARD_REFUND__UPDATED`](/sdk/events/#card-refund-events) to learn when its status changes, including a refund that succeeded and then failed when the card's bank returned it, which Canvas reverses on the claims.
@@ -148,9 +151,9 @@ On a refusal or decline, `error.code` names what stopped the refund.
 | `error.code` | When it occurs |
 |---|---|
 | `charge_not_found` | The `credit_card_charge_id` did not match a card charge, or the `idempotency_key` was already used on another payment. |
-| `invalid_request` | The request was malformed, for example an amount that isn't a number. |
+| `invalid_request` | The request was malformed, for example an amount that isn't a number, or a field missing or of the wrong type. |
 | `not_refundable` | Canvas can't refund this payment: it was taken through a custom payment processor, before March 2025, or entered in error. |
-| `claim_not_on_charge` | The payment didn't pay the claim. |
+| `claim_not_on_charge` | The payment didn't pay the claim, or the refund would post on a claim the actor can't open, such as a dependent's claim on a family payment. |
 | `amount_exceeds_refundable` | The amount is more than what's left on the claim or payment. |
 | `whole_payment_includes_insurance` | A whole-payment refund was asked for a payment that also paid insurance. |
 | `patient_would_owe` | The refund leaves the patient owing on a claim and `acknowledge_patient_owes` wasn't set. |
@@ -158,7 +161,7 @@ On a refusal or decline, `error.code` names what stopped the refund.
 | `permission_denied` | The actor may not refund payments. |
 | `note_contains_card_number` | The note holds a card number. |
 | `refund_declined` | The payment provider declined the refund. `message` is the provider's reason. |
-| `refund_failed` | An unexpected failure occurred. Retry with the same `idempotency_key`; the retry won't refund twice. |
+| `refund_failed` | An unexpected failure occurred before Canvas saved the refund, so nothing was refunded. Retry with the same `idempotency_key`; the retry won't refund twice. |
 
 <br/>
 <br/>
