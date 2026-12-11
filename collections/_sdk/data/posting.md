@@ -90,7 +90,7 @@ for refund in claim.card_refunds.select_related("credit_card_charge"):
 succeeded = claim.card_refunds.filter(status=CardRefundStatus.SUCCEEDED)
 ```
 
-A whole-payment refund has no claim, so `claim.card_refunds` leaves it out. To get every refund of a charge, whatever its scope, start from the charge:
+A whole-payment refund has no claim, so `claim.card_refunds` leaves it out. To get every refund of a charge, whatever its scope, start from the charge. A refund's `claims` lists the claims it took money back from:
 
 ```python
 from canvas_sdk.v1.data import CreditCardCharge
@@ -99,7 +99,14 @@ charge = CreditCardCharge.objects.get(id="c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f")
 
 for refund in charge.refunds.all():
     print(refund.scope, refund.amount, refund.status, refund.succeeded_at)
+    for claim in refund.claims:
+        print(claim.id)
 ```
+
+What `claims` holds depends on whether the refund has posted:
+
+- Once it has posted, the claim of each of its postings, each claim once. Claims stay listed after a bank returns the refund and Canvas enters its postings in error.
+- Before that, the refund's `claim` for a `claim` refund. A `whole_payment` refund lists no claims until it posts, because Canvas doesn't know yet how it splits across claims.
 
 Once the provider accepts a refund, Canvas posts it as a negative patient payment on each claim it refunds. Those postings and the refund's receipt belong to the refund's own [PaymentCollection](#paymentcollection), whose `total_collected` is negative. Until then, the refund's `payment_collection` is `None`.
 
@@ -330,6 +337,7 @@ A refund of a [card charge](#creditcardcharge), sent to the charge's payment pro
 | payment\_collection  | [PaymentCollection](#paymentcollection)               | The refund's own collection, which holds its postings and receipt. `None` until the provider accepts the refund |
 | scope                | [CardRefundScope](#cardrefundscope)                   | |
 | claim                | [Claim](/sdk/data-claim/#claim)                       | The claim refunded, or `None` for a `whole_payment` refund |
+| claims               | QuerySet[[Claim](/sdk/data-claim/#claim)] (computed)  | The claims the refund took money back from. Empty for a `whole_payment` refund that hasn't posted |
 | amount               | Decimal                                               | The amount refunded, as a positive number |
 | reason               | String                                                | `requested_by_patient`, `duplicate`, or `fraudulent` |
 | note                 | String                                                | Blank when no note was entered |
