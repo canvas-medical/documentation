@@ -763,23 +763,23 @@ Set one or the other, not both. You can originate an Assess with neither, for ex
 
 **Problem list or encounter diagnosis**
 
-Set `show_in_problem_list` to choose whether the condition belongs on the patient's problem list or only to this visit:
+Set `show_in_problem_list` to choose whether the condition belongs on the patient's problem list or only to this visit. Committing an Assess always records the condition as an encounter diagnosis, because it was assessed in a note.
 
-- `True`: the condition becomes a problem list item, whether it was an encounter diagnosis or a health concern.
-- `False`: the condition becomes an encounter diagnosis, such as a sore throat that doesn't need tracking.
-- Unset or `None`: an encounter diagnosis stays one, and any other condition goes on the problem list.
+- `True`: the condition is also a problem list item. Putting a health concern on the problem list replaces its `health-concern` category with `problem-list-item`.
+- `False`: the condition is an encounter diagnosis only, such as a sore throat that doesn't need tracking, and committing takes it off the problem list.
+- Unset or `None`: a condition that's an encounter diagnosis only stays one, and any other condition goes on the problem list, including a health concern and a new condition.
 
-The choice is saved as the condition's category, which the [FHIR Condition](/api/condition/) resource returns as `problem-list-item` or `encounter-diagnosis`. A commit that changes the category or domain sends [`CONDITION_UPDATED`](/sdk/events/#condition_updated).
+The choice is saved as the condition's categories, which the [FHIR Condition](/api/condition/) resource returns: `encounter-diagnosis`, plus `problem-list-item` when the condition is on the problem list. A commit that changes the condition's categories, domain, or status sends [`CONDITION_UPDATED`](/sdk/events/#condition_updated).
 
 An encounter diagnosis is still one assessed condition, not a copy:
 
 - Plan commands and billing in the note can use it.
-- The chart's Conditions list shows it alongside problem list items.
-- Clinicians can pick it in Update Diagnosis or Resolve Condition, or as a Prescribe indication, and an [UpdateDiagnosis](#updatediagnosis) command can name it by code.
+- In the chart, an active condition that's an encounter diagnosis only is left off the Conditions list and out of the condition search in [Update Diagnosis](#updatediagnosis) and [Resolve Condition](#resolve-condition), and an [UpdateDiagnosis](#updatediagnosis) command can't name it by code.
+- Clinicians can still pick it as a [Prescribe](#prescribe) indication.
 
 **Category domain**
 
-A problem list item can have a domain, such as `sdoh`. An encounter diagnosis has none.
+A problem list item can have a domain, such as `sdoh`. A condition that's an encounter diagnosis only has none.
 
 - Clinicians choose the domain in the Assess command's **Category Domain** field, which is filled in from the condition and can be set only while **Show in problem list** is on.
 - Plugins set the domain with `category_domain`, a [`CategoryDomain`](#categorydomain) value. Send it with `show_in_problem_list` set to `True` or left unset, since an encounter diagnosis has no domain. Sending both `category_domain` and `show_in_problem_list=False` on the same command object raises a validation error when the effect is built.
@@ -792,7 +792,8 @@ You can always enter a committed Assess in error, even when other assessments us
 
 - **A condition the Assess recorded** is entered in error too, so withdrawing the assessment doesn't leave a diagnosis on the chart that no one made. It stays on the chart while another committed assessment that isn't entered in error still uses it.
 - **A condition the Assess didn't record**, such as one already on the chart or one recorded by a Diagnose or AddCondition command, stays on the chart.
-- **Category and domain** the Assess changed go back to what the condition had before that commit, including a health concern category or a domain the commit removed. The condition keeps its current category and domain instead when another Assess of the condition was committed after this one and isn't entered in error, whether or not it changed them, or when something else has changed them since.
+- **Categories and domain** the Assess changed go back to what the condition had before that commit, including a health concern category or a domain the commit removed. The condition keeps its current categories and domain instead when another Assess of the condition was committed after this one and isn't entered in error, whether or not it changed them, or when something else has changed them since.
+- **A resolved condition the Assess made active again** stays active, so it goes back on the problem list unless it's a health concern.
 
 **Command-specific parameters**:
 
@@ -801,7 +802,7 @@ You can always enter a committed Assess in error, even when other assessments us
 | `condition_id`              | _string_      | `true`, unless `icd10_code` is set | The id of the [Condition](/sdk/data-condition/#condition) being assessed. Must be a condition already recorded on that patient's chart. Can't be combined with `icd10_code`. |
 | `icd10_code`                | _string_      | `true`, unless `condition_id` is set | ICD-10 code of the condition being assessed. Search with the [ICD-10 condition endpoint](/sdk/utils/#get-icdcondition--icd-10-conditions). Can't be combined with `condition_id`. |
 | `approximate_date_of_onset` | _[ApproximateDate](#approximatedate)_ | `false`  | The approximate date the condition began, or only its year or month. Committing the command saves it as the condition's onset date, replacing any date already recorded. If you leave it unset, the condition's onset date doesn't change. |
-| `show_in_problem_list`      | _boolean_     | `false`  | Whether committing the command puts the condition on the problem list (`True`) or records it as an encounter diagnosis for this visit only (`False`). If you leave it unset or pass `None`, an encounter diagnosis stays one, and any other condition goes on the problem list, including a health concern and a new condition. |
+| `show_in_problem_list`      | _boolean_     | `false`  | Whether committing the command puts the condition on the problem list (`True`) or records it as an encounter diagnosis for this visit only (`False`). If you leave it unset or pass `None`, a condition that's an encounter diagnosis only stays one, and any other condition goes on the problem list, including a health concern and a new condition. |
 | `category_domain`           | _[CategoryDomain](#categorydomain)_ | `false` | The domain of the problem list item, such as `CategoryDomain.SDOH`. Can't be combined with `show_in_problem_list=False`. If you leave it unset or pass `None`, the condition keeps its current domain, unless `show_in_problem_list` is `False`. |
 | `background`                | _string_      | `false`  | Background information about the diagnosis.                                |
 | `status`                    | _Status enum_ | `false`  | The current status of the diagnosis. Must be one of [`AssessCommand.Status`](#assess-status). |
@@ -832,7 +833,7 @@ assess = AssessCommand(
 )
 ```
 
-Record a visit-only diagnosis as an encounter diagnosis:
+Record a visit-only diagnosis as an encounter diagnosis, keeping it off the problem list:
 
 ```python
 from canvas_sdk.commands import AssessCommand
@@ -3317,7 +3318,7 @@ Entering the command in error makes the original condition active again, unless 
 
 | Name                 | Type     | Required to commit | Description                                                       |
 |----------------------|----------|----------|-------------------------------------------------------------------|
-| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. Codes match regardless of dots and case, so `E11.9`, `e11.9`, and `E119` name the same condition. |
+| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's problem list, or one of the patient's health concerns. An encounter diagnosis recorded with Assess's `show_in_problem_list=False` doesn't match. Codes match regardless of dots and case, so `E11.9`, `e11.9`, and `E119` name the same condition. |
 | `new_condition_code` | _string_ | `true`   | The new ICD-10 code to replace the existing diagnosis, looked up via [`GET /icd/condition/`](/sdk/utils/#get-icdcondition--icd-10-conditions).  |
 | `approximate_date_of_onset` | _[ApproximateDate](#approximatedate)_ | `false` | The approximate date the condition began. Send only when `new_condition_code` is already on the chart. If you leave it unset, the charted condition's onset date doesn't change. |
 | `show_in_problem_list` | _boolean_ | `false` | Whether the charted condition goes on the problem list (`True`) or becomes an encounter diagnosis for this visit only (`False`), as on [Assess](#assess). Send only when `new_condition_code` is already on the chart. If you leave it unset or pass `None`, the charted condition's problem list status doesn't change. |
