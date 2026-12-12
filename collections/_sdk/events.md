@@ -64,6 +64,7 @@ The actor is available in the following contexts:
 - **Patient timeline events** — `PATIENT_TIMELINE__GET_CONFIGURATION`
 - **Homepage events** — `GET_HOMEPAGE_CONFIGURATION`
 - **Command additional-fields events** — `COMMAND__FORM__GET_ADDITIONAL_FIELDS`
+- **Command field action events**: `COMMAND__FIELD_ACTION__VALUE`
 - **Lab order command events** — `LAB_ORDER_COMMAND__PRE_SEND`, `HEALTH_GORILLA_LAB_ORDER_PREPARED`
 - **Claim events** — `CLAIM__CONDITIONS`
 - **SSO events** — `SSO__PROCESS_ADDITIONAL_REQUEST_DATA`, `SSO__GET_POST_LOGIN_REDIRECT`
@@ -30416,6 +30417,33 @@ For more information on these events, see <a href="/sdk/sso/" target="_blank">SS
     <tr>
       <td>SSO__GET_POST_LOGIN_REDIRECT</td>
       <td>A user has just authenticated via SAML SSO and Canvas is deciding where to send them. Return a <a href="/sdk/effect-redirect/">REDIRECT_CONTEXT</a> effect to override the destination. See <a href="/sdk/sso/#sso__get_post_login_redirect">SSO Capabilities</a>.</td>
+    </tr>
+  </tbody>
+</table>
+
+### Command Field Action Events
+
+For more information on this event, see <a href="{% link _sdk/effects/field_action_value.md %}" target="_blank">Field Action Value</a>.
+
+<a id="command__field_action__value"></a>
+<table>
+  <thead>
+    <tr><th colspan="3">COMMAND__FIELD_ACTION__VALUE</th></tr>
+    <tr><td colspan="3">Occurs when a command field with an action, such as the standard sig action on a prescription's sig, needs the text the action fills in. Return a <a href="{% link _sdk/effects/field_action_value.md %}">FieldActionValue</a> effect to supply it.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target</td>
+      <td>Target type</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>command_uuid</pre></td>
+      <td><pre><a href='/sdk/data-command/#command'>Command</a></pre></td>
+      <td><pre>"schema_key": str
+"field": str
+"action": str
+"fields": dict</pre></td>
     </tr>
   </tbody>
 </table>
