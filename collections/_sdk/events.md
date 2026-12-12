@@ -183,6 +183,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_created"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_CREATED</th></tr>
@@ -202,6 +203,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_UPDATED</th></tr>
@@ -221,6 +223,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_deleted"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_DELETED</th></tr>
