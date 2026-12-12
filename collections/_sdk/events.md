@@ -3106,7 +3106,8 @@ Surescripts response events fire when the platform receives a response from Sure
       <td>Context object</td>
     </tr>
     <tr>
-      <td><pre>empty</pre></td>
+      <td><pre>"id": pt_id
+"type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
       <td><pre>"correlation_id": str
 "patient_id": str
 "plans": list[dict]
@@ -3126,10 +3127,33 @@ Surescripts response events fire when the platform receives a response from Sure
       <td>Context object</td>
     </tr>
     <tr>
-      <td><pre>empty</pre></td>
+      <td><pre>"id": pt_id
+"type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
       <td><pre>"correlation_id": str
 "patient_id": str
 "medication_ndc": str
+"coverages": list[dict]
+"error": str or None</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="surescripts_formulary_response"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">SURESCRIPTS_FORMULARY_RESPONSE</th></tr>
+    <tr><td colspan="2">Occurs when Surescripts returns a formulary response after a <a href='/sdk/effect-surescripts/#sendsurescriptsformularyrequesteffect'><code>SendSurescriptsFormularyRequestEffect</code></a> is executed. The response contains formulary status, prior authorization and step therapy requirements, quantity limits, and copays for each requested medication, without therapeutic alternatives. See <a href='/sdk/effect-surescripts/#handling-formulary-responses'>Handling Formulary Responses</a> for the typed response data classes and an example handler.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": pt_id
+"type": <a href='/sdk/data-patient/'>Patient</a></pre></td>
+      <td><pre>"correlation_id": str
+"patient_id": str
 "coverages": list[dict]
 "error": str or None</pre></td>
     </tr>
