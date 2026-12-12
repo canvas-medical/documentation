@@ -113,9 +113,19 @@ url = document.document_url if document else None
 | languages         | String[]                                                    |
 | abstract          | String                                                      |
 
+`article_id` starts with the source the article comes from:
+
+- `medlineplus:<topic id>`: a MedlinePlus health topic from the National Library of Medicine.
+- `fdb:<monograph id>`: an FDB patient education monograph for a drug. Fetch the monograph with the [patient education monograph endpoint](/sdk/utils/#get-fdbpatient-education-monographmonograph_id).
+- `library:<handout id>`: a CDC or NIH handout from the library Canvas maintains, such as `library:cdc-water-healthier-drinks`.
+
+An `article_id` with no prefix is a Healthwise article id, which you'll find on records created before Canvas switched to these sources.
+
 `selected_language` defaults to `en-us`.
 
 `languages` holds the locale codes the article is available in, drawn from the same set of codes as [EducationalMaterialLanguage](#educationalmateriallanguage). It is stored as a plain array of strings rather than an enum, so compare against the code values (`"es-us"`) rather than expecting enum members.
+
+Articles from the current sources are in English (`en-us`), and some MedlinePlus topics and library handouts are also in Spanish (`es-us`). FDB monographs are English only. The other codes in [EducationalMaterialLanguage](#educationalmateriallanguage) appear only on Healthwise records.
 
 ## Enumeration types
 
