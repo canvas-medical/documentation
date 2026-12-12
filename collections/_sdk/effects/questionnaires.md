@@ -313,6 +313,8 @@ Add the template's path to the `questionnaires` section of `CANVAS_MANIFEST.json
 }
 ```
 
+If another installed plugin already ships a questionnaire with the template's `name`, installation fails. Reinstalling the plugin that ships a questionnaire is unaffected.
+
 #### Example with branching
 
 A template using `enabled_conditions` to show questions only once an earlier answer calls for them:
