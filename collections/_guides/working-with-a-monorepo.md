@@ -64,6 +64,16 @@ jobs:
 
 The commit on Canvas Platform is authored as the service account, and its message names the commit and path it came from (`Monorepo-Commit` and `Monorepo-Path`). Give each plugin its own job, or loop over the plugins a merge changed.
 
+To deploy many plugins in one deployment, as a nightly job might, push each one with `--push-only` and then deploy them together at `main`:
+
+```console
+$ canvas deploy plugins/acme__intake --snapshot --push-only
+$ canvas deploy plugins/acme__billing --snapshot --push-only
+$ canvas deploy --plugin acme__intake --plugin acme__billing --ref main --instance acme-staging
+```
+
+To change the variables of a plugin already installed on the instance in the same deployment, run `canvas config set` with `--no-deploy` before the deploy. See [Deploying several plugins at one ref](/sdk/canvas_cli/#deploying-several-plugins-at-one-ref).
+
 ## Ship generated files and shared code
 
 A snapshot holds the package as committed at HEAD, so a file reaches Canvas Platform only when it is committed. `canvas install` builds from your working tree instead, which picks up files that a build step writes into a package without committing them. Examples are shared modules a script copies into several plugin packages, and vendored or compiled output. When git ignores such files, a snapshot handles them this way:
