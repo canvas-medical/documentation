@@ -28,7 +28,7 @@ claim = Claim.objects.get(id="<uuid>")
 claim_postings = claim.postings.active()
 ```
 
-Payments, adjustments, and transfers each record the claim line item the amount was posted to. To find the charge behind a payment, go through its claim line item:
+Payments, adjustments, and transfers each record the claim line item the amount was posted to. To find the claim line item and the charge behind a payment:
 
 ```python
 from canvas_sdk.v1.data import NewLineItemPayment
@@ -40,6 +40,8 @@ print(claim_line_item.proc_code)
 # None when the claim line item has no billing line item
 charge = claim_line_item.billing_line_item
 ```
+
+`payment.billing_line_item` returns the same charge, or `None` when the claim line item has none. Adjustments, transfers, and allowed amounts have the same `billing_line_item` field.
 
 On a remit, each coverage posting also records the amount the payer allowed on each claim line item and the remark codes the payer sent with it:
 
@@ -54,8 +56,6 @@ for allowed in posting.lineitemalloweds.active():
 for remark in posting.remark_codes.all():
     print(remark.claim_line_item.proc_code, remark.remark_code)
 ```
-
-{% include alert.html type="warning" content="<b>Deprecation Notice:</b> The <code>billing_line_item</code> attribute on <code>NewLineItemPayment</code>, <code>NewLineItemAdjustment</code>, and <code>LineItemTransfer</code> is deprecated. It can return an unrelated charge, because the stored ID belongs to a claim line item, not a billing line item. Use <code>claim_line_item.billing_line_item</code> instead. <code>billing_line_item_id</code> holds the same claim line item ID as <code>claim_line_item_id</code>." %}
 
 To see the [card charges](#creditcardcharge) behind a [payment collection](#paymentcollection), and whether each one went through:
 
@@ -287,7 +287,7 @@ Represents a payment applied to a claim line item.
 |---------------------|-------------------------------------------------|
 | dbid                | Integer                                         |
 | posting             | [BasePosting](#baseposting)                     |
-| billing\_line\_item | [BillingLineItem](/sdk/data-billing-line-item/) (deprecated) |
+| billing\_line\_item | [BillingLineItem](/sdk/data-billing-line-item/) |
 | claim\_line\_item   | [ClaimLineItem](/sdk/data-claim/#claimlineitem) |
 | amount              | Decimal                                         |
 | charged             | Decimal                                         |
@@ -303,7 +303,7 @@ Represents an adjustment applied to a claim line item.
 |----------------------------------|-------------------------------------------------|
 | dbid                             | Integer                                         |
 | posting                          | [BasePosting](#baseposting)                     |
-| billing\_line\_item              | [BillingLineItem](/sdk/data-billing-line-item/) (deprecated) |
+| billing\_line\_item              | [BillingLineItem](/sdk/data-billing-line-item/) |
 | claim\_line\_item                | [ClaimLineItem](/sdk/data-claim/#claimlineitem) |
 | amount                           | Decimal                                         |
 | code                             | String                                          |
@@ -322,7 +322,7 @@ Represents a transfer of a claim line item balance to another coverage or patien
 |----------------------------------|-------------------------------------------------|
 | dbid                             | Integer                                         |
 | posting                          | [BasePosting](#baseposting)                     |
-| billing\_line\_item              | [BillingLineItem](/sdk/data-billing-line-item/) (deprecated) |
+| billing\_line\_item              | [BillingLineItem](/sdk/data-billing-line-item/) |
 | claim\_line\_item                | [ClaimLineItem](/sdk/data-claim/#claimlineitem) |
 | amount                           | Decimal                                         |
 | code                             | String                                          |
@@ -342,7 +342,7 @@ Represents the amount a payer allowed on a claim line item. Call `active()` to l
 |---------------------|-------------------------------------------------|
 | dbid                | Integer                                         |
 | posting             | [BasePosting](#baseposting)                     |
-| billing\_line\_item | [BillingLineItem](/sdk/data-billing-line-item/) (deprecated) |
+| billing\_line\_item | [BillingLineItem](/sdk/data-billing-line-item/) |
 | claim\_line\_item   | [ClaimLineItem](/sdk/data-claim/#claimlineitem) |
 | amount              | Decimal                                         |
 | entered\_in\_error  | [CanvasUser](/sdk/data-canvasuser/)             |
