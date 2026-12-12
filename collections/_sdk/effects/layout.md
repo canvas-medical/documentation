@@ -296,6 +296,97 @@ Values in the `PatientNoteHeaderDropdownConfiguration.Items` enum are:
 <br/>
 <br/>
 
+## Note Header Assignee Options
+
+The `NoteHeaderAssigneeOptions` effect sets which staff members and teams appear in a note header's "Assigned to" dropdown, and in what order. Use it to put the most likely assignees at the top, or to hide staff and teams that shouldn't receive notes.
+
+Return the effect from a handler for the [`PATIENT_NOTE_HEADER_ASSIGNEE__POST_SEARCH`](/sdk/events/#patient_note_header_assignee__post_search) event. The event's `results` context lists every assignee the dropdown would show. Teams come first, sorted by name, then active staff, sorted by last name and first name. Each entry has an `id`, a `type` of `staff` or `team`, and a `label`. A staff entry's `id` is the [Staff](/sdk/data-staff/) id, and a team entry's `id` is the [Team](/sdk/data-team/) id.
+
+The dropdown then works like this:
+
+- It lists the staff and teams in the effect's `options`, in the order you give them.
+- It hides any staff member or team you leave out.
+- It skips an option whose `id` and `type` don't match an entry in `results`. A plugin can reorder and hide assignees, but it can't add one.
+- It keeps the "Unassigned" options at the top, whatever the effect returns.
+- It shows the full list in its default order when no plugin responds or a handler raises an exception.
+
+This example lists the signed-in staff member first, then every team, then the other staff:
+
+```python?partial=true
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.note_header_assignee_options import (
+    AssigneeOption,
+    AssigneeType,
+    NoteHeaderAssigneeOptions,
+)
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers import BaseHandler
+
+
+class NoteAssigneeOrderHandler(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.PATIENT_NOTE_HEADER_ASSIGNEE__POST_SEARCH)
+
+    def compute(self) -> list[Effect]:
+        candidates = self.context.get("results") or []
+        # The id of the staff member who opened the note header.
+        user_id = (self.context.get("user") or {}).get("id")
+
+        def is_user(candidate: dict) -> bool:
+            return candidate["type"] == AssigneeType.STAFF.value and candidate["id"] == user_id
+
+        user = [c for c in candidates if is_user(c)]
+        teams = [c for c in candidates if c["type"] == AssigneeType.TEAM.value]
+        other_staff = [
+            c for c in candidates if c["type"] == AssigneeType.STAFF.value and not is_user(c)
+        ]
+
+        return [
+            NoteHeaderAssigneeOptions(
+                options=[
+                    AssigneeOption(id=c["id"], type=AssigneeType(c["type"]))
+                    for c in (*user, *teams, *other_staff)
+                ]
+            ).apply()
+        ]
+```
+
+An empty `options` list leaves only the "Unassigned" options in the dropdown.
+
+### Methods
+
+#### apply() → Effect
+
+Sets the staff and teams in the note header assignee dropdown.
+
+### Attributes
+
+`NoteHeaderAssigneeOptions` has this attribute:
+
+| Attribute | Type                                       | Description                                                | Required |
+| --------- | ------------------------------------------ | ---------------------------------------------------------- | -------- |
+| `options` | list[[AssigneeOption](#assigneeoption)]    | The staff and teams to show, in the order to show them.    | Yes      |
+
+#### AssigneeOption
+
+Each `AssigneeOption` names one staff member or team:
+
+| Attribute | Type                           | Description                                                                                                | Required |
+| --------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- | -------- |
+| `id`      | str                            | The [Staff](/sdk/data-staff/) id or [Team](/sdk/data-team/) id, as it appears in the event's `results`.     | Yes      |
+| `type`    | [AssigneeType](#assigneetype)  | Whether `id` names a staff member or a team.                                                               | Yes      |
+
+#### AssigneeType
+
+Values in the `AssigneeType` enum are:
+
+| Constant | Value   | Description                    |
+| -------- | ------- | ------------------------------ |
+| STAFF    | `staff` | The option is a staff member.  |
+| TEAM     | `team`  | The option is a team.          |
+
+<br/>
+<br/>
+
 ## Provider Menu Configuration
 
 The `ProviderMenuConfiguration` effect allows you to define which items appear in the provider menu (the hamburger menu at the top left of Canvas).
