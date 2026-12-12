@@ -142,10 +142,13 @@ sections:
             create_description: If omitted, the current timestamp will be used.
             type: datetime
           - name: author
-            description: >-
-              Person who received and recorded the answers.<br><br>
+            description_for_all_endpoints: Person who received and recorded the answers.
+            create_and_update_description: >-
               If omitted, then the built-in automation user **Canvas Bot** will be set as the author.<br><br>
               Supported reference types for create operations are: **Patient**, **Practitioner**
+            read_and_search_description: >-
+              Supported reference types are **Patient**, **Practitioner**, and **RelatedPerson**. A **RelatedPerson** author is a family member or other representative who committed the response through [family portal access](/sdk/patient-portal/#family-portal-access). The reference is to the [RelatedPerson](/api/relatedperson/) their access was given from, in the format `"RelatedPerson/3f1b2c7d8e9a4b5c6d7e8f9a0b1c2d3e"`, even when they also have a chart of their own.<br><br>
+              Canvas finds that RelatedPerson when the response is read, from the family member's current access to the patient, or from the access removed most recently if none is current. If the family member is given access again through a different contact, their earlier responses name the new contact. When removed access no longer has a contact, such as after staff change the contact to a different person, `author` is the family member's own Patient reference if they have a chart, and is left out if they don't.
             type: json
             attributes:
                 - name: reference
@@ -154,7 +157,7 @@ sections:
                   description: The reference string of the author in the format of `"Practitioner/cdbd6534-ba0d-4917-a5a6-6a2d46dcf0f7"`
                 - name: type
                   type: string
-                  description: Type the reference refers to (e.g. "Patient", "Practitioner")
+                  description: Type the reference refers to (e.g. "Patient", "Practitioner", "RelatedPerson")
           - name: item
             description: >-
               Groups and questions<br><br>
