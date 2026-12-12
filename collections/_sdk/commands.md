@@ -1764,7 +1764,7 @@ Records a medication the patient reports taking, without prescribing it. See [Re
 The `fdb_code` parameter accepts either:
 - **String (FDB code)**: Looks up the medication in the FDB system
 - **Coding object**: Allows structured or unstructured coding
-  - Supported systems: `FDB`, `UNSTRUCTURED`
+  - Supported systems: `FDB`, `UNSTRUCTURED`, `FULLSCRIPT`
   - Required fields: `system`, `code`
   - Optional field: `display`
 
@@ -1812,6 +1812,17 @@ medication_statement_unstructured = MedicationStatementCommand(
         system=CodeSystems.UNSTRUCTURED,
         code='Herbal supplement for joint health'
     )
+)
+
+# Using a Fullscript supplement
+medication_statement_fullscript = MedicationStatementCommand(
+    note_uuid='rk786p',
+    fdb_code=Coding(
+        system=CodeSystems.FULLSCRIPT,
+        code='fullscript-12345',
+        display='Pure Encapsulations - Magnesium Glycinate - 90 capsules'
+    ),
+    sig='Take one capsule daily with food'
 )
 ```
 
@@ -2126,6 +2137,7 @@ Writes a new prescription for a medication the patient is not already on, and ca
 - For a controlled substance (a medication with a DEA schedule), the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
 - For a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
 - `send()` from a plugin refuses a controlled substance with `Controlled substances can't be automatically sent.`, even when the prescriber and patient pass the two checks above. A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
+- Prescriptions whose coding system is `CodeSystems.FULLSCRIPT` cannot be transmitted electronically. Fullscript supplements are dispensed through Fullscript's own checkout flow, not through eRx — attempts to `send()` such a prescription return the validation error: _"Fullscript supplements are not sent electronically. Use 'Send supplements to patient' to dispense via Fullscript."_
 
 These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well. All of them except the plugin refusal of controlled substances apply in the Canvas UI as well as through the SDK. In the UI, a restricted prescription offers no send action at all.
 
