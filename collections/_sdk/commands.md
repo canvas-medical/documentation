@@ -2197,6 +2197,8 @@ def compute():
 <!-- REVIEW: clinical-accuracy sign-off required -->
 **Compound medications:** Compound medications have no FDB code, so they are referenced with `compound_medication_id` or `compound_medication_data` rather than `fdb_code`. Because a compound medication has no FDB code, the quantity-to-dispense format is not preselected — the same as the UI behavior — and must be chosen manually in the UI after the command is inserted. Do not supply `type_to_dispense` for compound medications.
 
+Canvas sends a compound medication prescription to a pharmacy electronically only when the compound has a dosage form and a list of ingredients with their quantities. The e-prescribing standard, NCPDP SCRIPT 2023011, requires both. The [Compound Medication effects](/sdk/effect-compound-medication/) and `compound_medication_data` set neither, so `send()`, `sign_send_action`, and `send_action` don't transmit a prescription for a compound created that way. Get that prescription to the pharmacy another way, such as printing it with `print_action`.
+
 **Command-specific actions**:
 
 | Action Name        | Available When       | Description                                                              |
