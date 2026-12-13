@@ -74,7 +74,12 @@ checks on the effects a run returns (see
   or raises it when it is an exception, such as an outage. It keeps a
   copy of each request on `gateway.requests`, so a test can check what
   the agent sent the model. Its calls count toward the agent's
-  `max_model_calls`.
+  `max_model_calls`. Like the run's gateway, `gateway.with_model(name)`
+  returns a copy with another default model. The copy answers from the
+  same replies and records on the same `gateway.requests`. When a test
+  passes `model=` to `run_tool_loop`, a tool that makes its own model
+  call, such as `read_document`, asks for that model, as it does on the
+  platform.
 - `reply(*blocks)` builds a model reply from `text(...)` and
   `tool_use(name, input)` blocks. Its stop reason is `tool_use` when it
   calls a tool and `end_turn` otherwise; pass `stop_reason=` to test
