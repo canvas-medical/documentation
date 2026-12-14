@@ -109,8 +109,9 @@ Updates an existing note. Only certain fields can be modified after creation.
 | `practice_location_id`     | `UUID` or `str`     | Updated practice location                      | No       | Yes       |
 | `provider_id`              | `str`               | Updated provider                               | No       | Yes       |
 | `supervising_provider_id`  | `str` or `None`     | Staff identifier for the supervising provider  | No       | Yes       |
+| `note_type_id`             | `UUID` or `str`     | Identifier of the [note type](/sdk/data-note/#notetype) to change the note to. See [Change a note's type](#change-a-notes-type). | No | Yes |
 
-**Note**: `patient_id` and `note_type_id` cannot be updated after creation.
+**Note**: `patient_id` cannot be updated after creation.
 
 Canvas records the staff member who triggered the effect as the note's [`last_modified_by_staff`](/sdk/data-note/#note), or Canvas Bot if no user triggered it. Setting `provider_id` doesn't change `last_modified_by_staff`.
 
@@ -128,6 +129,44 @@ class MyHandler(BaseHandler):
         note_effect = Note(instance_id="existing-note-uuid")
         note_effect.title = "Updated Consultation Notes"
         note_effect.datetime_of_service = datetime.datetime.now()
+
+        return [note_effect.update()]
+```
+
+#### Change a note's type
+
+Set `note_type_id` to move a note to another note type, such as a telehealth visit that was booked as an office visit. The effect makes the same change as **Change note type** in the note header's menu.
+
+A note's type can change when all of these hold:
+
+- The note is in the `NEW`, `CVD` (checked in), `ULK` (unlocked), `UND` (undeleted), or `PSH` (charges pushed) [state](/sdk/data-note/#notestates).
+- The note's current type and the new type both have the category `ENCOUNTER`.
+- The new type is active. When the note has an appointment, the new type is also scheduleable.
+- The new type is different from the note's current type.
+- When the note's current type is billable, its claim hasn't been submitted. A submitted claim is in the `FiledAwaitingResponse`, `RejectedNeedsReview`, `AdjudicatedOpenBalance`, `PatientBalance`, or `ZeroBalance` [queue](/sdk/data-claim/#claimqueues).
+
+Otherwise `update()` raises a `ValidationError` and returns no effect.
+
+A billable note whose claim has been submitted keeps its type. To change it to a type that isn't billable, first move its claim to the `Trash` queue, for example with [`ClaimEffect.move_to_queue()`](/sdk/effect-claims/#move-to-queue).
+
+When the type changes, Canvas keeps the note's appointment and claim consistent with the new type:
+
+- The note moves to the latest version of the new type.
+- Canvas sets the note's `place_of_service` for the new type and copies it to the line items of the note's claims.
+- The note's appointment changes to the new type.
+- When the new type isn't billable and the old one was, the claim moves to the `Trash` [queue](/sdk/data-claim/#claimqueues). When a non-billable note changes to a billable type, the claim moves to `NeedsClinicianReview`.
+- Canvas adds a [comment](/sdk/data-claim/#claimcomment) to the note's claim that names the old and new note types. When the note's previous type isn't billable and its claim was submitted before it moved to `Trash`, the comment says so.
+- Canvas records the change as a [`NoteTypeChange`](/sdk/data-note/#notetypechange), with the plugin's name in `plugin_name`.
+
+```python
+from canvas_sdk.effects.note.note import Note
+from canvas_sdk.handlers.base import BaseHandler
+
+
+class MyHandler(BaseHandler):
+    def compute(self):
+        note_effect = Note(instance_id="existing-note-uuid")
+        note_effect.note_type_id = "telehealth-note-type-uuid"
 
         return [note_effect.update()]
 ```
@@ -841,8 +880,11 @@ Updates an existing appointment in place.
 | `provider_id`              | `str`                                   | New provider                         | No       |
 | `status`                   | `AppointmentProgressStatus` or `None`   | Updated status                       | No       |
 | `external_identifiers`     | `list[AppointmentIdentifier]` or `None` | Updated external identifiers         | No       |
+| `appointment_note_type_id` | `UUID` or `str`                         | New appointment note type            | No       |
 
 **Note**: `patient_id` cannot be updated after creation.
+
+After the patient checks in, change the visit's note type with [`Note.update()`](#change-a-notes-type) and its `note_type_id`, which changes the appointment's type too. On a checked-in appointment, `appointment_note_type_id` accepts only the appointment's current type.
 
 #### Example Usage
 
@@ -1022,8 +1064,8 @@ All effects perform comprehensive validation before execution:
    - **Custom Description Validation**: When a note type has `allow_custom_title=False`, the system prevents custom descriptions from being added. This ensures adherence to standardized naming conventions for certain types of appointments and events.
    - **Required Field Validation**: All required fields are checked for proper values and formats before the effect is executed.
 4. **Update Restrictions**: Certain fields cannot be modified after creation:
-   - **Notes**: `patient_id` and `note_type_id` are immutable
-   - **Appointments**: `patient_id` is immutable
+   - **Notes**: `patient_id` is immutable. `note_type_id` can change only as [Change a note's type](#change-a-notes-type) describes
+   - **Appointments**: `patient_id` is immutable. After check-in, `appointment_note_type_id` accepts only the appointment's current type
    - **All Effects**: At least one field must be modified for an update operation to succeed
 
 <br/>
