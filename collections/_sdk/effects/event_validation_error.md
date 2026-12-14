@@ -105,7 +105,7 @@ class MyHandler(BaseHandler):
 | Event | Behavior |
 |---|---|
 | [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change, such as lock or push charges. Each error appears on its own line at the end of the note header, where it stays until the user reloads the note or a later change to the note succeeds. |
-| [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointments) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip. |
+| [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointment__form__updated) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip. |
 
 ## Implementation Details
 
