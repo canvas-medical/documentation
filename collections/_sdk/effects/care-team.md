@@ -58,6 +58,17 @@ Patient and staff ids are dashless UUID strings, such as `5350cd20de8a470aa570a8
 
 When a plugin builds the effect, the SDK checks that the patient and the staff member exist. For `add_member`, it also checks that exactly one active role has the given `role_system` and `role_code`. A missing patient or staff member is an error on `patient_id` or `staff_id`. A coding that matches no active role, or more than one, is an error on `role_code`.
 
+### Changing a member's role
+
+`add_member` doesn't change an active member's role. It also doesn't take a role from the member who holds it. To change roles, return a `deactivate_member` effect, then the `add_member` effects:
+
+- To change a member's role, deactivate the member, then add them with the new role. Canvas reactivates their membership with that role.
+- To give a role to another staff member, deactivate the member who holds it, then add the new staff member with that role. To keep the earlier member on the care team, add them again with another role.
+
+Deactivating a member clears their `lead` flag, so pass `lead=True` again when you re-add the care team lead.
+
+Canvas applies each effect separately, and an effect that fails doesn't stop the ones after it. If a later effect fails, the earlier ones stay applied, which can leave a member deactivated and the role unfilled. [Confirm the change](#confirming-a-change) after the handler runs.
+
 ### Confirming a change
 
 Canvas applies a care team effect after the handler returns it, so the handler doesn't learn the result. When an effect doesn't meet the conditions for its method, the care team stays as it was, and the error appears in the [plugin logs](/sdk/plugin-logs/). A SimpleAPI handler's response is sent either way.
