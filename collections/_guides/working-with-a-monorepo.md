@@ -38,6 +38,20 @@ $ canvas deploy plugins/acme__intake --snapshot --instance acme-staging
 
 `deploy` builds one commit on top of the plugin's `main` on Canvas Platform, pushes it from a temporary repository, and deploys it. Your repository's `origin`, git config and index are never changed. Uncommitted changes in the package are refused rather than committed. Add `--push-only` to publish the code and its [catalog listing](/sdk/canvas_manifest/#catalog) without deploying to an instance.
 
+### Deploy a branch that isn't merged yet
+
+Without `--branch`, a snapshot always goes to the plugin's `main` on Canvas Platform, whichever branch you have checked out and whichever instance you name. `main` on Canvas Platform is what every instance, including production, can receive, so a snapshot of unmerged work makes that work the next thing your production deploys build on.
+
+To try a branch before it merges, add `--branch`, and give it the same name as your branch so the two stay easy to match:
+
+```console
+$ canvas deploy plugins/acme__intake --snapshot --branch add-intake-reminders --instance acme-staging
+```
+
+The snapshot goes to that branch on Canvas Platform and leaves `main` alone. A commit that isn't on `main` deploys only to your organization's [test instances](/guides/designating-test-instances/), so `acme-staging` has to be one. Once the branch merges, deploy from your `main` without `--branch`.
+
+If unmerged work has already reached `main`, the next deploy from your `main` stops, as described in [When a snapshot stops](#when-a-snapshot-stops), because it lacks that work. Merge the branch to keep its changes, or merge it and revert it in a new commit to remove them, then deploy again.
+
 ## Deploy from CI
 
 A pipeline signs in as a [service account](/sdk/canvas_cli/#service-accounts-for-cicd): create one on the Credentials page in Canvas Platform, store its token as a CI secret, and expose it as `CANVAS_PLATFORM_TOKEN`. A snapshot needs no git identity on the runner. Check out full history without file contents, as below: the check that stops a deploy from rolling the plugin back needs the commit `main` was last deployed from, and a shallow checkout usually lacks it, so `deploy` skips that check there and says so. This GitHub Actions workflow deploys one plugin whenever a change to it merges:
