@@ -50,7 +50,7 @@ $ canvas deploy plugins/acme__intake --snapshot --branch add-intake-reminders --
 
 The snapshot goes to that branch on Canvas Platform and leaves `main` alone. A commit that isn't on `main` deploys only to your organization's [test instances](/guides/designating-test-instances/), so `acme-staging` has to be one. Once the branch merges, deploy from your `main` without `--branch`.
 
-If unmerged work has already reached `main`, the next deploy from your `main` stops, as described in [When a snapshot stops](#when-a-snapshot-stops), because it lacks that work. Merge the branch to keep its changes, or merge it and revert it in a new commit to remove them, then deploy again.
+If unmerged work has already reached `main`, the next deploy from your `main` stops, as described in [When a snapshot stops](#when-a-snapshot-stops), because it lacks that work. To keep the changes, merge the branch and deploy again. To remove them, merge the branch with a merge commit (`git merge --no-ff`), revert that merge in a new commit (`git revert -m 1 <merge commit>`), and deploy again. A squash or rebase merge followed by a revert still stops, because after the revert HEAD no longer changes the files that the branch changed.
 
 ## Deploy from CI
 
