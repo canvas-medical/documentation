@@ -349,6 +349,7 @@ A refund of a [card charge](#creditcardcharge), sent to the charge's payment pro
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)              | Who started the refund. Canvas when a plugin refunded with no person behind it |
 | committer            | [CanvasUser](/sdk/data-canvasuser/#user)              | |
 | entered\_in\_error   | [CanvasUser](/sdk/data-canvasuser/#user)              | |
+| deleted              | Boolean                                               | |
 
 ### NewLineItemPayment
 
