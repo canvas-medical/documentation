@@ -3,6 +3,7 @@ This guide explains how to add additional fields that will appear when schedulin
 ##  What you'll learn: 
   - Use the [`AppointmentMetadataCreateForm`](/sdk/appointment-metadata-create-form-effect) effect to display additional fields when scheduling an appointment.
   - Use the [`FormField`](/sdk/appointment-metadata-create-form-effect/#formfield) class to create fields
+  - Block a booking based on the values entered in your fields
 ##  Appointment Metadata Create form plugin 
 ####  1\. FormField 
 To create the form, we need to specify which items will be included. For this, we use the [`FormField`](/sdk/appointment-metadata-create-form-effect/#formfield) class, where we can define our inputs and their attributes.
@@ -66,13 +67,39 @@ Here's an example of a complete plugin showcasing the different input types.
 ####  4\. The Output 
 Below, you can see how it will appear in the app — these fields will be stored as appointments metadata.
 ![appointments-additional-fields](/assets/images/appointments-additional-fields.png)
+####  5\. Validate field values before booking 
+To stop a booking based on what the user enters in your fields, add a handler for the [`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointment__form__updated) event. Canvas sends this event as the user fills in the scheduling form. The event's `selected_values["additional_fields"]` context holds one `{"key": ..., "values": ...}` entry for each of your fields. `key` is the `FormField` key, and `values` is the field's current value, or `""` when the field is empty.
+Return an [`EventValidationError`](/sdk/effect-event-validation-error/) effect to disable the Book button. Its error messages appear as a tooltip on the button.
+    ```python
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.effects.validation import EventValidationError
+    from canvas_sdk.events import EventType
+    from canvas_sdk.handlers import BaseHandler
+    SERVED_STATES = {"CA", "MI"}
+    class StateValidationHandler(BaseHandler):
+        RESPONDS_TO = EventType.Name(EventType.APPOINTMENT__FORM__UPDATED)
+        def compute(self) -> list[Effect]:
+            selected_values = self.event.context["selected_values"]
+            fields = {
+                field["key"]: field["values"]
+                for field in selected_values["additional_fields"]
+            }
+            state = fields.get("state", "")
+            # An empty field arrives as "", so wait until the user enters a state.
+            if state and state not in SERVED_STATES:
+                validation = EventValidationError()
+                validation.add_error(f"We don't see patients in {state}.")
+                return [validation.apply()]
+            return []
+    ```
+If the user then enters a served state, your handler returns no error for the next `APPOINTMENT__FORM__UPDATED` event. The Book button is enabled again.
 ----- END PAGE https://docs.canvasmedical.com/guides/appointments-additional_fields/
 
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/guides/automating-note-and-billing-workflows/
 Plugins can react to clinical and administrative events on notes and automate steps that staff would otherwise do by hand: carrying commands forward to a new note, reassigning a note based on the payer, attaching billing line items to a diagnosis, and notifying an external system when a note is locked. This guide collects several event-driven patterns that share the same shape — listen for an event, read the relevant data, return an effect.
 ##  Carrying commands forward to a new note 
-When a command is created or deleted, the event context already carries the data you need — you usually do not have to query the database. For example, to restore a Diagnose command after it is deleted (and re-apply the same code the user had selected), listen for `DIAGNOSE_COMMAND__POST_DELETE` and read the code straight from the context.
+When a command is created or deleted, the event context already carries the data you need — you usually do not have to query the database. For example, to restore a deleted Diagnose command with the code the user had selected, listen for `DIAGNOSE_COMMAND__POST_DELETE` and read the code from the context. Restore it as an [Assess](/sdk/commands/#assess) with that `icd10_code`, because [`DiagnoseCommand` is deprecated](/sdk/commands/#diagnose). An Assess records the condition the same way and reuses a condition already on the patient's chart.
 On a Diagnose delete, `self.context['fields']` looks like this:
     ```python
     {
@@ -94,32 +121,32 @@ On a Diagnose delete, `self.context['fields']` looks like this:
         'approximate_date_of_onset': None,
     }
     ```
-The selected ICD-10 code is at `self.context['fields']['diagnose']['value']`. That makes the handler simple:
+The selected ICD-10 code is at `self.context['fields']['diagnose']['value']`. The handler originates an Assess with it:
     ```python
-    from canvas_sdk.commands.commands.diagnose import DiagnoseCommand
+    from canvas_sdk.commands import AssessCommand
     from canvas_sdk.effects import Effect
     from canvas_sdk.events import EventType
     from canvas_sdk.protocols import BaseProtocol
     from logger import log
     class HandleDiagnoseCommandDelete(BaseProtocol):
-        """Adds a Diagnose command back if it is deleted."""
+        """Adds a deleted Diagnose back as an Assess with the same code."""
         RESPONDS_TO = [
             EventType.Name(EventType.DIAGNOSE_COMMAND__POST_DELETE),
         ]
         def compute(self) -> list[Effect]:
             note_id = self.context.get("note", {}).get("uuid")
             patient_id = self.context.get("patient", {}).get("id")
-            diagnose_command = DiagnoseCommand(note_uuid=note_id)
+            assess_command = AssessCommand(note_uuid=note_id)
             try:
                 icd10_code = self.context.get("fields", {}).get("diagnose", {}).get("value")
                 if icd10_code:
-                    log.info(f"restoring diagnose command with code: {icd10_code}")
-                    diagnose_command.icd10_code = icd10_code
+                    log.info(f"restoring diagnosis as an assess with code: {icd10_code}")
+                    assess_command.icd10_code = icd10_code
                 else:
                     log.info(f"no code found for patient: {patient_id}, restoring command without code")
             except Exception as e:
                 log.info(f"Failed to find icd10 code for patient: {patient_id}, error: {e}")
-            return [diagnose_command.originate()]
+            return [assess_command.originate()]
     ```
 The general pattern for a "carry forward" plugin is to read a `Command.data` attribute (or, as above, the context fields) and originate a duplicate command with the same data. You do not always want to carry every command forward verbatim — sometimes you want to advance it to the next stage instead (for example, carrying a prior Diagnose forward as an Assess of that condition rather than duplicating the diagnosis). For a fuller worked example, see the Medical Software Foundation [carry-forward extension](https://github.com/Medical-Software-Foundation/canvas/tree/action-button-examples-for-developer-support/extensions/carry-forward).
 ##  Reassigning a note based on the payer 
@@ -3440,6 +3467,14 @@ Sign in once with `canvas login`, commit your changes, and pass the path to the 
     $ canvas deploy plugins/acme__intake --snapshot --instance acme-staging
     ```
 `deploy` builds one commit on top of the plugin's `main` on Canvas Platform, pushes it from a temporary repository, and deploys it. Your repository's `origin`, git config and index are never changed. Uncommitted changes in the package are refused rather than committed. Add `--push-only` to publish the code and its [catalog listing](/sdk/canvas_manifest/#catalog) without deploying to an instance.
+###  Deploy a branch that isn't merged yet 
+Without `--branch`, a snapshot always goes to the plugin's `main` on Canvas Platform, whichever branch you have checked out and whichever instance you name. `main` on Canvas Platform is what every instance, including production, can receive, so a snapshot of unmerged work makes that work the next thing your production deploys build on.
+To try a branch before it merges, add `--branch`, and give it the same name as your branch so the two stay easy to match:
+    ```console
+    $ canvas deploy plugins/acme__intake --snapshot --branch add-intake-reminders --instance acme-staging
+    ```
+The snapshot goes to that branch on Canvas Platform and leaves `main` alone. A commit that isn't on `main` deploys only to your organization's [test instances](/guides/designating-test-instances/), so `acme-staging` has to be one. Once the branch merges, deploy from your `main` without `--branch`.
+If unmerged work has already reached `main`, the next deploy from your `main` stops, as described in When a snapshot stops, because it lacks that work. To keep the changes, merge the branch and deploy again. To remove them, merge the branch with a merge commit (`git merge --no-ff`), revert that merge in a new commit (`git revert -m 1 <merge commit>`), and deploy again. A squash or rebase merge followed by a revert still stops, because after the revert HEAD no longer changes the files that the branch changed.
 ##  Deploy from CI 
 A pipeline signs in as a [service account](/sdk/canvas_cli/#service-accounts-for-cicd): create one on the Credentials page in Canvas Platform, store its token as a CI secret, and expose it as `CANVAS_PLATFORM_TOKEN`. A snapshot needs no git identity on the runner. Check out full history without file contents, as below: the check that stops a deploy from rolling the plugin back needs the commit `main` was last deployed from, and a shallow checkout usually lacks it, so `deploy` skips that check there and says so. This GitHub Actions workflow deploys one plugin whenever a change to it merges:
     ```yaml
@@ -8618,7 +8653,7 @@ Assess with `icd10_code` | The condition is active and you are assessing it, whe
 MedicalHistory | You are backfilling a condition the patient had in the past that is not active now.  
 AddCondition | The condition was diagnosed previously and is still active, you are not assessing it, and the patient's chart doesn't have its code yet. For a code already on the chart, use Assess.  
 SurgicalHistory | You are recording a past surgical procedure.  
-Diagnose | Still available for a new active condition you are assessing for the first time, but planned for retirement in a future release. Use Assess with `icd10_code` instead.  
+Diagnose | Deprecated. Use Assess with `icd10_code` instead. Diagnose still records a new active condition you are assessing for the first time, until its retirement in a future release.  
 Each of these writes a [Condition](/sdk/data-condition/#condition) when it records a new one. They differ in what they set on it, which is what decides where it shows up and which commands can act on it later:
 Command | `clinical_status` | `surgical` | Opens an assessment  
 ---|---|---|---  
@@ -8980,7 +9015,7 @@ Reason | Value | Description
     ```
 * * *
 ###  Diagnose 
-> **Warning:** Diagnose is planned for retirement in a future release, and `DiagnoseCommand` will be deprecated then. Use AssessCommand with `icd10_code` for new work: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use `DiagnoseCommand` keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see **Recording Diagnose as Assess** below). See [Important Dates](/product-updates/important-dates/). 
+> **Warning:** `DiagnoseCommand` is deprecated, and the Diagnose command is planned for retirement in a future release. Use AssessCommand with `icd10_code` instead: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use `DiagnoseCommand` keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see **Recording Diagnose as Assess** below). See [Important Dates](/product-updates/important-dates/). 
 Records an active condition and assesses it for the first time. See Recording a condition for how it compares to Assess, MedicalHistory and AddCondition.
 **Recording Diagnose as Assess** :
 As part of the rollout retiring the Diagnose command, Canvas records a `DiagnoseCommand` a plugin originates as an Assess, as described below. Existing plugins keep working without code changes, and a code the patient already has reuses the charted condition instead of adding a second one. To use this behavior now, ahead of the rollout, [contact Canvas Support](https://canvas-medical.help.usepylon.com/). The Assess command must also be enabled on the instance.
@@ -8990,6 +9025,7 @@ With it on, Canvas saves each `DiagnoseCommand` a plugin originates, alone, in a
   - An ICD-10 code Canvas doesn't recognize still creates the command, with no condition set, as it does on Diagnose. Editing a saved command to such a code raises an error instead.
   - Your handlers receive Assess events for the command, and SDK queries return it with `schema_key="assess"`.
 Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadata()` on the `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands already in a note keep working when the setting is turned on or off.
+The setting also changes what clinicians see in a note. When Assess is turned on in the instance's command settings, Diagnose leaves the note's command menu, even if Diagnose is turned on there too. A saved automation that adds a Diagnose adds an Assess instead.
 **Command-specific parameters** :
 Name | Type | Required to commit | Description  
 ---|---|---|---  
@@ -10886,6 +10922,10 @@ Field Name | Type | Required | Description
 `ncpdp_quantity_qualifier_code` | _string_ | `true` | NCPDP code indicating the quantity qualifier.  
 `description` | _string_ | `false` | The clinical quantity description to dispense (e.g. `"0.5 mL vial"`). Use this field to narrow the selection to the correct clinical quantity when multiple options are available for the same NDC and qualifier code. If omitted, the first available clinical quantity is used.  
 These values come from the `clinical_quantities` array returned by the [medication search](/sdk/utils/#searching-for-medications): `representative_ndc` ← `representative_ndc`, `ncpdp_quantity_qualifier_code` ← `erx_ncpdp_script_quantity_qualifier_code`, and `description` ← `clinical_quantity_description`.
+On a Prescribe, Refill, or AdjustPrescription command, Canvas uses the first of these dosage forms of the medication that applies:
+  - The form whose NDC and qualifier code both match. A Refill can send the NDC that the medication search lists today, even when the patient's record holds that form under an older NDC.
+  - The one form with the same qualifier code, and the same `description` when you send one.
+  - The medication's only form, even when its qualifier code differs from the one you sent.
 **Usage Example** :
     ```python
     from canvas_sdk.commands import PrescribeCommand
@@ -25606,6 +25646,30 @@ For versions that existed before Canvas began recording `plugin_name`, Canvas fi
   - Versions from a plugin that was uninstalled by then.
   - Versions created before the plugin was installed.
   - Versions of a form that a Questionnaire Builder edit renamed.
+###  By how it was created 
+`source` records how a questionnaire version was created, as one of the QuestionnaireSource values. Canvas records it on every new version. It names the route that produced the version, such as a plugin install, a CreateQuestionnaire effect, or a Questionnaire Builder edit.
+`source` describes only the version it's on. A new version never copies it from the version it replaces, and an archived version keeps its own value. This is where `source` differs from `plugin_name`, which a Questionnaire Builder edit carries over from the version it replaces. So when someone edits your plugin's form in the Questionnaire Builder, the new version has your plugin's `plugin_name` and the `source` `questionnaire_builder`.
+To follow a questionnaire from its first version to its latest, read the `source` of each of its versions, oldest first. The current version has the questionnaire's name. When a new version replaces one, Canvas archives the earlier version and adds ` (v)` to its name, such as `Tobacco (v42)`, where the number is that version's `dbid`. So match both names:
+    ```python
+    from canvas_sdk.v1.data.questionnaire import Questionnaire
+    from logger import log
+    name = "Tobacco"
+    versions = (
+        Questionnaire.objects.filter(name=name)
+        | Questionnaire.objects.filter(name__startswith=f"{name} (v")
+    ).order_by("created")
+    for version in versions:
+        log.info(f"{version.created}: {version.source}")
+    ```
+To find the versions of your plugin's forms that someone edited in the Questionnaire Builder, filter on both fields:
+    ```python
+    from canvas_sdk.v1.data.questionnaire import Questionnaire, QuestionnaireSource
+    edited = Questionnaire.objects.filter(
+        plugin_name="my_plugin",
+        source=QuestionnaireSource.QUESTIONNAIRE_BUILDER,
+    )
+    ```
+For versions that existed before Canvas began recording `source`, Canvas set `plugin_yaml` on each version that an installed plugin's questionnaire configuration points at. Every other earlier version has `unknown`.
 ###  By ValueSet 
 See [Value Sets](/sdk/data-value-sets/) for the library of built-in value sets and how to create your own.
 Filtering by ValueSet works a little differently. The `find` method on the model manager is used to perform `ValueSet` filtering:
@@ -25727,6 +25791,7 @@ scoring_code | String
 code_system | String  
 code | String  
 search_tags | String  
+source | QuestionnaireSource  
 questions | Question[]  
 use_in_shx | Boolean  
 carry_forward | String  
@@ -25849,6 +25914,17 @@ abnormal | Boolean
 narrative | String  
 code_system | String  
 code | String  
+##  Enumeration types 
+###  QuestionnaireSource 
+Value | Label | Version created by  
+---|---|---  
+`plugin_yaml` | Plugin manifest YAML | A plugin install, from the plugin's [manifest YAML template](/sdk/effect-questionnaires/#manifest-yaml-template)  
+`sdk_effect` | SDK CreateQuestionnaire effect | A plugin's [CreateQuestionnaire](/sdk/effect-questionnaires/#createquestionnaire-effect) effect  
+`questionnaire_builder` | Questionnaire Builder | An edit published in the Questionnaire Builder  
+`google_sheet` | Google Sheet loader | The Google Sheet loader  
+`promotion` | Configuration promotion | A configuration promotion from a development instance  
+`canvas_internal` | Canvas internal | Canvas, through any other route  
+`unknown` | Unknown | Not recorded. See versions created before `source`.  
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-questionnaire/
 
 
@@ -31575,7 +31651,7 @@ Return an `EventValidationError` from your protocol's `compute` method to block 
 Event | Behavior  
 ---|---  
 [`NOTE_STATE_CHANGE_EVENT_PRE_CREATE`](/sdk/events/#notes) | Blocks the note state change, such as lock or push charges. Each error appears on its own line at the end of the note header, where it stays until the user reloads the note or a later change to the note succeeds.  
-[`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointments) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip.  
+[`APPOINTMENT__FORM__UPDATED`](/sdk/events/#appointment__form__updated) | Disables the Book button on the appointment scheduling modal and displays errors as a tooltip.  
 ##  Implementation Details 
   - If an `EventValidationError` is returned, the event is aborted and the error message is shown in the UI (if initiated from the UI).
   - This effect is typically used for pre-create validation of events, such as note state changes or appointment scheduling.
@@ -38037,8 +38113,18 @@ Target object | Context object
     "type": [Appointment](/sdk/data-appointment/#appointment)
 | 
     "patient_id": int
-    "selected_values": dict
+    "selected_values": {
+      "provider": list[str],
+      "location": str,
+      "visit_type": str,
+      "reason_for_visit": str,
+      "duration": str,
+      "additional_fields": [
+        {"key": str, "values": str}
+      ]
+    }
     "category": [NoteTypeCategories](/sdk/data-note/#notetypecategories)  
+`additional_fields` holds one entry for each field that a plugin adds with the `APPOINTMENT__FORM__GET_ADDITIONAL_FIELDS` event. `key` is the field's `FormField` key, and `values` is what the user entered or selected, or `""` when the field is empty. To block the booking based on those values, return an [`EventValidationError`](/sdk/effect-event-validation-error/) effect, as the [additional fields guide shows](/guides/appointments-additional_fields/#5-validate-field-values-before-booking).
 ####  Command Metadata 
 COMMAND_METADATA_CREATED  
 ---  
