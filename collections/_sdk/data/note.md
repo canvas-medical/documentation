@@ -265,6 +265,25 @@ option_4 = NoteStateChangeEvent.objects.filter(note_id=note.dbid)
 
 In the above code sample, options 1, 2, and 4 produce identical SQL queries.
 
+### Find the changes to a note's type
+
+A note's type can change after the note is created, from the note header or with the [`Note` effect](/sdk/effect-notes/#change-a-notes-type). Each change is a [`NoteTypeChange`](#notetypechange), reached through the note's `note_type_changes` relation. `plugin_name` holds the name of the plugin that made the change, and is empty when a user made it.
+
+```python
+from canvas_sdk.v1.data import Note
+
+note = Note.objects.get(id="note-uuid")
+
+changes = note.note_type_changes.select_related(
+    "from_note_type_version", "to_note_type_version", "originator"
+).order_by("created")
+
+for change in changes:
+    previous_type = change.from_note_type_version.name
+    new_type = change.to_note_type_version.name
+    made_by_plugin = bool(change.plugin_name)
+```
+
 ### Determine if a note is locked
 
 To see if a note is presently locked, you can use the [`CurrentNoteStateEvent`](/sdk/data-note/#currentnotestateevent)
@@ -547,6 +566,7 @@ patient_office_visits = Note.objects.filter(patient=patient, note_type_version=n
 | chart_section_reviews       | QuerySet[[ChartSectionReview](/sdk/data-chart-section-review/#chartsectionreview)] | All chart section reviews associated with this note                                                                                                                   |
 | visual_exam_findings        | QuerySet[[VisualExamFinding](/sdk/data-visual-exam-finding/#visualexamfinding)] | All visual exam findings associated with this note                                                                                                                       |
 | state_history       | QuerySet[[NoteStateChangeEvent](#notestatechangeevent)] | The note's state-change audit history                                                                                                                                       |
+| note_type_changes   | QuerySet[[NoteTypeChange](#notetypechange)] | Each change of the note's type |
 | action_events       | QuerySet[[NoteActionEvent](/sdk/data-fax/#noteactionevent)] | Faxes of this note, with their [delivery status](/sdk/data-fax/#delivery-status) |
 | current_state       | [CurrentNoteStateEvent](#currentnotestateevent) | The note's current state event                                                                                                                                                      |
 | assessments         | QuerySet[[Assessment](/sdk/data-assessment/#assessment)] | All assessments associated with this note                                                                                                                                  |
@@ -700,6 +720,20 @@ for metadata in note_metadata:
 | note_state_html     | String                                  |
 
 {% include alert.html type="info" content="The <code>note_state_document</code> and <code>note_state_html</code> fields hold the snapshot captured when a note is locked. The FHIR <code>DocumentReference</code> PDF content is copied from <code>note_state_document</code> at that same time, so all three are the copies consumers read. By default they include commands that were entered in error, which appear struck through in <code>note_state_html</code> as <code>Entered in Error/Removed on …</code> entries. When Canvas Support enables the opt-in setting (<code>EXCLUDE_ENTERED_IN_ERROR_FROM_NOTE_DOCUMENTS</code>, off by default) on an instance, these read copies instead omit entered-in-error commands — the field names and the <code>DocumentReference</code> schema are unchanged, only each copy's content differs. The full audit copy that keeps entered-in-error commands remains available from the note-footer PDF link served by <code>/api/NoteStateChangeEventDocument/{id}.pdf</code>." %}
+
+### NoteTypeChange
+
+| Field Name            | Type                               | Notes                                                        |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------ |
+| id                    | UUID                               |                                                              |
+| dbid                  | Integer                            |                                                              |
+| created               | DateTime                           | When the type changed                                        |
+| modified              | DateTime                           |                                                              |
+| note                  | [Note](#note)                      |                                                              |
+| from_note_type_version | [NoteType](#notetype)             | The note's type before the change                            |
+| to_note_type_version  | [NoteType](#notetype)              | The note's type after the change                             |
+| originator            | [CanvasUser](/sdk/data-canvasuser) | The user who made the change. For a plugin change, the user who triggered the effect, or Canvas Bot if no user triggered it. |
+| plugin_name           | String                             | The plugin that made the change. Empty when a user made it.  |
 
 ### CurrentNoteStateEvent
 
