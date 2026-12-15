@@ -19,7 +19,7 @@ sections:
             type: string
             required_in: update
             description: >-
-              Unique Canvas identifier for this resource.
+              Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`. In the data module's database tables, this value is in the staff table's `key` column.
           - name: extension
             type: array[json]
             description: Canvas supports specific FHIR extensions on this resource. 
