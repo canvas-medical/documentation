@@ -314,7 +314,7 @@ A card charge made through a payment provider for a payment collection. Deleted 
 | payment\_method      | [PaymentCard](/sdk/data-payment-card/#paymentcard)    | The card charged, or `None` when the card has since been removed |
 | state                | [CreditCardChargeState](#creditcardchargestate)       | Defaults to `Pending` |
 | provider             | String                                                | The payment provider, for example `stripe` |
-| card\_brand          | String                                                | The brand of the card charged, for example `visa`. Blank on older charges until Canvas reads the card from the payment provider during a refund |
+| card\_brand          | String                                                | The brand of the card charged, for example `visa`. Blank on older charges until Canvas reads the card from the payment provider during a refund. Always blank on a charge made through a [custom payment processor](/sdk/handlers-payment-processors/) |
 | card\_last4          | String                                                | The last four digits of the card charged. Blank when `card_brand` is |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
 | editors              | Integer[]                                             | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge |
