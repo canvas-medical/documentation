@@ -188,7 +188,7 @@ successive bodies appended to one file read as a single NDJSON stream. Events fo
 | 3002 | Authentication | Sign-in, sign-out, failed sign-in, account lockout, patient portal sign-in link issued, an administrator starting or ending a session as another user |
 | 3005 | User Access Management | Staff access granted or revoked |
 | 6001 | Web Resources Access | Chart opened, note printed |
-| 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed by Canvas Studio; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
+| 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed by Canvas Studio; DrFirst EPCS organization setup and prescriber invites; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
 
 `activity_id` values depend on the class. In Authentication, `1` is a sign-in attempt, including
 failed sign-ins, lockouts, issued portal sign-in links, and the start of a session as another
@@ -213,6 +213,22 @@ DrFirst e-prescribing, and Documo faxing, by changing the instance's settings. E
 changes a setting produces an API Activity update with `event_name` `settings_change`. `actor`
 is the account Canvas Studio signs in with, and `enrichments.payload.changed_keys` lists the
 names of the settings that changed. A save that changes nothing produces no event.
+
+Canvas sends controlled-substance prescriptions through DrFirst for electronic prescribing of
+controlled substances (EPCS). Setting up your instance's DrFirst organization produces an API
+Activity create event, and so does inviting a prescriber to EPCS. For the organization setup,
+`event_name` is `drfirst_organization_setup`, `actor` is the EPCS administrator who set it up,
+and `enrichments.payload` carries `drfirst_organization_id` and `created`, which is `false`
+when the organization already existed. For an invite, `event_name` is `epcs_prescriber_invite`,
+`resources` holds the prescriber's `Staff` record with the staff key as its `uid`, and
+`enrichments.payload` carries `epcs_action` and `epcs_status`. `epcs_action` is `invited` when
+DrFirst emails the prescriber an invitation. It is `granted` when the prescriber already uses
+EPCS through another organization, and DrFirst adds them to yours as an inactive grant.
+`epcs_status` is the prescriber's status as DrFirst reports it, such as `INVITED` or
+`INACTIVE`. `actor` is `null` on an automatic invite. When automatic invites are turned on for
+your instance, Canvas sends one when a prescriber's first DEA license is recorded. An EPCS
+administrator still activates the prescriber's grant in DrFirst, and that activation produces
+no Canvas event.
 
 When a family member or representative uses a plugin on a chart they were given through
 [family portal access](/sdk/patient-portal/#family-portal-access), each request to the plugin
