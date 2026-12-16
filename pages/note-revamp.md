@@ -10,6 +10,8 @@ layout: betas
 
 The revamped note is a redesigned note body that organizes commands into clinical sections and lets providers arrange the Assessment & Plan the way they think about it, with each order, prescription and plan sitting under the condition it treats. Notes keep all of their existing commands and data; the beta changes how the note is laid out, organized and printed.
 
+For step-by-step instructions for your clinicians and staff, see the [Revamped Note (Beta)](https://help.canvasmedical.com/articles/3964302343) article in the Canvas Help Center.
+
 ## Expected Benefits
 
 **Clinical sections:** The note body is grouped into History, Exam, Assessment & Plan and Internal sections, ordered to match the note's SOAP or APSO format. Each section has its own prompt for adding commands, and a **Sections / All** toggle in the note header switches between the sectioned view and the whole note. In the **Sections** view, selecting a section's command prompt, or switching a note from **All** to **Sections**, makes that note the one that commands added from the chart go into.
@@ -40,6 +42,12 @@ The revamped note is a redesigned note body that organizes commands into clinica
 - A committed Assess Condition command opens collapsed, with its nested commands hidden.
 - While any command nested under a collapsed Assess Condition command is still uncommitted, all of its nested commands stay in view. Once every one is committed or entered in error, they hide under the collapsed Assess again.
 - Dragging a collapsed Assess Condition command moves its nested commands with it.
+
+**Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
+- Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
+- Every table is expanded when the note opens. Collapsing a table isn't saved for the next time.
+- A search shows a collapsed table's matching rows, and the table is collapsed again when the search is cleared. If you collapse or expand the table during the search, it keeps that state after the search is cleared.
+- A collapsed table expands when a row is added to it, such as a command picked from the section's prompt. It also expands when **RECORD** can't record one of its rows, so the reason shows under the row.
 
 **Search the note:** Type in the **Search note** box in the note header to narrow the note to the commands that match, with the matching text highlighted.
 - A command matches on its name or on the content the note shows for it, such as a field's text, a selected option's label or a questionnaire answer. Matching ignores case and starts at two characters.
