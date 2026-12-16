@@ -42,6 +42,8 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 - A committed Assess Condition command opens collapsed, with its nested commands hidden.
 - While any command nested under a collapsed Assess Condition command is still uncommitted, all of its nested commands stay in view. Once every one is committed or entered in error, they hide under the collapsed Assess again.
 - Dragging a collapsed Assess Condition command moves its nested commands with it.
+- Select **Expand all** in the note header, next to **Search note**, to open every command in the note at once. It also opens the commands nested under an Assess Condition command. Once every command is open, the button reads **Collapse all** and returns them to their summaries. The button shows how many commands it changes.
+- A command added after you select **Expand all** or **Collapse all** opens as a new command does. The next time the note loads, committed commands open collapsed again.
 
 **Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
 - Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
