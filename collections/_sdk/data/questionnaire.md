@@ -111,6 +111,62 @@ questionnaires = Questionnaire.objects.filter(name="Tobacco")
 interviews = Interview.objects.filter(progress_status="F")
 ```
 
+### By the plugin that created it
+
+`plugin_name` holds the name of the plugin that created a questionnaire version, and is an empty string when no plugin did. Canvas sets it when a plugin installs a questionnaire from its [manifest](/sdk/effect-questionnaires/#manifest-yaml-template) or publishes one with the [CreateQuestionnaire](/sdk/effect-questionnaires/#createquestionnaire-effect) effect. A version that replaces another through any other route, such as an edit in the Questionnaire Builder, keeps the `plugin_name` of the version it replaces. Each archived version keeps its own value.
+
+Use it to tell your plugin's questionnaires apart from other plugins' forms and from forms built in Canvas. To leave another plugin's forms out of a list, exclude its name. Questionnaires that no plugin created stay in the results:
+
+```python
+from canvas_sdk.v1.data.questionnaire import Questionnaire
+
+questionnaires = Questionnaire.objects.exclude(plugin_name__in=["other_plugin"])
+```
+
+For versions that existed before Canvas began recording `plugin_name`, Canvas filled in the value from each plugin's questionnaire configuration. These versions keep an empty value:
+
+- Versions that a `CreateQuestionnaire` effect published.
+- Versions from a plugin that was uninstalled by then.
+- Versions created before the plugin was installed.
+- Versions of a form that a Questionnaire Builder edit renamed.
+
+<a id="questionnaire-sources"></a>
+
+### By how it was created
+
+`source` records how a questionnaire version was created, as one of the [QuestionnaireSource](#questionnairesource) values. Canvas records it on every new version. It names the route that produced the version, such as a plugin install, a CreateQuestionnaire effect, or a Questionnaire Builder edit.
+
+`source` describes only the version it's on. A new version never copies it from the version it replaces, and an archived version keeps its own value. This is where `source` differs from [`plugin_name`](#by-the-plugin-that-created-it), which a Questionnaire Builder edit carries over from the version it replaces. So when someone edits your plugin's form in the Questionnaire Builder, the new version has your plugin's `plugin_name` and the `source` `questionnaire_builder`.
+
+To follow a questionnaire from its first version to its latest, read the `source` of each of its versions, oldest first. The current version has the questionnaire's name. When a new version replaces one, Canvas archives the earlier version and adds ` (v<dbid>)` to its name, such as `Tobacco (v42)`, where the number is that version's `dbid`. So match both names:
+
+```python
+from canvas_sdk.v1.data.questionnaire import Questionnaire
+from logger import log
+
+name = "Tobacco"
+versions = (
+    Questionnaire.objects.filter(name=name)
+    | Questionnaire.objects.filter(name__startswith=f"{name} (v")
+).order_by("created")
+
+for version in versions:
+    log.info(f"{version.created}: {version.source}")
+```
+
+To find the versions of your plugin's forms that someone edited in the Questionnaire Builder, filter on both fields:
+
+```python
+from canvas_sdk.v1.data.questionnaire import Questionnaire, QuestionnaireSource
+
+edited = Questionnaire.objects.filter(
+    plugin_name="my_plugin",
+    source=QuestionnaireSource.QUESTIONNAIRE_BUILDER,
+)
+```
+
+For versions that existed before Canvas began recording `source`, Canvas set `plugin_yaml` on each version that an installed plugin's questionnaire configuration points at. Every other earlier version has `unknown`.
+
 ### By ValueSet
 
 See [Value Sets](/sdk/data-value-sets/) for the library of built-in value sets and how to create your own.
@@ -269,9 +325,11 @@ A `QuestionEnablementCondition` controls when a `Question` is enabled, following
 | code_system               | String                                                         |
 | code                      | String                                                         |
 | search_tags               | String                                                         |
+| source                    | [QuestionnaireSource](#questionnairesource)                    |
 | questions                 | [Question](#question)[]                                        |
 | use_in_shx                | Boolean                                                        |
 | carry_forward             | String                                                         |
+| plugin_name               | String. See [By the plugin that created it](#by-the-plugin-that-created-it) |
 | interview_responses       | [InterviewQuestionResponse](#interviewquestionresponse)[] |
 | item_groups               | [QuestionnaireItemGroup](#questionnaireitemgroup)[]            |
 | questionnaire_results     | [QuestionnaireResult](#questionnaireresult)[]                  |
@@ -420,6 +478,20 @@ The score a questionnaire produced in an interview. Use `QuestionnaireResult.obj
 | narrative     | String                                |
 | code_system   | String                                |
 | code          | String                                |
+
+## Enumeration types
+
+### QuestionnaireSource
+
+| Value                   | Label                          | Version created by |
+|-------------------------|--------------------------------|--------------------|
+| `plugin_yaml`           | Plugin manifest YAML           | A plugin install, from the plugin's [manifest YAML template](/sdk/effect-questionnaires/#manifest-yaml-template) |
+| `sdk_effect`            | SDK CreateQuestionnaire effect | A plugin's [CreateQuestionnaire](/sdk/effect-questionnaires/#createquestionnaire-effect) effect |
+| `questionnaire_builder` | Questionnaire Builder          | An edit published in the Questionnaire Builder |
+| `google_sheet`          | Google Sheet loader            | The Google Sheet loader |
+| `promotion`             | Configuration promotion        | A configuration promotion from a development instance |
+| `canvas_internal`       | Canvas internal                | Canvas, through any other route |
+| `unknown`               | Unknown                        | Not recorded. See [versions created before `source`](#questionnaire-sources). |
 
 <br/>
 <br/>

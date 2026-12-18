@@ -81,6 +81,15 @@ for the full-size version.
 - The **note's existing commands**, letting you leverage already built templates and document as you are recording.
 - The **patient's chart**, to identify when a proposal resembles something previously documented
 
+### Audio source
+
+Hyperscribe records from your browser's microphone, the one you allow when the browser asks for microphone access. It records that microphone alone, as a single channel. It doesn't capture audio from a browser tab, your screen, or your computer's system sound. It can't take audio directly from a separate video or telehealth app. The browser's echo cancellation is on for the recording.
+
+- **In-person visits:** Hyperscribe hears the room through the microphone. Echo cancellation can suppress a speaker who is far from the microphone.
+- **Virtual visits:** Hyperscribe transcribes the other participant only when their voice reaches the selected microphone. Echo cancellation can remove audio that plays through the same computer's speakers.
+
+If you run telehealth visits, test your setup before you rely on Hyperscribe for them, or contact Canvas Support.
+
 
 ## Request to join the beta
 

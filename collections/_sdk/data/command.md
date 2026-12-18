@@ -224,6 +224,25 @@ review = UncategorizedClinicalDocumentReview.objects.get(dbid=command.anchor_obj
 
 If a command's anchor record has been deleted, `anchor_object` raises the data model's `DoesNotExist` rather than returning `None`.
 
+<a id="update-diagnosis-results"></a>
+
+## What an UpdateDiagnosis command assessed
+
+When the new code of an [UpdateDiagnosis](/sdk/commands/#updatediagnosis) command (`updateDiagnosis`) is already on the patient's chart, committing assesses that condition. The command records no condition of its own, so its `anchor_object` raises `Condition.DoesNotExist`. Two properties return what a committed `updateDiagnosis` command landed on, whether or not the new code was already charted:
+
+- `assessed_condition` returns the [Condition](/sdk/data-condition/#condition) the commit assessed: the charted condition when the new code was already on the chart, or the new condition the commit recorded.
+- `assessment` returns the [Assessment](/sdk/data-assessment/#assessment) the commit recorded on that condition.
+
+Both still return their records after the command is entered in error, and the assessment then has `entered_in_error` set. Both return `None` for any other command type and for an `updateDiagnosis` command that hasn't been committed.
+
+```python
+from canvas_sdk.v1.data.command import Command
+
+command = Command.objects.get(id="c1b5a4d2-7e3f-4a8b-9c6d-2f1e0a9b8c7d")
+condition = command.assessed_condition
+assessment = command.assessment
+```
+
 ## Deleted and entered-in-error commands
 
 Only a staged command can be deleted. `approveChange`, `denyChange` and `adjustProtocol` commands can't be deleted at all. The note doesn't offer to delete them, and the SDK has no command class for them, so there's no `delete` effect for them either.
@@ -260,6 +279,8 @@ A committed command can't be deleted. Entering it in error keeps the `Command` r
 | anchor_object_type | String                                |
 | anchor_object_dbid | Integer                               |
 | anchor_object      | Model (optional)                      |
+| assessed_condition | [Condition](/sdk/data-condition/#condition) \| `None` (computed) |
+| assessment         | [Assessment](/sdk/data-assessment/#assessment) \| `None` (computed) |
 | metadata           | QuerySet[[CommandMetadata](/sdk/data-command/#commandmetadata)] |
 | edited_by          | QuerySet[[CanvasUser](/sdk/data-canvasuser)]                  |
 

@@ -1017,6 +1017,17 @@ curl --request POST \
 In this example the note is signed and recorded in Canvas as signed by the staff
 member who authorized the access token, not by Canvas Bot.
 
+When `RESTRICT_NOTE_SIGNING_TO_PROVIDER` is turned on in Settings, only the note's
+provider can lock, sign, or unlock it, and that includes the
+[`lock()`](/sdk/effect-notes/#lock), [`sign()`](/sdk/effect-notes/#sign), and
+[`unlock()`](/sdk/effect-notes/#unlock) effects a SimpleAPI handler returns:
+
+- Get the access token from the staff member set as the note's provider, which is
+  the `provider_id` given when the note is created.
+- With a token from any other staff member, or a request that runs as Canvas Bot, the
+  effect fails with `This note can only be signed by the provider.` For `lock()` and
+  `unlock()`, the message says `locked` or `unlocked`.
+
 ## Common use cases
 
 SimpleAPI is the supported way to react to external (non-Canvas) events and to

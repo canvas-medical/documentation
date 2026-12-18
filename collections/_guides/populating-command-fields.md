@@ -78,23 +78,25 @@ The richest autocompletes in the UI search a clinical terminology in real time: 
 | Prescribe / MedicationStatement / Refill / AdjustPrescription medication (`fdb_code`, `new_fdb_code`) | [Searching for medications](/sdk/utils/#searching-for-medications) (Ontologies) |
 | Allergy allergen | [Searching for allergens](/sdk/utils/#searching-for-allergens) (Ontologies) |
 | Assess and Diagnose ICD-10 codes (`icd10_code`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies) |
+| Prescribe / Refill / AdjustPrescription indications (`icd10_codes`) | [Looking up clinical codes](/sdk/utils/#looking-up-clinical-codes) (Ontologies) |
 | Family History, Surgical History, Instruct concepts | [Searching clinical concepts](/sdk/utils/#searching-clinical-concepts) (Ontologies) |
 | Prescribe pharmacy (`pharmacy`) | [Searching for pharmacies](/sdk/utils/#searching-for-pharmacies) (Pharmacy) |
 | ImagingOrder image code | [Searching for imaging codes](/sdk/utils/#searching-for-imaging-codes) (Science) |
 | Refer / ImagingOrder / care-team service providers (including imaging centers) | [Searching for contacts and service providers](/sdk/utils/#searching-for-contacts-and-service-providers) (Science) |
 
-For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds:
+For example, the UI autocompletes a diagnosis; a plugin searches ICD-10 and passes the code it finds. Passing today's `date` returns only codes that are current today, so the plugin doesn't pick a retired one:
 
 ```python
 import json
+from datetime import date
 from urllib.parse import urlencode
 from canvas_sdk.utils.http import ontologies_http
 from canvas_sdk.commands import AssessCommand
 
 response = ontologies_http.get(
-    f"/icd/condition/?{urlencode({'search': 'type 2 diabetes'})}"
+    f"/icd/condition/?{urlencode({'search': 'type 2 diabetes', 'date': date.today().isoformat()})}"
 )
-first = json.loads(response.text)[0]
+first = json.loads(response.text)["results"][0]
 
 assess = AssessCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
@@ -119,7 +121,7 @@ staff = Staff.objects.first()  # the prescriber
 prescribe = PrescribeCommand(
     note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
     fdb_code=fdb_code,               # utils: medication search
-    icd10_codes=["E119"],            # from the patient's active conditions
+    icd10_codes=["E119"],            # utils: ICD-10 search, or an active condition's code
     pharmacy=ncpdp_id,               # utils: pharmacy search
     prescriber_id=staff.id,          # data module: Staff reference table
     substitutions=PrescribeCommand.Substitutions.ALLOWED,  # enum
@@ -137,6 +139,8 @@ If you want the same safety net, you can opt in to running the checks yourself a
 |-------|--------|
 | Drug–allergy | [Screening for drug–allergy interactions](/sdk/utils/#screening-for-drugallergy-interactions) (Ontologies) |
 | Drug–drug | [Screening for drug–drug interactions](/sdk/utils/#screening-for-drugdrug-interactions) (Ontologies) |
+
+To screen a medication whose dose you don't know, such as one a patient reports on an intake form, [search routed medications](/sdk/utils/#get-fdbrouted-medication--search-dose-agnostic-medications) and send the routed medication's id with the `FDB_ROUTED_MED` coding type. A routed medication id isn't an FDB code, so don't pass it as a command's `fdb_code`.
 
 This is opt-in: only add it if your workflow charts medications programmatically and you want to reproduce the interaction warnings a provider would see in the UI.
 

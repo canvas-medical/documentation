@@ -84,6 +84,8 @@ sections:
                     enum_options:
                       - value: http://www.nlm.nih.gov/research/umls/rxnorm
                       - value: http://www.fdbhealth.com/
+                      - value: http://www.fdbhealth.com/routed-med-id
+                        description: An FDB routed medication, which is a drug name and route with no dose, such as "warfarin oral". A medication recorded without a dose has only this coding, with no FDB or RxNorm coding. To record one on create, set `code` to the numeric FDB routed medication ID and `display` to the medication name.
                   - name: code
                     type: string
                     required_in: create,update

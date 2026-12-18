@@ -10,9 +10,17 @@ layout: betas
 
 The revamped note is a redesigned note body that organizes commands into clinical sections and lets providers arrange the Assessment & Plan the way they think about it, with each order, prescription and plan sitting under the condition it treats. Notes keep all of their existing commands and data; the beta changes how the note is laid out, organized and printed.
 
+For step-by-step instructions for your clinicians and staff, see the [Revamped Note (Beta)](https://help.canvasmedical.com/articles/3964302343) article in the Canvas Help Center.
+
 ## Expected Benefits
 
 **Clinical sections:** The note body is grouped into History, Exam, Assessment & Plan and Internal sections, ordered to match the note's SOAP or APSO format. Each section has its own prompt for adding commands, and a **Sections / All** toggle in the note header switches between the sectioned view and the whole note. In the **Sections** view, selecting a section's command prompt, or switching a note from **All** to **Sections**, makes that note the one that commands added from the chart go into.
+
+**Commands in more than one section:** A command type can be allowed in note sections beyond its own, for example Stop Medication in History as well as Plan. Reach out to Canvas support to set this up in **Settings** > **Command type settings**.
+- A section's command prompt offers every command allowed in that section.
+- In the **Sections** view, drag a command into another section it is allowed in. A command nested under an Assess Condition command, or with commands nested under it, stays in its section.
+- A command added from outside a section, such as from the chart, the **All** view, or a plugin, goes in its own section when it is allowed there, otherwise in the first allowed section in SOAP order.
+- A command is edged in the color of the section it was added to, and prints under that section.
 
 **Commands nested under their Assessment:** Plan and Procedure commands, along with Prescribe, Refill, Adjust Prescription, Change Medication, Lab Order, Imaging Order, Order DME, Refer, Educational Material and Structured Assessment, appear nested under the Assess Condition command they are linked to.
 - Drag a command onto an Assessment to link it, or drag it out to unlink it.
@@ -24,7 +32,7 @@ The revamped note is a redesigned note body that organizes commands into clinica
 
 **Cleaner commands:** Each command is an outlined card edged in its section's color, with sentence-case labels and fields that show their underline when you hover over or select them.
 - A choice with up to five options shows every option as a chip, so one click picks it. Arrow keys move between the chips.
-- **Delete** for an uncommitted command is in the command's ⋮ menu.
+- To delete a command that hasn't been committed, select the **x** beside its ⋮ menu, whether the command is open or collapsed.
 
 **Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note.
 - A collapsed command is a read-only summary of up to two lines that shows only the fields that have a value. A summary that runs longer ends in an ellipsis.
@@ -34,6 +42,12 @@ The revamped note is a redesigned note body that organizes commands into clinica
 - A committed Assess Condition command opens collapsed, with its nested commands hidden.
 - While any command nested under a collapsed Assess Condition command is still uncommitted, all of its nested commands stay in view. Once every one is committed or entered in error, they hide under the collapsed Assess again.
 - Dragging a collapsed Assess Condition command moves its nested commands with it.
+
+**Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
+- Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
+- Every table is expanded when the note opens. Collapsing a table isn't saved for the next time.
+- A search shows a collapsed table's matching rows, and the table is collapsed again when the search is cleared. If you collapse or expand the table during the search, it keeps that state after the search is cleared.
+- A collapsed table expands when a row is added to it, such as a command picked from the section's prompt. It also expands when **RECORD** can't record one of its rows, so the reason shows under the row.
 
 **Search the note:** Type in the **Search note** box in the note header to narrow the note to the commands that match, with the matching text highlighted.
 - A command matches on its name or on the content the note shows for it, such as a field's text, a selected option's label or a questionnaire answer. Matching ignores case and starts at two characters.
@@ -65,7 +79,7 @@ Plugins can also add their own content to the revamped note. Respond to the [`NO
 
 A claim's diagnosis codes follow the note body order in the beta. Plugins that read `ClaimDiagnosisCode.rank` can see how the order is set in [How diagnosis codes are ranked](/sdk/data-claim/#how-diagnosis-codes-are-ranked).
 
-HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows only while the command is open. A collapsed command's summary leaves it out.
+HTML a plugin sets on a command with [`set_custom_html`](/sdk/commands/#set_custom_html) shows on its own line below a collapsed command's summary, so the provider sees it without opening the command. An open command shows it under its title.
 
 ```python
 from canvas_sdk.effects.note_custom_content import NoteCustomContent
@@ -85,4 +99,4 @@ class NoteBanner(BaseHandler):
         ]
 ```
 
-Commands your plugin originates carry the sparkle after their title in the revamped note. Outside the beta, they show **Plugin Generated** above the title instead.
+Commands your plugin [originates](/sdk/commands/#originate) go in their command type's own section, or in the first section the instance allows them in when their own isn't allowed. They carry the sparkle after their title in the revamped note. Outside the beta, they show **Plugin Generated** above the title instead.

@@ -64,8 +64,9 @@ The same pattern works with any command class — `PlanCommand(note_uuid=...)`, 
 `delete`, `commit`, `enter_in_error`, `review`, `send`, `delegate` and `sign` each depend on the
 command. The [command type table](/sdk/effects/#commands) lists the actions each command accepts —
 check it before relying on one. `upsert_metadata` works on any command, and `set_custom_html` works
-on any staged command except [ApproveRefill](#approverefill) and [DenyRefill](#denyrefill), including
-[custom commands](/sdk/commands-custom-command/#collapsible-content).
+on any staged command except [ApproveRefill](#approverefill) and [DenyRefill](#denyrefill).
+[Custom commands](/sdk/commands-custom-command/) are committed when originated, so it doesn't apply
+to them.
 
 To call these over HTTP rather than from a handler, see
 [`CommandAPI`](/sdk/handlers-simple-api-commands/#methods).
@@ -80,6 +81,8 @@ Returns an Effect that originates a new command in the note body.
 |---|---|---|---|---|
 | `commit` | `bool` | No | `False` | When `True`, the command is automatically committed after origination. This is a simpler alternative to returning separate `originate()` and `commit()` effects. **Note:** This only applies to command types that support the COMMIT action. Commands that do not support committing (Reason For Visit, Prescribe, Refill, Adjust Prescription, Refer, and Order commands) will ignore this parameter. [ApproveRefill](#approverefill) and [DenyRefill](#denyrefill) don't support `commit=True`. See the [command type table](/sdk/effects/#commands) for which commands support COMMIT. |
 | `line_number` | `int` | No | `-1` | The line number in the note where the command should be inserted. By default the command will insert at the bottom of the note. |
+
+An originated command goes in its command type's own note section, such as Plan for a [Plan command](#plan). An administrator can choose which note sections each command type can be added to. When those choices leave out the command type's own section, the command goes in the first allowed section in this order: Subjective, Objective, Assessment, Procedures, Plan, History, Internal. Commands from [Batch Originate Commands](/sdk/effect-batch-originate/) are placed the same way.
 
 **See also:** For efficiently inserting multiple commands at once, see [Batch Originate Commands](/sdk/effect-batch-originate/).
 
@@ -290,11 +293,22 @@ def compute():
 
 #### set_custom_html
 
-Returns an effect that sets or clears custom HTML content on a command. The HTML is stored on the command and rendered alongside it in the note. In the [revamped note](/product-updates/note-revamp/), the HTML shows only while the command is open, not in a collapsed command's summary.
+Returns an effect that sets or clears custom HTML content on a command. The HTML is stored on the command and rendered alongside it in the note. In the [revamped note](/product-updates/note-revamp/), a collapsed command shows the HTML on its own line below the command's summary, so the provider sees it without opening the command. An open command shows the HTML under its title.
 
 The `command_uuid` field must be set on the command object before calling `set_custom_html`. The command must be in a staged (not committed) state. Calling this method on a committed command raises a validation error.
 
 `set_custom_html` isn't available on [ApproveRefill](#approverefill) or [DenyRefill](#denyrefill) commands. Calling it on one raises a `ValueError`, because the provider sends the refill response from the command.
+
+While a revamped note is grouped into sections, its History section shows some commands as rows of a table instead of as cards. A row shows only the command's table columns, not its custom HTML. The HTML shows again when the provider views the whole note. These commands show as rows when their note section is History:
+
+- [AddCondition](#addcondition)
+- [MedicalHistory](#medicalhistory)
+- [Remove Past Medical History](#remove-past-medical-history)
+- [SurgicalHistory](#surgicalhistory)
+- [FamilyHistory](#familyhistory)
+- [Allergy](#allergy)
+- [RemoveAllergy](#removeallergy)
+- [MedicationStatement](#medicationstatement)
 
 | Parameter     | Type              | Description                                                      |
 |---------------|-------------------|------------------------------------------------------------------|
@@ -389,6 +403,8 @@ How a printed note orders its commands depends on the note's format. A note in t
 
 A note in the revamped format prints the sections it shows on screen, History, Exam, and Assessment & Plan, in the note's SOAP or APSO order. Within each section, commands print in the order the provider arranged them in the note. Each Assess command prints with the commands [linked to it](/sdk/data-assessment/#commands-linked-to-an-assessment) indented below it. The Internal section isn't printed, and free text prints under a Notes heading after the sections. Faxed notes and the patient's entire-record print use the same layout.
 
+In either layout, a command prints under the section it was added to, which can differ from its command type's own section when an administrator allows the command in other sections. A note in the older format is the exception: its commands print under their command type's section.
+
 To control the print layout yourself, build a plugin that adds an [action button](/sdk/handlers-action-buttons/) with a custom print template. The [patient-visit-summary](https://github.com/medical-software-foundation/canvas/tree/main/extensions/patient-visit-summary) extension does this: staff choose and reorder the sections of a note, preview the result, and print it or save it as a PDF.
 
 {% include alert.html type="info" content="The send action is the only command action available through the SDK, and only LabOrder, Prescribe, Refill and Adjust Prescription commands support it." %}
@@ -463,7 +479,7 @@ and whether it is surgical.
 | [MedicalHistory](#medicalhistory) | You are backfilling a condition the patient had in the past that is not active now. |
 | [AddCondition](#addcondition) | The condition was diagnosed previously and is still active, you are not assessing it, and the patient's chart doesn't have its code yet. For a code already on the chart, use Assess. |
 | [SurgicalHistory](#surgicalhistory) | You are recording a past surgical procedure. |
-| [Diagnose](#diagnose) | Still available for a new active condition you are assessing for the first time, but planned for retirement in a future release. Use Assess with `icd10_code` instead. |
+| [Diagnose](#diagnose) | Deprecated. Use Assess with `icd10_code` instead. Diagnose still records a new active condition you are assessing for the first time, until its retirement in a future release. |
 
 Each of these writes a [Condition](/sdk/data-condition/#condition) when it records a new one. They
 differ in what they set on it, which is what decides where it shows up and which commands can act
@@ -489,7 +505,7 @@ Four more commands act on a condition that is already on the chart.
 | Command | Use it when |
 |:--------|:------------|
 | [Assess](#assess) | You are recording an assessment against a condition on the chart, named by `condition_id` or `icd10_code`. Assessing a resolved condition makes it active again. |
-| [UpdateDiagnosis](#updatediagnosis) | The diagnosis was wrong or has been refined, and you want the new code to carry the original's history. |
+| [UpdateDiagnosis](#updatediagnosis) | The diagnosis was wrong or has been refined, and you want the new code to carry the original's history. If the patient already has the new code charted, that condition is assessed instead, so no duplicate is added. |
 | [Resolve Condition](#resolve-condition) | An active condition is no longer relevant to track. It must be committed, not entered in error, and not already resolved. |
 | [Remove Past Medical History](#remove-past-medical-history) | A past medical history entry does not belong on the chart at all. It must have no committed assessment against it. Resolve Condition will not take it, because the entry is already resolved. |
 
@@ -766,7 +782,8 @@ An encounter diagnosis is still one assessed condition, not a copy:
 A problem list item can have a domain, such as `sdoh`. An encounter diagnosis has none.
 
 - Clinicians choose the domain in the Assess command's **Category Domain** field, which is filled in from the condition and can be set only while **Show in problem list** is on.
-- `AssessCommand` has no parameter for the domain. Committing a plugin's Assess with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it.
+- Plugins set the domain with `category_domain`, a [`CategoryDomain`](#categorydomain) value. Send it with `show_in_problem_list` set to `True` or left unset, since an encounter diagnosis has no domain. Sending both `category_domain` and `show_in_problem_list=False` on the same command object raises a validation error when the effect is built.
+- If you leave `category_domain` unset or pass `None`, committing with `show_in_problem_list` set to `True` or unset keeps the condition's current domain, and committing with `False` removes it. `CategoryDomain` has no empty value, so a plugin can't remove a domain while the condition stays on the problem list.
 - Plugins can read the chosen domain as `category_domain` in the command's data: `sdoh`, `functional-status`, `disability-status`, `cognitive-status`, or an empty string for none.
 
 **Entering an Assess in error**
@@ -785,6 +802,7 @@ You can always enter a committed Assess in error, even when other assessments us
 | `icd10_code`                | _string_      | `true`, unless `condition_id` is set | ICD-10 code of the condition being assessed. Search with the [ICD-10 condition endpoint](/sdk/utils/#get-icdcondition--icd-10-conditions). Can't be combined with `condition_id`. |
 | `approximate_date_of_onset` | _[ApproximateDate](#approximatedate)_ | `false`  | The approximate date the condition began, or only its year or month. Committing the command saves it as the condition's onset date, replacing any date already recorded. If you leave it unset, the condition's onset date doesn't change. |
 | `show_in_problem_list`      | _boolean_     | `false`  | Whether committing the command puts the condition on the problem list (`True`) or records it as an encounter diagnosis for this visit only (`False`). If you leave it unset or pass `None`, an encounter diagnosis stays one, and any other condition goes on the problem list, including a health concern and a new condition. |
+| `category_domain`           | _[CategoryDomain](#categorydomain)_ | `false` | The domain of the problem list item, such as `CategoryDomain.SDOH`. Can't be combined with `show_in_problem_list=False`. If you leave it unset or pass `None`, the condition keeps its current domain, unless `show_in_problem_list` is `False`. |
 | `background`                | _string_      | `false`  | Background information about the diagnosis.                                |
 | `status`                    | _Status enum_ | `false`  | The current status of the diagnosis. Must be one of [`AssessCommand.Status`](#assess-status). |
 | `narrative`                 | _string_      | `false`  | The narrative for the current assessment (max 2048 characters; values exceeding the limit raise a validation error instead of being truncated). |
@@ -850,6 +868,19 @@ Canvas checks `icd10_code` against the ICD-10 terminology when it applies the ef
 `condition_id` must belong to the same patient as the note or command it is written to: the patient comes from `note_uuid` when you `originate` the command, and from the existing command when you `edit` one. A condition on another patient's chart — or an id that matches no condition at all — fails validation, and the command is neither created nor updated. This check is deferred when the target note (on `originate`) or command (on `edit`) is not yet persisted — for example, when a plugin creates the note and originates `AssessCommand`s against that same `note_uuid` in a single handler response. In that case the note's or command's patient cannot be resolved yet, so `condition_id` passes this validation. The patient-ownership check then runs later, once the command is applied and the note exists.
 
 Committing the command checks `condition_id` again. If the condition was entered in error after it was picked, or isn't on the patient's chart, the commit fails with the error `The condition picked in this Assess was entered in error or is not on this patient's chart. Pick the condition again.`
+
+Committing the command also checks the condition's ICD-10 codes against the note's date of service. An ICD-10 code is retired when the ICD-10 terminology stops using it, and Canvas records the last day each code is valid. A code can be assessed through that day. If one of the codes was retired before the date of service, the commit fails with an error that gives the last valid day and what to assess instead:
+
+- An `icd10_code` that matches no charted condition records no new condition. The commit fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.` Set `icd10_code` to the replacement code.
+- An active charted condition fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.` Recode it first with an [UpdateDiagnosis](#updatediagnosis) command, which Canvas shows as Change Diagnosis.
+- A charted condition that isn't active, such as a resolved one, fails with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Assess the code that replaced it instead, which adds it as a new condition.` UpdateDiagnosis recodes only active conditions, so set `icd10_code` to the replacement code instead.
+
+How the check applies:
+
+- The date of service is the note's date in the installation's time zone, the day the note and its claim show. An evening visit keeps its own date even when it's already the next day in UTC.
+- The check applies whether `condition_id` or `icd10_code` names the condition, and whether a clinician or a plugin commits the command.
+- When a condition has several ICD-10 codes, the earliest retirement date among them applies.
+- A [StructuredAssessment](#structuredassessment) commit runs the same check on the ICD-10 codes in its responses.
 
 ---
 
@@ -1015,7 +1046,7 @@ effects = [deny_refill.originate()]
 
 ### Diagnose
 
-{% include alert.html type="warning" content="Diagnose is planned for retirement in a future release, and <code>DiagnoseCommand</code> will be deprecated then. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> for new work: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
+{% include alert.html type="warning" content="<code>DiagnoseCommand</code> is deprecated, and the Diagnose command is planned for retirement in a future release. Use <a href='#assess'>AssessCommand</a> with <code>icd10_code</code> instead: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use <code>DiagnoseCommand</code> keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see <b>Recording Diagnose as Assess</b> below). See <a href='/product-updates/important-dates/'>Important Dates</a>." %}
 
 Records an active condition and assesses it for the first time. See
 [Recording a condition](#recording-a-condition) for how it compares to Assess, MedicalHistory and
@@ -1044,6 +1075,10 @@ or from a protocol card, as an Assess:
 Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadata()` on the
 `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands
 already in a note keep working when the setting is turned on or off.
+
+The setting also changes what clinicians see in a note. When Assess is turned on in the instance's
+command settings, Diagnose leaves the note's command menu, even if Diagnose is turned on there too.
+A saved automation that adds a Diagnose adds an Assess instead.
 
 **Command-specific parameters**:
 
@@ -1272,7 +1307,7 @@ hpi = HistoryOfPresentIllnessCommand(
 | `comment`               | _string_          | `false`  | Additional comments (max length: 1024 characters).                            |
 | `ordering_provider_key` | _string_          | `true`   | The [Staff](/sdk/data-staff/#staff) `id` of the provider ordering the imaging.                                |
 | `linked_items_urns`     | _list[string]_    | `false`  | List of URNs for items linked to the imaging order command. See [Linked item URNs](#linked-item-urns). |
-| `assessment_id`         | _string_          | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed. |
+| `assessment_id`         | _string_          | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another [Assess](#assess), removes only the codes the link added. |
 
 **Command-specific actions**:
 
@@ -1569,7 +1604,7 @@ Built-in validations ensure that:
 | `diagnosis_codes`       | _list[string]_ | `false`  | ICD-10 Diagnosis codes justifying the lab order. Search with the [ICD-10 condition endpoint](/sdk/utils/#get-icdcondition--icd-10-conditions).                                                                                                                 |
 | `fasting_required`      | _boolean_      | `false`  | Indicates if fasting is required for the tests.                                                                                                                  |
 | `comment`               | _string_       | `false`  | Additional comments related to the lab order (max length: 128 characters).                                                                                        |
-| `assessment_id`         | _string_       | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed. |
+| `assessment_id`         | _string_       | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another [Assess](#assess), removes only the codes the link added. |
 
 **Command-specific actions**:
 
@@ -1662,6 +1697,22 @@ lab_review = LabReviewCommand(
 Backfills a condition the patient had in the past that is not active now. See
 [Recording a condition](#recording-a-condition) for how it compares to Assess and AddCondition.
 
+MedicalHistory records a condition only when the patient's chart doesn't already have its ICD-10
+code. Codes match regardless of dots and case. For a code that's already on the chart:
+
+- If the condition is active, use [Resolve Condition](#resolve-condition) to move it to past
+  medical history.
+- If the condition is resolved, use [Assess](#assess) with `icd10_code`.
+
+A staged MedicalHistory with a charted code shows a message naming the command to use, and
+committing it records nothing. When a plugin commits one with `commit()`, the command stays staged
+and the plugin gets no error.
+
+The condition is recorded as a problem list item. Clinicians can also pick an optional
+**Category Domain**. `MedicalHistoryCommand` has no parameter for it, so a plugin's MedicalHistory
+records no domain. Plugins can read the choice as `category_domain` in the command's data: `sdoh`,
+`functional-status`, `disability-status`, `cognitive-status`, or an empty string for none.
+
 **Command-specific parameters**:
 
 | Name                     | Type      | Required to commit | Description                                                |
@@ -1696,6 +1747,8 @@ MedicalHistoryCommand(
     comments="Controlled with medication."
 )
 ```
+
+{% include alert.html type="info" content="Once another command, such as an Assess, has a committed assessment of the condition this command recorded, the command can no longer be entered in error. This holds for plugins as well as for the note: an <a href='#enter_in_error'><code>ENTER_IN_ERROR</code></a> effect against such a command is rejected with <em>Command could not be entered in error due to command-specific business logic</em>. It can be entered in error again once that assessment is entered in error." %}
 
 ---
 
@@ -1785,7 +1838,7 @@ Admins manage the formulary in the Django Admin UI under **DME Products**. In a 
 | `length_of_need`        | _string_                              | `false` | How long the patient needs the equipment, such as `"6 months"` or `"Lifetime"` (max length: 255 characters). Canvas prints this text on the order as written. |
 | `service_provider`      | _[ServiceProvider](#serviceprovider)_ | `false` | The supplier the order is sent to. Search with the [contacts endpoint](/sdk/utils/#searching-for-contacts-and-service-providers). |
 | `ordering_provider_key` | _string_                              | `true`  | The [Staff](/sdk/data-staff/#staff) `id` of the provider ordering the equipment. The staff member must be active and able to prescribe. |
-| `assessment_id`         | _string_                              | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed. |
+| `assessment_id`         | _string_                              | `false` | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another [Assess](#assess), removes only the codes the link added. |
 
 Setting both `dme_product_id` and `free_text_item`, a `quantity` below 1, or a `length_of_need` longer than 255 characters raises a validation error when you create the command object.
 
@@ -2074,10 +2127,30 @@ Writes a new prescription for a medication the patient is not already on, and ca
 - A pharmacy must be specified on the command before it can be sent.
 - The command must be committed/signed before it can be sent electronically.
 - The prescriber must have an SPI (Surescripts Prescriber Identifier) number on file, or the send is restricted with `eRx unavailable, prescriber missing SPI number`. SPI is a send requirement only: a prescriber without one can still review and sign the prescription.
-- For a controlled substance, the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
-- For a controlled substance (a medication with a DEA schedule), the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- For a controlled substance (a medication with a DEA schedule), the prescriber must be enrolled in EPCS, or the send is restricted with `eRx unavailable, prescriber not enrolled in EPCS`.
+- For a controlled substance, the patient's [sex at birth](/sdk/data-patient/#sexatbirth) must be male or female, or the send is restricted with `eRx unavailable, patient sex at birth must be male or female`.
+- `send()` from a plugin refuses a controlled substance with `Controlled substances can't be automatically sent.`, even when the prescriber and patient pass the two checks above. A prescriber sends those from the Canvas UI, where EPCS two-factor signing happens.
 
-These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well, and in the Canvas UI as well as through the SDK — in the UI a restricted prescription offers no send action at all.
+These validations apply to [Refill](#refill) and [AdjustPrescription](#adjustprescription) as well. All of them except the plugin refusal of controlled substances apply in the Canvas UI as well as through the SDK. In the UI, a restricted prescription offers no send action at all.
+
+<a id="resending-a-prescription"></a>
+**Resending a prescription that failed to send:** Call [`send()`](#send) again on a Prescribe, Refill, or AdjustPrescription command whose [prescription](/sdk/data-prescription/#prescription) has the `error` [status](/sdk/data-prescription/#prescriptionstatus). The resend works when the prescription failed for a reason a second attempt can fix. A plugin can use this to resend prescriptions that failed during a Surescripts or network outage. A resend is accepted after these failures, where Surescripts never accepted the prescription and nothing on it needs to change:
+
+- Surescripts returned error 600 or 602 when Canvas sent the prescription.
+- The e-prescribing gateway returned HTTP 503.
+- Canvas couldn't connect to the e-prescribing gateway.
+- Surescripts couldn't match Canvas's certificate to an account.
+
+Any other error makes the resend fail with a validation error, and the prescription keeps its `error` status. Some of those errors need a change to the prescription before it can go out. Others, such as a timeout or an error Surescripts reported after accepting the prescription, mean the pharmacy may already have it. A resend could then send the patient a duplicate.
+
+The electronic prescribing validations above still apply to a resend, so a plugin can't resend a controlled substance. When a resend succeeds, Canvas clears the prescription's `error_message`.
+
+**Sending a prescription twice:** A plugin that submits a prescription twice doesn't send it twice. Before sending, Canvas moves the prescription to the `pending` [status](/sdk/data-prescription/#prescriptionstatus), so only one of two overlapping sends goes out. A second `send()` fails in one of two ways:
+
+- When it overlaps the first send, it fails with the validation error `This prescription is already being sent.`
+- When it arrives after the prescription has left the `open` and `error` statuses, it fails with `Command cannot be sent.`
+
+Both apply to the first send of an open prescription as well as to a resend.
 
 **Overriding the prescriber address:** By default, the prescriber address transmitted on the prescription is derived from the prescriber's primary practice location. For workflows where a provider works across multiple offices — for example white bagging, where the medication ships to the office where the patient is being seen — pass a `practice_location_override` to [`send()`](#send) to use a specific practice location's address instead:
 
@@ -2106,7 +2179,7 @@ def compute():
 | `fdb_code`                  | _string_                      | `false`* | The [FDB code](/sdk/utils/#fdb_code) of the medication.             |
 | `compound_medication_id`    | _string_                      | `false`* | The id of an existing [CompoundMedication](/sdk/data-compound-medication/#compoundmedication) to prescribe.             |
 | `compound_medication_data`  | [`CompoundMedicationData`](#prescribe-compoundmedicationdata)      | `false`* | Data for creating a new compound medication inline.                 |
-| `icd10_codes`               | _list[string]_                | `false`  | List of ICD-10 codes (maximum 2) associated with the prescription. Must be active [Conditions](/sdk/data-condition/#condition) on the patient's chart, including encounter diagnoses kept off the problem list.  |
+| `icd10_codes`               | _list[string]_                | `false`  | List of ICD-10 codes (maximum 2) associated with the prescription, with or without the dot. A code that one of the patient's active [Conditions](/sdk/data-condition/#condition) has, including an encounter diagnosis kept off the problem list, names that condition. When the prescription is committed, any other valid ICD-10 code names the patient's most recently charted condition with that code and makes it active again if it's resolved. If the patient has no charted condition with that code, the commit records the code on the chart as a new active encounter diagnosis, kept off the problem list. A code that isn't a valid ICD-10 code is left out.  |
 | `sig`                       | _string_                      | `true`   | Administration instructions/details of the medication. Up to 1000 characters — see [Limits](#prescribe-limits). |
 | `days_supply`               | _integer_                     | `false`  | Number of days the prescription is intended to cover.               |
 | `quantity_to_dispense`      | _Decimal \| float \| integer_ | `true`   | The amount of medication to dispense. Must be greater than zero — see [Limits](#prescribe-limits). |
@@ -2117,7 +2190,7 @@ def compute():
 | `prescriber_id`             | _string_                      | `true`   | The [Staff](/sdk/data-staff/#staff) id of the prescriber.                                          |
 | `supervising_provider_id`   | _string_                      | `false`   | The [Staff](/sdk/data-staff/#staff) id of the supervising provider of the prescriber.               |
 | `note_to_pharmacist`        | _string_                      | `false`  | Additional notes or instructions for the pharmacist. Up to 210 characters — see [Limits](#prescribe-limits). |
-| `assessment_id`             | _string_                      | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition to `icd10_codes` unless it's already listed. A prescription holds at most two codes, so a link that would add a third is rejected. |
+| `assessment_id`             | _string_                      | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition to `icd10_codes` unless `icd10_codes` already holds its ICD-10 code, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another [Assess](#assess), removes only the condition the link added. A prescription holds at most two codes, so a link that would add a third is rejected. When a link moves to another Assess, the condition the earlier link added doesn't count toward that limit. |
 
 *Must provide exactly one of: fdb_code, compound_medication_id, or compound_medication_data
 
@@ -2673,7 +2746,7 @@ unstructured_rfv = ReasonForVisitCommand(
 | `include_visit_note`  | _boolean_               | `false`  | Flag indicating whether the visit note should be included in the referral.                   |
 | `comment`             | _string_                | `false`  | An optional comment providing further details about the referral.                            |
 | `linked_items_urns`   | _list[string]_          | `false`  | List of URNs for items linked to the referral command. See [Linked item URNs](#linked-item-urns). |
-| `assessment_id`       | _string_                | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed. |
+| `assessment_id`       | _string_                | `false`  | The id (a UUID) of the [Assessment](/sdk/data-assessment/#assessment) that an Assess command in the same note records as its [anchor object](/sdk/data-command/#the-anchor-object). Any other id is rejected on `originate` and `edit`, including an id from another note, the Assessment a Diagnose command creates, and the Assessment of an Assess command entered in error. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). Linking also adds the assessed condition's ICD-10 codes to `diagnosis_codes` unless they're already listed, with or without the dot (`M10.9` or `M109`). Clearing the link, or moving it to another [Assess](#assess), removes only the codes the link added. |
 
 **Command-specific actions**:
 
@@ -2855,6 +2928,10 @@ RefillCommand(
 | `allergy_id` | _string_ | `true`   | The id of the [AllergyIntolerance](/sdk/data-allergy-intolerance/#allergyintolerance) to remove. Must be an allergy already recorded on that patient's chart.        |
 | `narrative`  | _string_ | `false`  | Additional context or narrative for the removal (max length: 512 characters). |
 
+Committing this command takes the allergy off the patient's chart. Each removal is recorded as a [RemoveAllergyEvent](/sdk/data-remove-allergy-event/#removeallergyevent). The commit checks `allergy_id` again. If the allergy was removed in another note or entered in error after it was picked, the commit fails. The error is `Select one of this patient's active allergies to remove.`, and the command stays uncommitted.
+
+Entering this command in error puts the allergy back on the patient's chart, unless another committed Remove Allergy of the same allergy still stands.
+
 **Example**:
 
 ```python
@@ -3035,6 +3112,15 @@ stop_medication = StopMedicationCommand(
 | `answers`          | _list of [Answer](#questionnaire-answer)_ | `false`  | The responses to record, one per question. Defaults to an empty list. |
 | `assessment_id`    | _string_ | `false`  | The id (a UUID) of an [Assessment](/sdk/data-assessment/#assessment) made in the same note as this command. A cross-note reference or an unknown id is rejected on `originate` and `edit`. The link clears automatically if that Assessment is deleted or entered in error, or if [a move puts the two in different notes](/sdk/data-assessment/#commands-linked-to-an-assessment). The command stays in the note's Assessment section. A Structured Assessment that a user adds from the note starts with no questionnaire picked, and you can still set `assessment_id` on it with `edit()`, for example in a `STRUCTURED_ASSESSMENT_COMMAND__POST_ORIGINATE` handler. When the questionnaire carries responses forward, the link given at `originate` is kept, and a link from an earlier note isn't carried into the new command. |
 
+**Validation**:
+
+For each ICD-10 code in the responses, committing the command assesses the patient's active condition already charted with that code, or records a new condition when there is none. Codes match regardless of dots and case, so a response coded `J449` assesses a charted `J44.9` condition.
+
+Before it records anything, the commit checks these ICD-10 codes against the note's date of service, as an [Assess](#assess) commit does:
+
+- A response code retired before the date of service fails with `This ICD-10 code was valid through <MM/DD/YYYY>. Use the code that replaced it instead.`, even when the patient has a charted condition with that code. Answer with the replacement code.
+- A charted condition the commit reuses fails when one of its other codes was retired before the date of service, with `This condition's ICD-10 code was valid through <MM/DD/YYYY>. Use Change Diagnosis to recode it before assessing it.`
+
 **Note:** The StructuredAssessmentCommand is a subclass of the QuestionnaireCommand, so it supports all the questionnaire features. That includes recording responses either with the `answers` parameter or with the `questions` property and `add_response()` — see [Recording responses](#questionnaire).
 
 **Example**:
@@ -3163,14 +3249,84 @@ uncategorized_review = UncategorizedDocumentReviewCommand(
 
 ### UpdateDiagnosis
 
-Replaces an existing diagnosis with a different code, carrying the original's history onto the new condition. See [Updating or removing a condition](#updating-or-removing-a-condition) for how it compares to the other condition commands.
+Replaces an existing diagnosis with a different code. Committing the command resolves the original condition with the rationale "Change of diagnosis". What happens to the new code depends on whether the patient already has it charted:
+
+- If the patient has no charted condition with `new_condition_code`, committing records a new condition that carries the original's history. The new condition takes the original's categories, so an encounter diagnosis stays an encounter diagnosis and a health concern stays a health concern.
+- If the patient already has a charted condition with that code, committing assesses that condition instead of recording a duplicate, the way [Assess](#assess) with `icd10_code` does. This works the same for a plugin's `UpdateDiagnosisCommand` and for a clinician's Change Diagnosis in the note. Codes match regardless of dots and case, and an active condition is preferred over a resolved one. The `background` and `narrative` go on the new assessment, and a resolved condition becomes active again.
+
+When the new code is one the patient already has, the command can also set the fields of an Assess:
+
+- `approximate_date_of_onset`
+- `show_in_problem_list`
+- `category_domain`
+- `status`
+
+Committing applies them to the charted condition as an [Assess](#assess) commit does:
+
+- If you leave `approximate_date_of_onset`, `show_in_problem_list`, or `category_domain` unset, the charted condition keeps its onset date, problem list status, or domain. Passing `None` for `show_in_problem_list` or `category_domain` also keeps the charted value.
+- Committing with `show_in_problem_list=False` removes the domain, as on Assess. [`CategoryDomain`](#categorydomain) has no empty value, so a plugin can set a domain but can't remove one while the condition stays on the problem list.
+- If you leave `status` unset, the assessment has no status.
+- `category_domain` can't be combined with `show_in_problem_list=False`. The SDK raises a validation error when the effect is built only if both are set on the same command object. It doesn't see the values an earlier originate or edit stored. An edit that sends only `category_domain` to a command whose stored `show_in_problem_list` is `False` raises no error. Committing that command is refused: it stays staged, and nothing is written to the chart.
+
+Send the four fields only when `new_condition_code` is already on the chart, since the card shows them only for a charted condition. If any of them comes with a code that isn't on the chart, the SDK raises a validation error when the effect is built. Your handler gets the error, and nothing is sent. The SDK looks for the code the way Canvas does when it picks the condition. It searches the patient's committed conditions that aren't entered in error, deleted, or surgical, and ignores dots, spaces, and case. An edit that sends only the fields is checked against the code the command already holds.
+
+The SDK skips this check when it can't tell yet whose chart the command writes to. That happens when an earlier effect in the same handler creates the note. Canvas still refuses the effect, but only after the handler returns, so the handler sees no error:
+
+- A refused originate adds no command to the note. To confirm an originate worked, check the note for the command.
+- A refused edit leaves the command's fields unchanged.
+- The refusal appears only in Canvas's server logs, as for any refused effect.
+
+So when the handler creates the note, confirm that `new_condition_code` is on the patient's chart before you send the four fields. For example, check the patient's [Condition](/sdk/data-condition/#condition) records for a committed condition with that code.
+
+Some edits change `new_condition_code` from a charted code to one that isn't on the chart and send none of the four fields. Such an edit clears any fields the command held. The new condition takes the original's categories.
+
+Clinicians set the same fields on the Change Diagnosis card. The card shows them when the new diagnosis is a condition already on the chart. That holds whether a clinician picks the condition or a plugin's command names its code. When a clinician picks the condition, the onset date, the box, and the domain are filled in from it. Committing assesses that condition, even if another condition on the chart has the same code. Plugins can read what was entered in the command's data as `approximate_date_of_onset`, `status`, `show_in_problem_list`, and `category_domain`.
+
+**Finding the condition and assessment a commit landed on**
+
+After the command is committed, read [`assessed_condition`](/sdk/data-command/#update-diagnosis-results) and [`assessment`](/sdk/data-command/#update-diagnosis-results) on its [Command](/sdk/data-command/#command) record. They work on either path:
+
+- `assessed_condition` is the [Condition](/sdk/data-condition/#condition) the commit assessed: the charted condition when the new code was already on the chart, or the new condition the commit recorded.
+- `assessment` is the [Assessment](/sdk/data-assessment/#assessment) the commit recorded on that condition, which holds the `background`, `narrative`, and `status`.
+
+Both stay available after the command is entered in error, and the assessment then has `entered_in_error` set. When the commit assesses a charted condition, the command records no condition of its own, so its [`anchor_object`](/sdk/data-command/#the-anchor-object) raises `Condition.DoesNotExist`. Read `assessed_condition` instead.
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.v1.data import Command
+
+
+class ChangedDiagnosisHandler(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.UPDATE_DIAGNOSIS_COMMAND__POST_COMMIT)
+
+    def compute(self) -> list[Effect]:
+        command = Command.objects.get(id=self.target)
+        # The charted condition if the new code was already on the chart, else the new one.
+        condition = command.assessed_condition
+        assessment = command.assessment
+        return []
+```
+
+Entering the command in error makes the original condition active again, unless it was resolved again after the change. If the command assessed a charted condition, entering it in error also withdraws that assessment and puts that condition back as it was:
+
+- The commit's onset date and categories are undone.
+- A condition the commit made active is resolved again.
+- If another assessment has been committed against the condition since, its onset date, categories, and status stay as they are. Any of them changed another way since the commit also stays.
+
+[Updating or removing a condition](#updating-or-removing-a-condition) compares UpdateDiagnosis with the other condition commands.
 
 **Command-specific parameters**:
 
 | Name                 | Type     | Required to commit | Description                                                       |
 |----------------------|----------|----------|-------------------------------------------------------------------|
-| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. |
+| `condition_code`     | _string_ | `true`   | The ICD-10 code of the existing diagnosis to update. Must match an active [Condition](/sdk/data-condition/#condition) on that patient's chart, including encounter diagnoses recorded with Assess's `show_in_problem_list=False`. Codes match regardless of dots and case, so `E11.9`, `e11.9`, and `E119` name the same condition. |
 | `new_condition_code` | _string_ | `true`   | The new ICD-10 code to replace the existing diagnosis, looked up via [`GET /icd/condition/`](/sdk/utils/#get-icdcondition--icd-10-conditions).  |
+| `approximate_date_of_onset` | _[ApproximateDate](#approximatedate)_ | `false` | The approximate date the condition began. Send only when `new_condition_code` is already on the chart. If you leave it unset, the charted condition's onset date doesn't change. |
+| `show_in_problem_list` | _boolean_ | `false` | Whether the charted condition goes on the problem list (`True`) or becomes an encounter diagnosis for this visit only (`False`), as on [Assess](#assess). Send only when `new_condition_code` is already on the chart. If you leave it unset or pass `None`, the charted condition's problem list status doesn't change. |
+| `category_domain` | _[CategoryDomain](#categorydomain)_ | `false` | The domain of the problem list item. Send only when `new_condition_code` is already on the chart. Can't be combined with `show_in_problem_list=False`. If you leave it unset or pass `None`, the charted condition keeps its domain, unless `show_in_problem_list` is `False`, which removes it. |
+| `status` | _Status enum_ | `false` | The current status of the condition. Must be one of [`UpdateDiagnosisCommand.Status`](#assess-status), which is the same enum as `AssessCommand.Status`. Send only when `new_condition_code` is already on the chart. |
 | `background`         | _string_ | `false`  | Background information or notes related to the updated diagnosis (max length: 2048 characters). |
 | `narrative`          | _string_ | `false`  | A narrative or explanation about the update (max length: 2048 characters). |
 
@@ -3186,6 +3342,24 @@ UpdateDiagnosisCommand(
     new_condition_code="E109",
     background="Patient previously diagnosed with diabetes type 2; now updated to diabetes type 1.",
     narrative="Updating condition based on recent clinical findings."
+)
+```
+
+Change to a code the patient already has, and set the Assess fields on that condition:
+
+```python
+from canvas_sdk.commands import UpdateDiagnosisCommand
+from canvas_sdk.commands.constants import CategoryDomain
+
+UpdateDiagnosisCommand(
+    note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
+    condition_code="Z5986",
+    new_condition_code="Z5900",
+    approximate_date_of_onset="09/2026",
+    show_in_problem_list=True,
+    category_domain=CategoryDomain.SDOH,
+    status=UpdateDiagnosisCommand.Status.STABLE,
+    narrative="Patient is now without stable housing."
 )
 ```
 
@@ -3455,7 +3629,7 @@ Canvas records the value the way the chart's own approximate-date field does: th
 | `"6/2025"`     | 6/2025             | 2025-06-01    |
 | `"2026-09-14"` or `date(2026, 9, 14)` | 2026-09-14 | 2026-09-14 |
 
-The commands with `ApproximateDate` parameters are [AddCondition](#addcondition), [Allergy](#allergy), [Assess](#assess), [Diagnose](#diagnose), [FollowUp](#followup), [ImmunizationStatement](#immunizationstatement), [MedicalHistory](#medicalhistory), and [SurgicalHistory](#surgicalhistory). Other date parameters, such as those on Goal, Task, and Immunize, take a full `date`. To annotate your own values with this type, import it from `canvas_sdk.commands.constants`.
+The commands with `ApproximateDate` parameters are [AddCondition](#addcondition), [Allergy](#allergy), [Assess](#assess), [Diagnose](#diagnose), [FollowUp](#followup), [ImmunizationStatement](#immunizationstatement), [MedicalHistory](#medicalhistory), [SurgicalHistory](#surgicalhistory), and [UpdateDiagnosis](#updatediagnosis). Other date parameters, such as those on Goal, Task, and Immunize, take a full `date`. To annotate your own values with this type, import it from `canvas_sdk.commands.constants`.
 
 **Usage Example**:
 
@@ -3478,6 +3652,31 @@ medical_history = MedicalHistoryCommand(
 )
 ```
 
+### CategoryDomain
+
+`CategoryDomain` is the domain a condition on the problem list belongs to. The [Assess](#assess) and [UpdateDiagnosis](#updatediagnosis) commands take it as `category_domain`. Each value is a US Core condition category, which the [FHIR Condition](/api/condition/) resource returns in `category`.
+
+| `CategoryDomain`    | Value                 |
+|:--------------------|:----------------------|
+| `SDOH`              | `"sdoh"`              |
+| `FUNCTIONAL_STATUS` | `"functional-status"` |
+| `DISABILITY_STATUS` | `"disability-status"` |
+| `COGNITIVE_STATUS`  | `"cognitive-status"`  |
+
+**Usage Example**:
+
+```python
+from canvas_sdk.commands import AssessCommand
+from canvas_sdk.commands.constants import CategoryDomain
+
+assess = AssessCommand(
+    note_uuid="8f4b1e2c-9a3d-4c7e-b1f6-2d5a8c0e3b47",
+    icd10_code="Z5900",
+    show_in_problem_list=True,
+    category_domain=CategoryDomain.SDOH
+)
+```
+
 ### ClinicalQuantity
 
 `ClinicalQuantity` represents detailed information about the form or unit of medication, particularly for prescription-related commands.
@@ -3489,6 +3688,12 @@ medical_history = MedicalHistoryCommand(
 | `description`                   | _string_ | `false`  | The clinical quantity description to dispense (e.g. `"0.5 mL vial"`). Use this field to narrow the selection to the correct clinical quantity when multiple options are available for the same NDC and qualifier code. If omitted, the first available clinical quantity is used. |
 
 These values come from the `clinical_quantities` array returned by the [medication search](/sdk/utils/#searching-for-medications): `representative_ndc` ← `representative_ndc`, `ncpdp_quantity_qualifier_code` ← `erx_ncpdp_script_quantity_qualifier_code`, and `description` ← `clinical_quantity_description`.
+
+On a Prescribe, Refill, or AdjustPrescription command, Canvas uses the first of these dosage forms of the medication that applies:
+
+- The form whose NDC and qualifier code both match. A Refill can send the NDC that the medication search lists today, even when the patient's record holds that form under an older NDC.
+- The one form with the same qualifier code, and the same `description` when you send one.
+- The medication's only form, even when its qualifier code differs from the one you sent.
 
 **Usage Example**:
 

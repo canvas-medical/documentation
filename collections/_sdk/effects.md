@@ -403,6 +403,17 @@ Check out the [Message Effects](/sdk/effect-messages/) documentation.
 | [ASSIGN_MESSAGE_TEAM](/sdk/effect-messages/#assigning-a-message-to-a-team) | Assign a message to a team, change its team, or unassign it. |
 
 
+### Patient Messages
+
+Check out the [Send Patient Messages](/sdk/effect-patient-messages/) documentation.
+
+| Effect | Description |
+|---|---|
+| [SEND_PATIENT_TEXT](/sdk/effect-patient-messages/#sendpatienttext) | Text a patient through Canvas. |
+| [SEND_PATIENT_EMAIL](/sdk/effect-patient-messages/#sendpatientemail) | Email a patient through Canvas. |
+| [SEND_PATIENT_NOTIFICATION](/sdk/effect-patient-messages/#sendpatientnotification) | Text, email, or both, on each channel the patient can receive. |
+
+
 ### Observations
 
 Check out the [Observation Effects](/sdk/effect-observation/) documentation.
