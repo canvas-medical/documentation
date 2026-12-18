@@ -80,6 +80,7 @@ Canvas runs only the handlers and applications the manifest lists. A handler cla
 | `catalog` | object | No | The plugin's listing in the Canvas Platform plugin catalog. See [Catalog](#catalog). |
 | `dependencies` | array | No, except in a bundle | Other plugins Canvas Platform installs with this one, each pinned to an exact version or a compatible release. See [Dependencies and bundles](#dependencies-and-bundles). |
 | `bundle` | boolean | No | `true` for a plugin made only of its `dependencies` and its catalog listing. Defaults to `false`. See [Dependencies and bundles](#dependencies-and-bundles). |
+| `studio` | object | No | The Canvas Studio project types the plugin may have, and the one it has now. See [Studio](#studio). |
 | `references` | array of strings | No | Links to related documentation or resources. |
 | `diagram` | string or boolean | No | Path to an architecture or workflow diagram, or `false`. |
 
@@ -490,6 +491,38 @@ A bundle lists several plugins that Canvas Platform deploys together under one c
 ```
 
 Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` can't install one.
+
+## Studio
+
+`studio` records which kinds of Canvas Studio project the plugin may have, and which kind it has now. Studio has two project types:
+
+- `configure_and_install`: a Configure and Install project, which sets up the plugin and installs it on your organization's instances.
+- `build`: a Build project, which runs through discovery, initial build, iteration, final review, and publishing, so Studio users can change the plugin's code.
+
+```json
+{
+  "studio": {
+    "eligible": {"configure_and_install": true, "build": true},
+    "current": "configure_and_install"
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `eligible` | object | Yes | A boolean for each project type, `configure_and_install` and `build`, both required. `true` means the plugin may have that type of project. |
+| `current` | string | Yes | The project type the plugin has now: `configure_and_install` or `build`. Its entry in `eligible` must be `true`. |
+
+`canvas validate` and Canvas Platform apply the same rules to the block. It fails validation when it:
+
+- Leaves out `eligible` or `current`.
+- Has a key other than `eligible` and `current`, or `eligible` has a key other than the two project types.
+- Gives a value in `eligible` that isn't a boolean.
+- Names a project type in `current` that isn't `configure_and_install` or `build`, or whose entry in `eligible` is `false`.
+
+The block is optional. A manifest without it validates.
+
+`canvas` 1.37.0 and earlier fail validation on any manifest that carries `studio`, because they don't recognize the key. Upgrade the CLI before you validate or deploy a plugin whose manifest has the block.
 
 ## Tags
 
