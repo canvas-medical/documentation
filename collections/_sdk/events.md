@@ -2815,7 +2815,7 @@ The following events fire when a prescription's status changes during the e-pres
 These events don't form one sequence that every prescription passes through. Which ones fire depends on how the prescription is sent:
 
 - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`.
-  - An error that arrives before the pharmacy accepts the prescription moves it to error. If the pharmacy accepts it later, it moves to ultimately accepted and `PRESCRIPTION_ACCEPTED` fires.
+  - An error that arrives before the pharmacy accepts the prescription moves it to error. If the pharmacy accepts it later, it moves to ultimately accepted, Canvas clears its [`error_message`](/sdk/data-prescription/#prescription), and `PRESCRIPTION_ACCEPTED` fires.
   - An error that arrives after the pharmacy accepts the prescription doesn't change its status, so `PRESCRIPTION_ERRORED` doesn't fire. These errors come from Surescripts' delivery bookkeeping, such as a pharmacy refusing a second copy of a prescription it already has.
 - `PRESCRIPTION_RECEIVED`, `PRESCRIPTION_SIGNED`, `PRESCRIPTION_INQUEUE`, `PRESCRIPTION_TRANSMITTED`, and `PRESCRIPTION_DELIVERED` fire only for controlled-substance prescriptions, which Canvas sends through DrFirst for electronic prescribing of controlled substances (EPCS). Each time Canvas updates one of these prescriptions from DrFirst, it records only the most recent status DrFirst reports, so a prescription can skip some of these events. Don't rely on them arriving in a fixed order.
 
