@@ -27238,7 +27238,7 @@ To find the roles that assign a given auth group, start from the AuthGroup:
 ###  Staff 
 Field Name | Type | Description  
 ---|---|---  
-id | UUID |   
+id | UUID | A 32-character dashless UUID. It's the same value as the `id` of the staff member's FHIR [Practitioner](/api/practitioner/) resource.  
 dbid | Integer |   
 created | DateTime |   
 modified | DateTime |   
