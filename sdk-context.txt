@@ -3115,7 +3115,13 @@ No. A plugin in a monorepo deploys from where it is with `canvas deploy --snapsh
 ###  Do we need to re-enter our plugins' variables and secrets? 
 No. Your plugins' variables and secrets carry over as they are.
 ###  Does anything change for our custom data? 
-No. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+Your data doesn't. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+The manifest of a plugin that uses custom data needs one change before its first `canvas deploy`. Canvas Platform supplies `namespace_read_access_key` and `namespace_read_write_access_key`, and refuses a push whose manifest declares them. For each such plugin:
+  1. Remove `namespace_read_access_key` and `namespace_read_write_access_key` from the manifest's `variables` and `secrets` lists.
+  2. Keep the `custom_data` block as it is.
+  3. Commit the change.
+  4. Run `canvas deploy`, adding `--snapshot` for a plugin in a monorepo.
+See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 ###  How much work is this for our team? 
 Your Organization admin sets up access and roles in Canvas Platform. Each developer runs `canvas login` once per machine and uses `canvas deploy` where they used `canvas install`. Each pipeline gets a service account token and the same command change. Canvas handles every other part of the upgrade.
 ###  Will our plugins stop running or be degraded during the system upgrade? 
@@ -5232,7 +5238,7 @@ Field | Type | Required | Description
 `content`, `effects`, and `views` are accepted for compatibility and have no effect. `canvas init` adds them as empty lists, and you can remove them.
 ##  Variables 
 `variables` declares the configuration values and secrets a plugin reads from `self.secrets` at runtime. Values are set per instance with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set). See [Managing Variables](/sdk/secrets/).
-`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a custom data namespace, and refuses a manifest that declares them.
+`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a custom data namespace. It refuses a manifest that declares either key in `variables` or in the deprecated `secrets` list.
 Field | Type | Required | Description  
 ---|---|---|---  
 `name` | string | Yes | The key the value is read under in `self.secrets`.  
@@ -11520,7 +11526,7 @@ AttributeHub tables live inside your plugin's custom data namespace, so a plugin
     ```
 Use `read_write` to create hubs or set attributes. `read` is enough to query hubs in a namespace that another plugin already owns.
 A plugin that creates its own namespace needs no access key. Canvas generates `namespace_read_access_key` and `namespace_read_write_access_key` when the first `read_write` plugin initializes the namespace, and stores both on that plugin so you can retrieve them from the Admin UI.
-A plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) that joins a namespace another plugin owns declares only its `custom_data` block. Canvas Platform supplies the access key once the organization that runs the instance consents, and refuses a manifest that declares `namespace_read_access_key` or `namespace_read_write_access_key` in `variables`. See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
+A plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) that joins a namespace another plugin owns declares only its `custom_data` block. Canvas Platform supplies the access key once the organization that runs the instance consents, and refuses a manifest that declares `namespace_read_access_key` or `namespace_read_write_access_key` in `variables` or `secrets`. See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 A plugin installed with the deprecated `canvas install` that joins a namespace another plugin owns declares the matching key as a variable, so that an operator can set the value at install time:
     ```json
     "variables": [
@@ -13062,7 +13068,9 @@ For a full overview of how namespaces are created, managed, and cleaned up durin
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform holds each namespace's access keys and sends them to every plugin entitled to them, so no key is copied between plugins:
   - The first plugin that declares `"access": "read_write"` for a namespace on an instance creates it there and owns it.
   - Another plugin that declares the same namespace, to read or to write, needs consent from the organization that runs the instance. `canvas deploy` shows each consent request and asks you to answer it; the deployment starts once every request is approved, and an approval stands for later deploys to that instance.
-  - Leave `namespace_read_access_key` and `namespace_read_write_access_key` out of the manifest's `variables`. Canvas Platform supplies them, refuses a manifest that declares them, and refuses `canvas config set` for them.
+  - Leave `namespace_read_access_key` and `namespace_read_write_access_key` out of the manifest's `variables` and out of its deprecated `secrets` list. Canvas Platform supplies both keys and refuses `canvas config set` for them. 
+    - Canvas Platform refuses a push whose manifest declares either key in either list, with a reason such as `namespace_read_write_access_key is set by Canvas for custom data and cannot be declared.`
+    - To fix it, remove the key from `variables` and `secrets`, keep the `custom_data` block, commit the change, and run `canvas deploy` again.
   - A namespace that already exists on an instance, created by a plugin installed with `canvas install`, keeps its data and its keys. Canvas records those keys with Canvas Platform when it upgrades your organization's plugins; see [Upgrading to Canvas Platform](/guides/upgrading-to-canvas-platform/).
 ###  Access keys for plugins installed with `canvas install` (deprecated) 
 > **Warning:** `canvas install` is deprecated, and support ends on December 14, 2026. The rest of this section describes how plugins installed straight onto an instance share a namespace. Plugins deployed with `canvas deploy` share a namespace as described in Custom data on Canvas Platform. 
