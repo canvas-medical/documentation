@@ -522,7 +522,7 @@ Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` ca
 
 The block is optional. A manifest without it validates.
 
-`canvas` 1.36.1 and earlier fail validation on any manifest that carries `studio`, because they don't recognize the key. Upgrade the CLI before you validate or deploy a plugin whose manifest has the block.
+`canvas` 1.37.0 and earlier fail validation on any manifest that carries `studio`, because they don't recognize the key. Upgrade the CLI before you validate or deploy a plugin whose manifest has the block.
 
 ## Tags
 
