@@ -23,7 +23,8 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 - A command is edged in the color of the section it was added to, and prints under that section.
 
 **Commands nested under their Assessment:** Plan and Procedure commands, along with Prescribe, Refill, Adjust Prescription, Change Medication, Lab Order, Imaging Order, Order DME, Refer, Educational Material and Structured Assessment, appear nested under the Assess Condition command they are linked to.
-- Drag a command onto an Assessment to link it, or drag it out to unlink it.
+- Drag a command that hasn't been committed onto an Assessment to link it, or drag it out to unlink it.
+- A committed command can't be linked or unlinked. Dropped onto an Assessment, it moves to that spot without nesting. Nested under one, it stays there, though it can still be reordered among the other commands nested under it.
 - Linking a prescription or order adds the assessed condition to its Indications.
 - Entering an Assess Condition command in error moves a Structured Assessment linked to it back to the top level.
 - Changes show up live for everyone who has the note open.
