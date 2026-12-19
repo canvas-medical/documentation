@@ -97,6 +97,14 @@ Under the built-in Stripe processor, Canvas looks the card up scoped to `patient
 
 A [custom payment processor](/sdk/handlers-payment-processors/) keeps its own cards, which Canvas cannot see, so it passes `payment_card_id` through without checking it. On a custom processor, confirming that a card reference belongs to the patient being charged is the processor's responsibility.
 
+### When the card is charged
+
+Canvas charges the card only once the database transaction that sent your handler's event commits. The payment Canvas records then always matches a change that was saved.
+
+- When the event was sent outside a transaction, Canvas charges the card as soon as it handles the effect.
+- When the event was sent inside a transaction, Canvas charges the card after that transaction commits. [Pre-command events](/sdk/events/#transaction-behavior) such as `PRE_COMMAND_COMMIT` run inside the command's transaction.
+- When that transaction rolls back, Canvas doesn't charge the card and doesn't emit a [`REVENUE__STORED_CARD__CHARGE_RESPONSE`](/sdk/events/#stored-card-charge-events) event.
+
 ## Idempotency
 
 Every charge requires an `idempotency_key`. Pass either a `UUID` object or its string form, dashed or not; a string that does not parse as a UUID is rejected.
