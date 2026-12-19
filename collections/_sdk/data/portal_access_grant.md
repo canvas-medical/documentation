@@ -132,6 +132,23 @@ class FlaggedAccessHandler(BaseHandler):
         return []
 ```
 
+## Access that ends when the patient comes of age
+
+Canvas can end the family portal access that was given while a patient was a minor once the patient comes of age. Canvas Support turns this on for an instance by setting [`FAMILY_PORTAL_ADULT_AGE`](/guides/choosing-your-patient-experience/#family-portal-access) to the adult age, such as `18`. It's off until that age is set.
+
+Each night, Canvas revokes each grant that was given before the patient's birthday at that age. Canvas Bot is the grant's `revoked_by`, and its `revoke_reason` is "The patient turned 18, and this access was given while they were a minor.", with the instance's age. Canvas leaves these grants in place:
+
+- Grants that staff marked **Continues after the patient comes of age** in the patient's **Profile → Portal**, such as a legal guardian's
+- Grants given on or after the patient's birthday at that age
+- Flagged grants
+- Grants on the charts of deceased or inactive patients
+
+When a patient's access ends, Canvas opens one [task](/sdk/data-task/) on their chart that names the family members whose access ended. Its `tag` is `portal-access-adulthood`.
+
+Access ends only for patients who come of age on or after the first night the age is set. A patient who was already that age keeps their access. Canvas opens one task on their chart for staff to review it, due in 30 days. Its `tag` is `portal-access-adulthood-review`. Each patient gets one review task, even after staff complete it. After the age is changed, patients already at the new age get a review task the same way.
+
+Canvas Bot is the creator of both tasks, and Canvas assigns them the way it assigns a [flagged grant's task](#responding-to-a-flagged-grant). To act on them, respond to [`TASK_CREATED`](/sdk/events/#tasks) and check the task's `tag`, as the flagged grant handler does.
+
 ## Attributes
 
 ### PortalAccessGrant
@@ -158,7 +175,7 @@ class FlaggedAccessHandler(BaseHandler):
 | granted_at           | DateTime                                                          | When the grant was given                                                            |
 | notified_at          | DateTime                                                          | When the login was notified of the grant                                            |
 | revoked_at           | DateTime                                                          | When the grant was revoked                                                          |
-| revoked_by           | [Staff](/sdk/data-staff/#staff)                                   | The staff member who revoked the grant                                              |
+| revoked_by           | [Staff](/sdk/data-staff/#staff)                                   | The staff member who revoked the grant. Canvas Bot when the access [ended because the patient came of age](#access-that-ends-when-the-patient-comes-of-age) |
 | revoke_reason        | String                                                            | The reason given for revoking the grant                                             |
 
 <br/>

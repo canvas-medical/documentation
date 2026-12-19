@@ -103,6 +103,7 @@ Each page is toggled with a **Constance** setting, managed by Canvas Support —
 | `PATIENT_APP_BANNER` | Banner text on the portal login page | `""` |
 | `PATIENT_PORTAL_REQUISITION_ORDER_STATES` | Which orders patients can [download requisitions](/sdk/patient-portal/#link-to-lab-and-imaging-requisitions) for: **Open orders only** or **Open and completed orders** | **Open orders only** |
 | `FAMILY_PORTAL_ACCESS` | [Family portal access](#family-portal-access): staff can give family members and other representatives access to a patient's chart | `False` |
+| `FAMILY_PORTAL_ADULT_AGE` | The age at which [family portal access](#family-portal-access) given while a patient was a minor ends, such as `18`. `0` turns this off | `0` |
 
 {% include alert.html type="warning" content="Defaults are mixed, not all-off. Messaging, Payments, Labs, and Contact are on out of the box; My Health, Health Records, Appointments, Consents, and Register are off. So you typically turn off the stock pages you don't want and turn on the ones you do — rather than enabling everything from scratch." %}
 
@@ -124,6 +125,7 @@ Staff can give a patient's family member or other representative, such as a pare
 - **The family member confirms the patient's date of birth** the first time they open the chart.
 - **Their actions are recorded as them,** acting for the patient, and the patient can see who has access to their record in the portal.
 - **Notifications reach them too.** When the patient gets a new message, released lab results, a statement, or an appointment reminder, family members with access to that area are told. Their notices link to the portal's sign-in page rather than signing them in, because their login can open more than one chart.
+- **Access given to a minor can end when they come of age.** When Canvas sets `FAMILY_PORTAL_ADULT_AGE` for your instance, each night Canvas ends the access given before a patient reached that age and opens a task for staff. Staff keep a legal guardian's or other representative's access by marking it **Continues after the patient comes of age**. Patients already that age when the setting is turned on keep their access, with a task for staff to review it. See [Access that ends when the patient comes of age](/sdk/data-portal-access-grant/#access-that-ends-when-the-patient-comes-of-age) for what plugins see.
 
 Family portal access is turned on by Canvas. See [Family Portal Access](https://help.canvasmedical.com/articles/1380397114-family-portal-access) for how staff set it up, and the [Patient Portal config hub](/sdk/patient-portal/#family-portal-access) for what plugins receive.
 
