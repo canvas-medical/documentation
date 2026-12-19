@@ -151,7 +151,7 @@ Applications add entry points to the Canvas UI. See [Applications](/sdk/handlers
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `class` | string | Yes | Import path to the `Application` subclass, in `package.module:ClassName` form. |
+| `class` | string | Yes | Import path to the `Application` subclass, in `package.module:ClassName` form. Installation fails if another installed plugin already declares the same class. |
 | `name` | string | Yes | Display name. Up to 32 characters. |
 | `description` | string | Yes | What the application does. Up to 256 characters. |
 | `icon` | string | Yes | Path to an image inside the plugin package, or an `https://` URL to one. Rendered at 48 × 48 px. |
@@ -209,7 +209,7 @@ The `commands` list declares [custom commands](/sdk/commands-custom-command/): c
 
 ### Questionnaires
 
-The `questionnaires` list points at YAML templates in the plugin package. Canvas creates each questionnaire when the plugin is installed. See [Questionnaires](/sdk/effect-questionnaires/#manifest-yaml-template) for the template format.
+The `questionnaires` list points at YAML templates in the plugin package. Canvas creates each questionnaire when the plugin is installed. A questionnaire's `name` must differ from the names of the questionnaires other installed plugins ship, or installation fails. See [Questionnaires](/sdk/effect-questionnaires/#manifest-yaml-template) for the template format.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
