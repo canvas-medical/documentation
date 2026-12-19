@@ -368,6 +368,15 @@ Check out the [Coverage Effect](/sdk/effect-coverage/) documentation.
 | REMOVE_COVERAGE_PHOTO | Remove the front or back card image from a coverage. |
 | REORDER_COVERAGE | Change the rank and stack of a patient's coverages. |
 
+### Care Team
+
+Check out the [Care Team](/sdk/effect-care-team/) documentation.
+
+| Effect | Description |
+|---|---|
+| CARE_TEAM__ADD_MEMBER | Add a staff member to a patient's care team under a role, optionally as the lead. |
+| CARE_TEAM__DEACTIVATE_MEMBER | Deactivate a staff member's membership on a patient's care team. |
+
 
 ### Patient Groups
 

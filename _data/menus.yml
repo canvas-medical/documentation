@@ -939,6 +939,9 @@ effects_module:
   - title: "C-CDA Export"
     url: /sdk/effect-create-ccda-export/
     description: Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient.
+  - title: "Care Team"
+    url: /sdk/effect-care-team/
+    description: Add or deactivate members of a patient's care team.
   - title: "Charge Stored Card"
     url: /sdk/effect-charge-stored-card/
     description: Charge a patient's stored payment card on file.
