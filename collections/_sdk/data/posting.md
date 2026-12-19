@@ -72,6 +72,18 @@ for charge in collection.credit_card_charges.select_related("payment_method"):
 failed = collection.credit_card_charges.filter(state=CreditCardChargeState.FAILED)
 ```
 
+A card charge lists its [refunds](#cardrefund). A refund covers one claim the charge paid or the whole payment, and once the payment provider accepts it, its own negative `payment_collection` holds its postings and receipt. A payment collection made by a refund reads its refund through `card_refund`:
+
+```python
+from canvas_sdk.v1.data import CardRefundStatus, CreditCardCharge
+
+charge = CreditCardCharge.objects.get(id="f47ac10b-58cc-4372-a567-0e02b2c3d479")
+print(charge.card_brand, charge.card_last4)
+
+for refund in charge.refunds.filter(status=CardRefundStatus.SUCCEEDED).select_related("claim"):
+    print(refund.amount, refund.scope, list(refund.claims), refund.succeeded_at)
+```
+
 ## Remits
 
 A remit is a payer's payment and explanation for one or more claims. Canvas stores each one as a [BaseRemittanceAdvice](#baseremittanceadvice), which is either an [ElectronicRemittanceAdvice](#electronicremittanceadvice) received from a clearinghouse or a [ManualRemittanceAdvice](#manualremittanceadvice) posted by hand. Query the subtype to get only one kind, along with its own fields:
@@ -258,6 +270,7 @@ Captures metadata about the method and details of a collected payment.
 | postings         | QuerySet[[BasePosting](#baseposting)] |
 | receipt          | [Receipt](/sdk/data-receipt/#receipt) |
 | credit\_card\_charges | QuerySet[[CreditCardCharge](#creditcardcharge)] |
+| card\_refund     | [CardRefund](#cardrefund), on the collection a card refund made |
 
 ### CreditCardCharge
 
@@ -273,10 +286,41 @@ A card charge made through a payment provider for a payment collection. Deleted 
 | payment\_method      | [PaymentCard](/sdk/data-payment-card/#paymentcard)    | The card charged, or `None` when the card has since been removed |
 | state                | [CreditCardChargeState](#creditcardchargestate)       | Defaults to `Pending` |
 | provider             | String                                                | The payment provider, for example `stripe` |
+| card\_brand          | String                                                | The card's brand, for example `visa`. Blank on charges made before Canvas saved it, until someone opens a refund for the charge |
+| card\_last4          | String                                                | The card's last four digits. Blank in the same cases as `card_brand` |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
 | editors              | Integer[]                                             | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge |
 | committer            | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
 | entered\_in\_error   | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
+| deleted              | Boolean                                               | |
+| refunds              | QuerySet[[CardRefund](#cardrefund)]                   | |
+
+### CardRefund
+
+A refund of a card charge, sent to the charge's payment provider. Deleted refunds aren't returned.
+
+| Field Name           | Type                                                  | Description |
+|----------------------|-------------------------------------------------------|-------------|
+| id                   | UUID                                                  | |
+| dbid                 | Integer                                               | |
+| created              | DateTime                                              | |
+| modified             | DateTime                                              | |
+| credit\_card\_charge | [CreditCardCharge](#creditcardcharge)                 | The charge refunded |
+| payment\_collection  | [PaymentCollection](#paymentcollection)               | The refund's own negative collection, holding its postings and receipt, or `None` until the provider accepts the refund |
+| scope                | [CardRefundScope](#cardrefundscope)                   | |
+| claim                | [Claim](/sdk/data-claim/#claim)                       | The claim refunded, or `None` for a whole payment refund |
+| claims               | QuerySet[[Claim](/sdk/data-claim/#claim)]             | The claims the refund took money back from: once posted, the claims of its own postings; before that, the claim of a claim refund, and none for a whole payment refund |
+| amount               | Decimal                                               | The amount refunded, always positive |
+| reason               | String                                                | `requested_by_patient`, `duplicate`, or `fraudulent` |
+| note                 | String                                                | |
+| status               | [CardRefundStatus](#cardrefundstatus)                 | Defaults to `submitting` |
+| provider             | String                                                | The payment provider, for example `stripe` |
+| failure\_reason      | String                                                | Why the provider failed the refund, blank otherwise |
+| plugin\_name         | String                                                | The plugin that made the refund, or `None` when it was made in Canvas |
+| succeeded\_at        | DateTime                                              | When the provider confirmed the refund |
+| originator           | [CanvasUser](/sdk/data-canvasuser/#user)              | Who started the refund: Canvas when a plugin refunded with no person behind it |
+| committer            | [CanvasUser](/sdk/data-canvasuser/#user)              | |
+| entered\_in\_error   | [CanvasUser](/sdk/data-canvasuser/#user)              | |
 | deleted              | Boolean                                               | |
 
 ### NewLineItemPayment
@@ -398,4 +442,21 @@ Represents a discount applied to a claim or patient posting, linked by adjustmen
 | Charged    | Charged    |
 | Successful | Successful |
 | Failed     | Failed     |
+
+### CardRefundStatus
+
+| Value      | Label      | Meaning |
+|------------|------------|---------|
+| submitting | Submitting | Being sent to the payment provider |
+| pending    | Pending    | Accepted by the provider and waiting on the card network |
+| succeeded  | Succeeded  | Returned to the card |
+| failed     | Failed     | Declined, or failed after it was accepted |
+| canceled   | Canceled   | Canceled by the provider |
+
+### CardRefundScope
+
+| Value         | Label         |
+|---------------|---------------|
+| claim         | Claim         |
+| whole\_payment | Whole payment |
 
