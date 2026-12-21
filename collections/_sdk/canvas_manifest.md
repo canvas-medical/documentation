@@ -520,9 +520,11 @@ Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` ca
 - Gives a value in `eligible` that isn't a boolean.
 - Names a project type in `current` that isn't `configure_and_install` or `build`, or whose entry in `eligible` is `false`.
 
-The block is optional. A manifest without it validates.
+The block is optional. A manifest without it validates, and Canvas Platform reads it as both project types eligible, with `current` set to `build` for a plugin made in a Studio project and `configure_and_install` otherwise.
 
-`canvas` 1.37.0 and earlier fail validation on any manifest that carries `studio`, because they don't recognize the key. Upgrade the CLI before you validate or deploy a plugin whose manifest has the block.
+Canvas Platform reads the block from `main`. When the block on `main` changes, for example when someone customizes the plugin in Studio, Canvas Platform commits the same block onto the plugin's other branches, so fetch and merge before your next push to any branch.
+
+`canvas` releases before 1.38.0 fail validation on any manifest that carries `studio`, because they don't recognize the key. Upgrade to `canvas` 1.38.0 or later before you validate or deploy a plugin whose manifest has the block.
 
 ## Tags
 
