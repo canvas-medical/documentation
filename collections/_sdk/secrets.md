@@ -49,16 +49,52 @@ The flat `secrets` array is still accepted for backwards compatibility:
 "secrets": ["API_TOKEN"]
 ```
 
-It emits a deprecation warning during `canvas validate-manifest` and is mapped internally to `variables` entries with `sensitive: false`. To preserve sensitive treatment, migrate to the `variables` schema with `sensitive: true` and re-install the plugin.
+Canvas Platform treats each name in the list as a sensitive variable. Its value displays as `SENSITIVE` in the Admin UI, like any other sensitive value. To keep a setting readable, declare it in `variables` without `sensitive: true`, as [Migrating from the legacy `secrets` array](#migrating-from-the-legacy-secrets-array) describes.
 
 {% include alert.html type="warning" content="<b>Deprecation Notice:</b> The legacy <code>secrets</code> array format is deprecated. Use the <code>variables</code> format shown above instead. The legacy format will continue to work but displays a deprecation warning during <code>canvas validate-manifest</code>." %}
 
-> ⚠️ **Pre-existing values default to non-sensitive.** Any plugin secret that existed before Canvas 1.305.0 — or any value configured via the legacy `secrets:` array — is stored with `sensitive: false`. It will appear in plain text in the Admin UI until the owning plugin is migrated to the `variables` schema with `sensitive: true` and re-installed.
+#### Migrating from the legacy `secrets` array
+
+Once Canvas Platform stores a value as sensitive, the value stays sensitive. Changing the manifest alone doesn't make it readable:
+
+- `canvas config set` keeps the value sensitive, even after the manifest declares the variable without `sensitive: true`.
+- `canvas deploy` refuses a revision that declares the variable as not sensitive while a stored value for it is sensitive, and names the variable. Deploying an earlier version that declares it that way is refused too.
+
+`canvas config unset` deletes the stored value, so the next `canvas config set` stores the value with the sensitivity the plugin declares. To move a plugin from `secrets` to `variables`:
+
+1. In `CANVAS_MANIFEST.json`, replace `secrets` with `variables`. Mark each credential `"sensitive": true`, and leave the flag off each setting that should stay readable.
+2. Push the change to the plugin's `main` branch on Canvas Platform without deploying it:
+
+   ```console
+   $ canvas deploy my-plugin/acme__my_plugin --push-only
+   ```
+
+3. Clear the stored value of each variable that is no longer sensitive, on each instance:
+
+   ```console
+   $ canvas config unset acme__my_plugin LOG_LEVEL --instance acme-staging
+   ```
+
+4. Deploy the pushed `main`:
+
+   ```console
+   $ canvas deploy my-plugin/acme__my_plugin --no-push --instance acme-staging
+   ```
+
+5. Set each cleared value again:
+
+   ```console
+   $ canvas config set acme__my_plugin LOG_LEVEL=info --instance acme-staging
+   ```
+
+   `canvas config list` then shows the variable without the `(sensitive)` annotation.
+
+The plugin runs without the cleared values from step 3 until step 5, so run these steps close together. Variables that stay sensitive, such as `API_TOKEN`, keep their values and need neither step.
 
 
 ### Configuring Variables from the CLI
 
-Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value keeps the sensitivity the manifest declares for it.
+Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value takes the sensitivity the manifest declares for it, except that a value already stored as sensitive stays sensitive.
 
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform stores the values for each instance and a configure deployment brings them to the running plugin:
 
