@@ -30258,7 +30258,7 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
 "reason": str                 # requested_by_patient, duplicate or fraudulent
 "status": str                 # submitting, pending, succeeded or failed
 "succeeded_at": str           # ISO 8601, null until it succeeds
-"failure_reason": str         # the provider's reason, null unless it failed
+"failure_reason": str         # why it failed, null unless it failed
 "claim_refunds": [            # what it took from each claim
     "claim_id": str
     "amount": str
@@ -30271,6 +30271,8 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
 </table>
 
 `claim_refunds` lists each claim once the refund is posted, which is when the provider accepts it. Before that, a claim refund lists its claim with the amount asked for, and a whole-payment refund lists none.
+
+`failure_reason` is a message for staff when the refund never went through, or the provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund that had succeeded.
 
 <table>
   <thead>

@@ -152,7 +152,7 @@ On a refusal or decline, `error.code` names what stopped the refund.
 |---|---|
 | `charge_not_found` | The `credit_card_charge_id` did not match a card charge, or the `idempotency_key` was already used on another payment. |
 | `invalid_request` | The request was malformed, for example an amount that isn't a number, or a field missing or of the wrong type. |
-| `not_refundable` | Canvas can't refund this payment: it was taken through a custom payment processor, before March 2025, or entered in error. |
+| `not_refundable` | Canvas can't refund this payment: it was taken through a custom payment processor, before March 2025, or entered in error, or an earlier refund to the card failed because the card's bank returned it or the patient disputed the payment. `message` says how to give the money back instead. |
 | `claim_not_on_charge` | The payment didn't pay the claim, or the refund would post on a claim the actor can't open, such as a dependent's claim on a family payment. |
 | `amount_exceeds_refundable` | The amount is more than what's left on the claim or payment. |
 | `whole_payment_includes_insurance` | A whole-payment refund was asked for a payment that also paid insurance. |
@@ -160,7 +160,7 @@ On a refusal or decline, `error.code` names what stopped the refund.
 | `refund_in_progress` | Another refund on the payment hasn't finished. |
 | `permission_denied` | The actor may not refund payments. |
 | `note_contains_card_number` | The note holds a card number. |
-| `refund_declined` | The payment provider declined the refund. `message` is the provider's reason. |
+| `refund_declined` | The payment provider declined the refund. Nothing is posted. `message` says why in words staff can act on, and how to give the money back instead, such as by check or cash. |
 | `refund_failed` | An unexpected failure occurred before Canvas saved the refund, so nothing was refunded. Retry with the same `idempotency_key`; the retry won't refund twice. |
 
 <br/>
