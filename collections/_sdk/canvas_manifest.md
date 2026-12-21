@@ -236,7 +236,7 @@ The `questionnaires` list points at YAML templates in the plugin package. Canvas
 
 `variables` declares the configuration values and secrets a plugin reads from `self.secrets` at runtime. Values are set per instance with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set). See [Managing Variables](/sdk/secrets/).
 
-`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a [custom data](#custom-data) namespace, and refuses a manifest that declares them.
+`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a [custom data](#custom-data) namespace. It refuses a manifest that declares either key in `variables` or in the deprecated `secrets` list.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|

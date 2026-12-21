@@ -64,7 +64,7 @@ curl --request GET --header "Authorization: Bearer <token>" "<practice_subdomain
 ```
 
 A valid request will always return XML with the requested document as the response. 
-If the `document` param is omitted, an empty XML will be returned. 
+If the `document` param is omitted, or is a value other than `continuity` or `referral`, the response is `<nope>No document type, no XML</nope>` instead of a document.
 
 ## Errors
 

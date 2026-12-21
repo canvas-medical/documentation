@@ -464,6 +464,55 @@ for value in report.values.select_related("performer"):
     performing_lab = value.performer.name if value.performer else None
 ```
 
+### Health Gorilla order status
+
+When staff send a lab order electronically, Canvas transmits it to Health Gorilla and records the progress of the send on the order. Canvas sets `transmission_type` to `H` when it starts the send. Health Gorilla returns its result asynchronously, so Canvas checks for the result after the send.
+
+The order's `manual_processing_status` and `manual_processing_comment` show where the send stands:
+
+| `manual_processing_status` | What it means | `manual_processing_comment` |
+|----------------------------|---------------|-----------------------------|
+| `IN_PROGRESS` | Canvas started the send and is waiting for Health Gorilla's result. | `Awaiting Response` |
+| `PROCESSED` | Health Gorilla accepted the order. Canvas also sets `healthgorilla_id`. | `Sent electronically.` |
+| `NEEDS_REVIEW` | The order needs staff action before the lab receives it. | The error that stopped the send |
+
+[ManualProcessingStatus](#manualprocessingstatus) also has a `FLAGGED` value, which Canvas doesn't set when it sends an order.
+
+Canvas sets `NEEDS_REVIEW` in these cases:
+
+- Canvas couldn't send the order, for example because it couldn't find a provider with a valid NPI for the order. Canvas also changes `transmission_type` to `M` (manual).
+- The patient's registration or coverage is missing information the order needs, such as a mailing address, complete coverage details, or a payer address. `transmission_type` stays `H`.
+- Health Gorilla returned an error. When the lab requires some of the tests to be placed in separate orders, the comment lists the groups of tests.
+- Health Gorilla's result expired or couldn't be found when Canvas checked for it.
+
+To find the orders that need staff action, filter on `NEEDS_REVIEW` and read the reason from `manual_processing_comment`:
+
+```python
+from canvas_sdk.v1.data.lab import LabOrder
+
+needs_review = LabOrder.objects.committed().filter(
+    manual_processing_status=LabOrder.ManualProcessingStatus.MANUAL_PROCESSING_STATUS_NEEDS_REVIEW,
+)
+
+for order in needs_review:
+    reason = order.manual_processing_comment
+```
+
+#### Follow-up tasks
+
+When the send itself fails, Canvas creates a [Task](/sdk/data-task/#task) for the first [Team](/sdk/data-team/#team) whose `responsibilities` include `COMPLETE_OPEN_LAB_ORDERS` ([Complete open lab orders](/sdk/data-team/#teamresponsibility)). If no team has that responsibility, Canvas doesn't create a task. The task's `title` depends on the cause:
+
+- `Error Handling: Lab Order ID <order id>` when Canvas couldn't send the order. The task's comment holds the error message.
+- `Update registration and resubmit lab order on <date of service>` when the patient's registration or coverage is missing information. The date has the form `YYYY-MM-DD`, and Canvas adds the `Urgent` label when the instance has one.
+
+An error that Canvas finds later, in Health Gorilla's result, sets `NEEDS_REVIEW` without creating either task.
+
+#### Parent orders and replacement orders
+
+`parent_order` doesn't link a replacement order to the order it replaces. Canvas sets `parent_order` only on a sub-order it creates when it splits one order into several for Health Gorilla. The parent's sub-orders are in its `laborder_set`, and the parent's status follows theirs: it moves to `NEEDS_REVIEW` when a sub-order doesn't reach `PROCESSED`.
+
+When staff place a new order to replace one that needs review, Canvas doesn't link the new order to the earlier one. To pair them, compare the orders yourself, for example by `patient` and by the `ontology_test_code` of each order's `tests`.
+
 ## Delegations
 
 When staff send a lab report to a provider for signature, Canvas records a [DocumentReviewDelegation](/sdk/data-document-review-delegation/). It records another when the provider signs the report and Canvas returns it. The delegations for a lab report are available through two accessors:
