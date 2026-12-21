@@ -70,6 +70,10 @@ url = receipt.receipt_url  # presigned S3 URL (valid for 1 hour), or None
 | receipt\_url                         | String (computed)                                         | Presigned S3 URL for the receipt PDF, valid for 1 hour, or `None` while the PDF is still being generated |
 | total\_posted\_amount                | Decimal (computed)                                        | Sum of the payments and write-off adjustments across the payment collection's active postings            |
 | copay\_amount                        | Decimal (computed)                                        | Amount posted as copays with the payment collection                                                      |
+| shared\_at                           | DateTime                                                  | When the receipt was sent to the patient portal, or `None` when it hasn't been sent                      |
+| shared\_by                           | [Staff](/sdk/data-staff/#staff)                           | The staff member who sent the receipt to the patient portal, or `None`                                   |
+| shared\_by\_plugin                   | String                                                    | The name of the plugin that sent the receipt to the patient portal, or an empty string                   |
 
 - `account_balance_before_collection` and `account_balance_after_collection` are snapshots of the patient's account balance taken when the receipt was generated. They don't change as the balance changes.
 - `discount` is the discount amount recorded on the receipt, or `0.00` when no discount was applied.
+- A receipt is sent to the patient portal once, by a staff member or by a plugin with the [Share Receipt to Portal](/sdk/effect-share-receipt-to-portal/) effect. Canvas sets `shared_at` then, along with `shared_by` for a staff member or `shared_by_plugin` for a plugin.

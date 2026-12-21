@@ -1089,6 +1089,9 @@ effects_module:
   - title: "ServiceProvider"
     url: /sdk/effect-service-provider/
     description: Create, update, and soft-deactivate providers in a customer-managed provider directory.
+  - title: "Share Receipt to Portal"
+    url: /sdk/effect-share-receipt-to-portal/
+    description: Send a payment receipt to the patient's portal Messaging thread.
   - title: "Staff External ID"
     url: /sdk/effect-staff-external-identifier/
     description: Create, update, or delete an external identifier for a staff member.
