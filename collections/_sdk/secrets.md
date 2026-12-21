@@ -89,7 +89,7 @@ Once Canvas Platform stores a value as sensitive, the value stays sensitive. Cha
 
    `canvas config list` then shows the variable without the `(sensitive)` annotation.
 
-The plugin runs without the cleared values from step 3 until step 5, so run these steps close together. Variables that stay sensitive, such as `API_TOKEN`, keep their values and need neither step.
+The plugin runs without the cleared values from step 3 until step 5, so run these steps close together. Variables that stay sensitive, such as `API_TOKEN`, keep their values, so skip steps 3 and 5 for them.
 
 
 ### Configuring Variables from the CLI
