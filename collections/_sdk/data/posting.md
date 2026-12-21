@@ -315,7 +315,7 @@ A refund of a card charge, sent to the charge's payment provider. Deleted refund
 | note                 | String                                                | |
 | status               | [CardRefundStatus](#cardrefundstatus)                 | Defaults to `submitting` |
 | provider             | String                                                | The payment provider, for example `stripe` |
-| failure\_reason      | String                                                | Why the provider failed the refund, blank otherwise |
+| failure\_reason      | String                                                | Why the refund failed, blank otherwise: a message for staff when it never went through, or the provider's code, such as `lost_or_stolen_card`, when the card's bank returned it after it succeeded |
 | plugin\_name         | String                                                | The plugin that made the refund, or `None` when it was made in Canvas |
 | succeeded\_at        | DateTime                                              | When the provider confirmed the refund |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)              | Who started the refund: Canvas when a plugin refunded with no person behind it |
