@@ -1,0 +1,60 @@
+---
+title: "Receipts"
+slug: "effect-receipts"
+excerpt: "Send a payment receipt to the patient portal."
+hidden: false
+---
+
+The Canvas SDK provides an effect to send a payment receipt to its patient's portal. Paired with the [`PATIENT_RECEIPT_CREATED`](/sdk/events/#receipts) event, a plugin can send receipts automatically as they are created.
+
+## ShareReceiptToPortal
+
+`ShareReceiptToPortal` sends a receipt to the portal Messaging thread of the patient who paid, where it shows like a released lab report.
+
+`from canvas_sdk.effects.payment import ShareReceiptToPortal`
+
+- The receipt shows for the patient and for family members who can see the patient's messages. Its PDF opens for those with billing access.
+- A patient with a portal login of their own gets an email and a text with a sign-in link, worded by the practice location's receipt settings. Family members who can see the patient's messages get the new-message notice.
+- A receipt is sent once. The send is recorded as made by the plugin.
+
+### Attributes
+
+| Attribute    | Type            | Description                                                                                   | Required |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------- | -------- |
+| `receipt_id` | `UUID` or `str` | Identifier of the receipt                                                                     | Yes      |
+| `message`    | `str`           | Message shown with the receipt in the portal, in place of the practice location's receipt message | No       |
+
+### Validation
+
+`apply()` raises a validation error when the receipt:
+
+- doesn't exist
+- was already sent to the patient portal
+- has no PDF yet
+
+Canvas also refuses, and logs, a receipt that nobody can receive: one with no single patient (a claim payment posted across two patients' claims), or whose patient has no portal login of their own and no family member who can see their messages.
+
+### Example
+
+This handler sends every receipt taken in the patient profile or the claims queue to the patient portal with its own message.
+
+```python
+from canvas_sdk.effects import Effect
+from canvas_sdk.effects.payment import ShareReceiptToPortal
+from canvas_sdk.events import EventType
+from canvas_sdk.handlers.base import BaseHandler
+
+
+class SendReceipts(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.PATIENT_RECEIPT_CREATED)
+
+    def compute(self) -> list[Effect]:
+        if self.event.context["source"] not in ("profile_collection", "claims_queue"):
+            return []
+        return [
+            ShareReceiptToPortal(
+                receipt_id=self.event.context["receipt_id"],
+                message="Thank you for your payment. Your receipt is attached.",
+            ).apply()
+        ]
+```

@@ -1506,6 +1506,53 @@ The event fires once per claim after the transaction commits, so the context hol
   </tbody>
 </table>
 
+#### Receipts
+
+<table>
+  <thead>
+    <tr><th colspan="2">PATIENT_RECEIPT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs once a payment receipt's PDF is ready. Send the receipt to the patient portal with the <a href='/sdk/effect-receipts/'>ShareReceiptToPortal</a> effect.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": receipt_id
+"type": "Receipt"</pre></td>
+      <td><pre>"receipt_id": str
+"patient_id": str | None  # None when the payment reaches more than one patient
+"payment_collection_id": str
+"source": str
+"originator":
+    "type": str
+    "id": str | int | None</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+`source` names the workflow that took the payment:
+
+| Source                 | Workflow                                                        |
+| ---------------------- | --------------------------------------------------------------- |
+| `profile_collection`   | A payment collected in the patient profile                      |
+| `claims_queue`         | A payment posted to a claim in the claims queue                 |
+| `portal`               | A payment made in the patient portal                            |
+| `data_integration`     | A patient payment received through data integration             |
+| `plugin_card_charge`   | A stored card charged by a plugin                               |
+| `plugin_claim_payment` | A claim payment posted by a plugin                              |
+
+`originator` names who triggered it:
+
+| Type             | ID                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `staff`          | The staff member's key                                                               |
+| `patient`        | The patient's key, for a patient paying on their own chart in the portal             |
+| `representative` | The login's `dbid` ([CanvasUser](/sdk/data-canvasuser/)), for anyone paying on a chart that isn't their own in the portal |
+| `plugin`         | The plugin's name                                                                    |
+| `integration`    | `None`                                                                               |
+
 #### Clinical Documents
 
 These events fire during the lifecycle of documents in the <a href="https://canvas-medical.help.usepylon.com/articles/4617508394-data-integration">Data Integration</a> module — including inbound faxes, uploaded documents, and electronic transmissions. Each event's context includes document metadata from the underlying <a href="/sdk/data-integration-task/">IntegrationTask</a>.

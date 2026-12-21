@@ -782,6 +782,9 @@ sdk_overview:
     url: /sdk/companion/
   - title: "Questionnaires"
     url: /sdk/effect-questionnaires/
+  - title: "Receipts"
+    url: /sdk/effect-receipts/
+    description: Send a payment receipt to the patient portal.
   - title: "Sandboxing and Allowed Imports"
     url: /sdk/sandboxing-and-allowed-imports/
   - title: "Variables"
