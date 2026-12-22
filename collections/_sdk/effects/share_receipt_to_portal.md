@@ -13,7 +13,7 @@ The patient is the person who paid. Once the receipt is sent:
 - The patient, when they have a portal login of their own, gets an email and a text with a link that signs them in.
 - Family members who can see the patient's messages get the new-message notice.
 
-Canvas sends a receipt to the portal once, and records the send as made by your plugin: the receipt's `shared_by_plugin` holds your plugin's name.
+Canvas sends a receipt to the portal once, and records the send as made by your plugin: the receipt's [`shared_by_plugin`](/sdk/data-receipt/#receipt) holds your plugin's name. When the event your handler responds to has a staff member as its [actor](/sdk/events/#event-actor), Canvas also records that staff member in the receipt's [`shared_by`](/sdk/data-receipt/#receipt). Canvas then shows the receipt as sent by the staff member via your plugin. For [`PATIENT_RECEIPT_CREATED`](/sdk/events/#patient_receipt_created), the actor is the user who took or made the payment.
 
 ## Imports
 

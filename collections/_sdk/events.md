@@ -70,6 +70,7 @@ The actor is available in the following contexts:
 - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
 - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
 - **Patient portal events** — all `PATIENT_PORTAL__*` events
+- **Receipt events**: `PATIENT_RECEIPT_CREATED`, carrying the user who took or made the payment
 
 ```python
 from canvas_sdk.effects import Effect
@@ -1530,7 +1531,8 @@ The event fires once per claim after the transaction commits, so the context hol
 <li><code>representative</code>: the <code>dbid</code> of the <a href="/sdk/data-canvasuser/#user">CanvasUser</a> login, for a <a href="/sdk/patient-portal/#family-portal-access">family member</a> paying on another patient's chart in the portal. This holds even when the family member has a chart of their own.</li>
 <li><code>plugin</code>: the plugin's name</li>
 <li><code>integration</code>: <code>null</code></li>
-</ul></td></tr>
+</ul>
+The event's <a href="#event-actor">actor</a> is the user who took or made the payment, also when a plugin collected the payment for them.</td></tr>
   </thead>
   <tbody>
     <tr>
