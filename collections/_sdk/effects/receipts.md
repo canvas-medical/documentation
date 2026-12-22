@@ -13,9 +13,9 @@ The Canvas SDK provides an effect to send a payment receipt to its patient's por
 
 `from canvas_sdk.effects.payment import ShareReceiptToPortal`
 
-- The receipt shows for the patient and for family members who can see the patient's messages. Its PDF opens for those with billing access.
-- A patient with a portal login of their own gets an email and a text with a sign-in link, worded by the practice location's receipt settings. Family members who can see the patient's messages get the new-message notice.
-- A receipt is sent once. The send is recorded as made by the plugin.
+- The receipt shows for the patient and for contacts with portal access who can see the patient's messages. Its PDF opens for those with billing access.
+- A patient with a portal login of their own gets an email and a text with a sign-in link, worded by the practice location's receipt settings. Contacts with portal access who can see the patient's messages get the new-message notice.
+- A receipt is sent once. The send is recorded as made by the plugin, along with the staff member whose action the plugin responded to, when there is one.
 
 ### Attributes
 
@@ -32,7 +32,7 @@ The Canvas SDK provides an effect to send a payment receipt to its patient's por
 - was already sent to the patient portal
 - has no PDF yet
 
-Canvas also refuses, and logs, a receipt that nobody can receive: one with no single patient (a claim payment posted across two patients' claims), or whose patient has no portal login of their own and no family member who can see their messages.
+Canvas also refuses, and logs, a receipt that nobody can receive: one with no single patient (a claim payment posted across two patients' claims, or one whose postings were all voided), or whose patient has no portal login of their own and no contact with portal access who can see their messages.
 
 ### Example
 

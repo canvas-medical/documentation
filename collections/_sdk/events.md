@@ -69,6 +69,7 @@ The actor is available in the following contexts:
 - **SSO events** — `SSO__PROCESS_ADDITIONAL_REQUEST_DATA`, `SSO__GET_POST_LOGIN_REDIRECT`
 - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
 - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
+- **Receipt events** — `PATIENT_RECEIPT_CREATED`, carrying the user who took or made the payment
 - **Patient portal events** — all `PATIENT_PORTAL__*` events
 
 ```python
@@ -1522,7 +1523,7 @@ The event fires once per claim after the transaction commits, so the context hol
       <td><pre>"id": receipt_id
 "type": "Receipt"</pre></td>
       <td><pre>"receipt_id": str
-"patient_id": str | None  # None when the payment reaches more than one patient
+"patient_id": str | None  # None when the payment has no single patient
 "payment_collection_id": str
 "source": str
 "originator":
