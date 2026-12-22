@@ -1528,7 +1528,7 @@ The event fires once per claim after the transaction commits, so the context hol
 <ul>
 <li><code>staff</code>: the <a href="/sdk/data-staff/#staff">Staff</a> id</li>
 <li><code>patient</code>: the <a href="/sdk/data-patient/#patient">Patient</a> id, for a patient paying on their own chart in the portal</li>
-<li><code>representative</code>: the <code>dbid</code> of the <a href="/sdk/data-canvasuser/#user">CanvasUser</a> login, for a <a href="/sdk/patient-portal/#family-portal-access">family member</a> paying on another patient's chart in the portal. This holds even when the family member has a chart of their own.</li>
+<li><code>representative</code>: the <code>dbid</code> of the <a href="/sdk/data-canvasuser/#user">CanvasUser</a> login, for anyone paying in the portal on a chart that isn't their own. This holds even when they have a chart of their own.</li>
 <li><code>plugin</code>: the plugin's name</li>
 <li><code>integration</code>: <code>null</code></li>
 </ul>

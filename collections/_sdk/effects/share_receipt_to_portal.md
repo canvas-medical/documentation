@@ -9,9 +9,9 @@ The `ShareReceiptToPortal` effect sends a payment [Receipt](/sdk/data-receipt/#r
 
 The patient is the person who paid. Once the receipt is sent:
 
-- It shows in the patient's portal Messaging thread, for the patient and for family members who can see the patient's messages. Its PDF opens for those with billing access.
-- The patient, when they have a portal login of their own, gets an email and a text with a link that signs them in.
-- Family members who can see the patient's messages get the new-message notice.
+- It shows in the patient's portal Messaging thread, for the patient and for contacts with portal access who can see the patient's messages. Its PDF opens for those with billing access.
+- The patient, when they have a portal login of their own, gets a sign-in link at each email address and phone number that allows automated contact.
+- Contacts with portal access who can see the patient's messages get the new-message notice.
 
 Canvas sends a receipt to the portal once, and records the send as made by your plugin: the receipt's [`shared_by_plugin`](/sdk/data-receipt/#receipt) holds your plugin's name. When the event your handler responds to has a staff member as its [actor](/sdk/events/#event-actor), Canvas also records that staff member in the receipt's [`shared_by`](/sdk/data-receipt/#receipt). Canvas then shows the receipt as sent by the staff member via your plugin. For [`PATIENT_RECEIPT_CREATED`](/sdk/events/#patient_receipt_created), the actor is the user who took or made the payment.
 
@@ -81,7 +81,7 @@ class SendProfileReceipts(BaseHandler):
 Canvas checks the receipt again when it processes the effect. It doesn't send the receipt, and writes a warning to your plugin's logs, when:
 
 - The receipt was sent to the portal after `.apply()` ran, such as by a staff member.
-- The receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims.
-- The patient has no portal login, and no family member can see the patient's portal messages.
+- The receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims, or a receipt whose postings were all voided.
+- The patient has no portal login, and no contact with portal access can see their messages.
 
 Read the warning with `canvas logs`. No event reports the outcome, so to confirm that a receipt was sent, check its [`shared_at`](/sdk/data-receipt/#receipt) field.
