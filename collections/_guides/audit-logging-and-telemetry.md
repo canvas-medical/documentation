@@ -186,7 +186,7 @@ successive bodies appended to one file read as a single NDJSON stream. Events fo
 | --- | --- | --- |
 | 3001 | Account Change | Staff account created |
 | 3002 | Authentication | Sign-in, sign-out, failed sign-in, account lockout, patient portal sign-in link issued, an administrator starting or ending a session as another user |
-| 3005 | User Access Management | Staff access granted or revoked |
+| 3005 | User Access Management | Staff access granted or revoked, including each auth group or direct permission a login gains or loses |
 | 6001 | Web Resources Access | Chart opened, note printed |
 | 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed by Canvas Studio; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
 
@@ -207,6 +207,19 @@ is `null` when no one is being acted as. When an administrator starts a session
 as another user, `actor` is the administrator and `resources` holds the user taken over, with
 `event_name` `impersonation.started` (and `impersonation.ended` when the session returns to
 the administrator).
+
+Each auth group or direct permission a login gains or loses produces its own User Access
+Management event. Roles given or removed, edits to a role's auth groups, changes in Settings,
+and deleted groups or permissions all produce these events.
+
+- `event_name` is `user_groups_change` for auth groups and `user_permissions_change` for direct
+  permissions.
+- Each event covers one direction, so `activity_id` is `1` when access was added and `2` when it
+  was removed.
+- `resources` holds the login that changed.
+- `enrichments.payload` carries `username` and a pair of lists, one of them empty:
+  - `added_group_ids` and `removed_group_ids` hold auth group ids.
+  - `added_permissions` and `removed_permissions` hold permissions in `app_label.codename` form.
 
 Canvas Studio sets up integrations on your instance, such as Health Gorilla lab ordering,
 DrFirst e-prescribing, and Documo faxing, by changing the instance's settings. Each save that
