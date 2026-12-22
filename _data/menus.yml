@@ -782,9 +782,6 @@ sdk_overview:
     url: /sdk/companion/
   - title: "Questionnaires"
     url: /sdk/effect-questionnaires/
-  - title: "Receipts"
-    url: /sdk/effect-receipts/
-    description: Send a payment receipt to the patient portal.
   - title: "Sandboxing and Allowed Imports"
     url: /sdk/sandboxing-and-allowed-imports/
   - title: "Variables"
@@ -1071,6 +1068,9 @@ effects_module:
   - title: "Questionnaires"
     url: /sdk/effect-questionnaires/
     description: Interact with questionnaires and interviews.
+  - title: "Receipts"
+    url: /sdk/effect-receipts/
+    description: Send a payment receipt to the patient portal.
   - title: "Record Usage"
     url: /sdk/effect-record-usage/
     description: Record units of a plugin's work that its catalog listing prices.

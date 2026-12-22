@@ -1509,6 +1509,7 @@ The event fires once per claim after the transaction commits, so the context hol
 
 #### Receipts
 
+<a id="patient_receipt_created"></a>
 <table>
   <thead>
     <tr><th colspan="2">PATIENT_RECEIPT_CREATED</th></tr>
@@ -1521,9 +1522,9 @@ The event fires once per claim after the transaction commits, so the context hol
     </tr>
     <tr>
       <td><pre>"id": receipt_id
-"type": "Receipt"</pre></td>
+"type": <a href='/sdk/data-receipt/'>Receipt</a></pre></td>
       <td><pre>"receipt_id": str
-"patient_id": str | None  # None when the payment has no single patient
+"patient_id": str | None
 "payment_collection_id": str
 "source": str
 "originator":
@@ -1532,6 +1533,8 @@ The event fires once per claim after the transaction commits, so the context hol
     </tr>
   </tbody>
 </table>
+
+`patient_id` is the [Patient](/sdk/data-patient/) id, or `None` when the payment has no single patient.
 
 `source` names the workflow that took the payment:
 
@@ -1548,8 +1551,8 @@ The event fires once per claim after the transaction commits, so the context hol
 
 | Type             | ID                                                                                   |
 | ---------------- | ------------------------------------------------------------------------------------ |
-| `staff`          | The staff member's key                                                               |
-| `patient`        | The patient's key, for a patient paying on their own chart in the portal             |
+| `staff`          | The [Staff](/sdk/data-staff/) id                                                     |
+| `patient`        | The [Patient](/sdk/data-patient/) id, for a patient paying on their own chart in the portal |
 | `representative` | The login's `dbid` ([CanvasUser](/sdk/data-canvasuser/)), for anyone paying on a chart that isn't their own in the portal |
 | `plugin`         | The plugin's name                                                                    |
 | `integration`    | `None`                                                                               |
