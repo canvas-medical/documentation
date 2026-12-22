@@ -5398,7 +5398,7 @@ Here's a cURL example of a request for a continuity of care document, filtered f
     ```shell
     curl --request GET --header "Authorization: Bearer <token>" "<practice_subdomain>.canvasmedical.com/api/data-export/ccda/{PATIENT_ID}?document=continuity&start_date=2024-01-01&end_date=2024-12-31&generation_date=2025-07-31T16:30:00"
     ```
-A valid request will always return XML with the requested document as the response. If the `document` param is omitted, an empty XML will be returned.
+A valid request will always return XML with the requested document as the response. If the `document` param is omitted, or is a value other than `continuity` or `referral`, the response is `<nope>No document type, no XML</nope>` instead of a document.
 ##  Errors 
 Canvas uses conventional HTTP response codes to indicate success or failure of an API request. In general: Codes in the 2xx range indicate success. Codes in the 4xx range indicate an error that failed given the information provided (e.g., a required parameter was omitted, a request wasn't found, etc.). Codes in the 5xx range indicate an error with Canvas' server.
 Error | Description  
@@ -37302,7 +37302,7 @@ Create Practitioner with provided fields and values.
 ### Attributes
 id 
 string 
-Unique Canvas identifier for this resource.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource. In order to identify which extension maps to specific fields in Canvas, the url field is used as an exact string match.
@@ -37547,7 +37547,7 @@ The unique identifier for the Practitioner
 ### Response Payload Attributes
 id 
 string 
-Unique Canvas identifier for this resource.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource.
@@ -37795,7 +37795,7 @@ Update Practitioner with provided fields and values.
 ### Attributes
 id 
 string required
-Unique Canvas identifier for this resource.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource. In order to identify which extension maps to specific fields in Canvas, the url field is used as an exact string match.  
@@ -38099,7 +38099,7 @@ The attributes specific to the resource type, see the Attributes section below
 ### Attributes
 id 
 string 
-Unique Canvas identifier for this resource.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource.
