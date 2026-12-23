@@ -360,6 +360,7 @@ See [Additional Configuration](/sdk/layout-effect/#additional-configuration) on 
 | `kind` | string | No | `agent` for a plugin that calls a model and acts with latitude, or `plugin` for a deterministic one. Defaults to `plugin`. |
 | `agent` | object | When `kind` is `agent` | The agent's boundary: `does`, `does_not`, `runs_when` (text) and `models` (at least one model name). A `plugin` must leave it out. |
 | `maintainer` | string | No | Who maintains the plugin: `publisher` for the plugin's publisher, or `installer` for each organization that installs it. Defaults to `publisher`. |
+| `offers` | object | No | What other organizations may do with the plugin: `install` it, or `customize` it by taking their own copy. When `offers` is present, it has both keys, each `true` or `false`, and at least one is `true`. Leave `offers` out to offer install only. See [Offering a copy to customize](#offering-a-copy-to-customize). |
 | `keywords` | array | No | Free search terms, separate from [Tags](#tags): lowercase letters, digits and hyphens, up to 32 characters each. |
 | `screenshots` | array | No | Up to eight images, in display order. Each has a `path` ending in `.png`, `.jpg`, `.jpeg` or `.webp` in lowercase, a required `alt` of at most 200 characters, and an optional `caption` of at most 40. |
 | `video` | object | No | A video that the plugin's page plays first in its screenshot row. It has a required `library`, the video's slug in the Canvas video library, and an optional `caption` of at most 40 characters. The library holds each video's MP4 and its poster image, so the listing names neither. A slug is lowercase letters and digits in words joined by single hyphens, such as `chart-chat`, at most 64 characters. |
@@ -401,6 +402,27 @@ To include the tokens in the agent's price instead, set `"token_based_pricing": 
 Every path is inside the package folder: no leading `/`, no `..` anywhere in it, and no backslash. Unknown fields are refused at every level, and optional fields are left out rather than set to `null`.
 
 Someone holding the Publisher role in the plugin's organization can also edit the listing from the plugin's page in the Canvas Platform catalog, including the `description`. Saving there is a commit to `main` with the listing changed and `plugin_version` bumped within its stage, so pull before your next push. A release takes a patch bump (`1.4.2` to `1.4.3`). A pre-release keeps its suffix and bumps its last number (`1.0.0-beta.2` to `1.0.0-beta.3`), or gains `.1` when it ends in a word (`1.0.0-alpha` to `1.0.0-alpha.1`). Any other version, such as `1.0.0a1` or one with build metadata (`+build.5`), cannot take a bump, and the edit is refused.
+
+### Offering a copy to customize
+
+To let other organizations take their own copy of the plugin and change it, set `customize` to `true` in `offers`. This listing offers the plugin both ways:
+
+```json
+{
+  "catalog": {
+    "title": "Room Booking",
+    "category": "Operations",
+    "surfaces": ["Background"],
+    "offers": {"install": true, "customize": true}
+  }
+}
+```
+
+A plugin offered for customizing needs:
+
+- A file named exactly `LICENSE` beside `CANVAS_MANIFEST.json` in the package folder, with the license that other organizations take their copy under. It is UTF-8 text, not blank, and at most 100 KB (102,400 bytes). The manifest's [`license`](#top-level-fields) string doesn't take its place.
+- A listing with no `pricing` and no `vendors`.
+- A `kind` of `plugin`. An agent's listing can't offer `customize`, and neither can a [bundle](#bundles), which has no code of its own to copy.
 
 ### Release stages
 
