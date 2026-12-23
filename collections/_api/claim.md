@@ -316,7 +316,7 @@ sections:
               List of service charges to be used in the claim.
             read_and_search_description: >-
               List of the claim's active service charges. Charges removed from the claim are not listed.<br><br>
-              A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. To find the claim's encounter in that case, match the claim's `note-id` extension to the `note-id` extension on the [Encounter](/api/encounter/).
+              A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. The claim's `note-id` extension still links the claim to its note and encounter, as `item.encounter` describes.
             type: array[json]
             required_in: create
             attributes:
@@ -376,11 +376,13 @@ sections:
                 attributes:
                  - name: value
                    type: decimal
-                   description: The item's total charge. `unitPrice.value` is this amount divided by `quantity.value`.
+                   description: The item's total charge, or `0` when the item has no charge. `unitPrice.value` is this amount divided by `quantity.value`, rounded to two decimal places. An item whose `quantity.value` is `0` has no `unitPrice`.
               - name: encounter
                 type: array[json]
                 exclude_in: create, update
-                description: The encounter of the claim's note. Every item on the claim carries the same encounter reference.
+                description: >-
+                  The encounter of the claim's note. Every item on the claim carries the same encounter reference. When the claim's note has no encounter, the items have no `encounter` element.<br><br>
+                  To match a claim to its note or encounter without this element, compare the claim's `note-id` extension with the `note-id` extension on the [Encounter](/api/encounter/).
                 attributes: 
                   - name: reference
                     type: string
