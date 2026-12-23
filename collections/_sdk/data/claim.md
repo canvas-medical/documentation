@@ -175,6 +175,13 @@ The details on one response can mix statuses. A rejected response (`R`) carries 
 
 Treat `response` as display text. The same code can come with different wording from different payers. The text can also quote a value from the claim in brackets, such as a taxonomy code or an NPI.
 
+Claim.MD reports its own messages about a claim twice:
+
+- When Canvas uploads the claim, Claim.MD replies at once with messages such as `Acknowledged`, edit warnings, and rejections. These messages have no ID, so their `clearinghouse_response_id` is empty.
+- Claim.MD's response feed later sends the same messages again, each with an ID.
+
+Canvas stores these messages once. When the feed repeats the messages of an upload reply, Canvas writes the feed's IDs into `clearinghouse_response_id` on the stored details and adds no new `ClaimResponse`. The stored details keep their `status` and the response keeps its `response_time`, even when the feed reports a different one. A resubmitted claim that Claim.MD rejects again for the same reason gets a new `ClaimResponse`.
+
 To list the problems on a claim with the fields to fix:
 
 ```python
@@ -678,7 +685,7 @@ A clearinghouse or payer response to a submitted claim.
 | dbid                    | Integer                             |                                                              |
 | claim                   | [Claim](#claim)                     |                                                              |
 | status                  | String                              | Code the clearinghouse sent; see [ClaimResponseStatus](#claimresponsestatus) |
-| response_time           | DateTime                            |                                                              |
+| response_time           | DateTime                            | When Claim.MD reported the response. For an upload reply, when Canvas received it. Otherwise Claim.MD's time in its account's own time zone, read as UTC, so it can be several hours off |
 | clearinghouse_claim_id  | String                              |                                                              |
 | remote_claim_id         | String                              |                                                              |
 | batch_id                | String                              |                                                              |
@@ -708,7 +715,7 @@ One message within a claim response. See [What a claim response detail holds](#w
 |---------------------------|---------------------------------|-------------|
 | dbid                      | Integer                         | |
 | claim_response            | [ClaimResponse](#claimresponse) | |
-| clearinghouse_response_id | String                          | Claim.MD's ID for this message |
+| clearinghouse_response_id | String                          | Claim.MD's ID for this message. Empty until Claim.MD's response feed reports the message; see [What a claim response detail holds](#what-a-claim-response-detail-holds) |
 | response_code             | String                          | The message's code, such as `ACK`, `A220-PR`, `DP01`, or `CO-45` |
 | response                  | String                          | The message text |
 | fields                    | String                          | Comma-separated Claim.MD field names the message is about, or empty |

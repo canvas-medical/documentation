@@ -3115,7 +3115,13 @@ No. A plugin in a monorepo deploys from where it is with `canvas deploy --snapsh
 ###  Do we need to re-enter our plugins' variables and secrets? 
 No. Your plugins' variables and secrets carry over as they are.
 ###  Does anything change for our custom data? 
-No. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+Your data doesn't. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+The manifest of a plugin that uses custom data needs one change before its first `canvas deploy`. Canvas Platform supplies `namespace_read_access_key` and `namespace_read_write_access_key`, and refuses a push whose manifest declares them. For each such plugin:
+  1. Remove `namespace_read_access_key` and `namespace_read_write_access_key` from the manifest's `variables` and `secrets` lists.
+  2. Keep the `custom_data` block as it is.
+  3. Commit the change.
+  4. Run `canvas deploy`, adding `--snapshot` for a plugin in a monorepo.
+See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 ###  How much work is this for our team? 
 Your Organization admin sets up access and roles in Canvas Platform. Each developer runs `canvas login` once per machine and uses `canvas deploy` where they used `canvas install`. Each pipeline gets a service account token and the same command change. Canvas handles every other part of the upgrade.
 ###  Will our plugins stop running or be degraded during the system upgrade? 
@@ -5232,7 +5238,7 @@ Field | Type | Required | Description
 `content`, `effects`, and `views` are accepted for compatibility and have no effect. `canvas init` adds them as empty lists, and you can remove them.
 ##  Variables 
 `variables` declares the configuration values and secrets a plugin reads from `self.secrets` at runtime. Values are set per instance with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set). See [Managing Variables](/sdk/secrets/).
-`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a custom data namespace, and refuses a manifest that declares them.
+`namespace_read_access_key` and `namespace_read_write_access_key` are reserved for a plugin deployed through Canvas Platform: Canvas Platform supplies them to plugins entitled to a custom data namespace. It refuses a manifest that declares either key in `variables` or in the deprecated `secrets` list.
 Field | Type | Required | Description  
 ---|---|---|---  
 `name` | string | Yes | The key the value is read under in `self.secrets`.  
@@ -11520,7 +11526,7 @@ AttributeHub tables live inside your plugin's custom data namespace, so a plugin
     ```
 Use `read_write` to create hubs or set attributes. `read` is enough to query hubs in a namespace that another plugin already owns.
 A plugin that creates its own namespace needs no access key. Canvas generates `namespace_read_access_key` and `namespace_read_write_access_key` when the first `read_write` plugin initializes the namespace, and stores both on that plugin so you can retrieve them from the Admin UI.
-A plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) that joins a namespace another plugin owns declares only its `custom_data` block. Canvas Platform supplies the access key once the organization that runs the instance consents, and refuses a manifest that declares `namespace_read_access_key` or `namespace_read_write_access_key` in `variables`. See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
+A plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) that joins a namespace another plugin owns declares only its `custom_data` block. Canvas Platform supplies the access key once the organization that runs the instance consents, and refuses a manifest that declares `namespace_read_access_key` or `namespace_read_write_access_key` in `variables` or `secrets`. See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 A plugin installed with the deprecated `canvas install` that joins a namespace another plugin owns declares the matching key as a variable, so that an operator can set the value at install time:
     ```json
     "variables": [
@@ -13062,7 +13068,9 @@ For a full overview of how namespaces are created, managed, and cleaned up durin
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform holds each namespace's access keys and sends them to every plugin entitled to them, so no key is copied between plugins:
   - The first plugin that declares `"access": "read_write"` for a namespace on an instance creates it there and owns it.
   - Another plugin that declares the same namespace, to read or to write, needs consent from the organization that runs the instance. `canvas deploy` shows each consent request and asks you to answer it; the deployment starts once every request is approved, and an approval stands for later deploys to that instance.
-  - Leave `namespace_read_access_key` and `namespace_read_write_access_key` out of the manifest's `variables`. Canvas Platform supplies them, refuses a manifest that declares them, and refuses `canvas config set` for them.
+  - Leave `namespace_read_access_key` and `namespace_read_write_access_key` out of the manifest's `variables` and out of its deprecated `secrets` list. Canvas Platform supplies both keys and refuses `canvas config set` for them. 
+    - Canvas Platform refuses a push whose manifest declares either key in either list, with a reason such as `namespace_read_write_access_key is set by Canvas for custom data and cannot be declared.`
+    - To fix it, remove the key from `variables` and `secrets`, keep the `custom_data` block, commit the change, and run `canvas deploy` again.
   - A namespace that already exists on an instance, created by a plugin installed with `canvas install`, keeps its data and its keys. Canvas records those keys with Canvas Platform when it upgrades your organization's plugins; see [Upgrading to Canvas Platform](/guides/upgrading-to-canvas-platform/).
 ###  Access keys for plugins installed with `canvas install` (deprecated) 
 > **Warning:** `canvas install` is deprecated, and support ends on December 14, 2026. The rest of this section describes how plugins installed straight onto an instance share a namespace. Plugins deployed with `canvas deploy` share a namespace as described in Custom data on Canvas Platform. 
@@ -15812,6 +15820,10 @@ A Claim.MD edit code, such as `DP01`, `PH-INSSX`, `PHTXNMY1`, or `CHGAMT` | Clai
 A claim adjustment or remark code, such as `CO-45`, `CO-16`, or `N381` | The payer's remittance denied or adjusted a service | `ERA DENIAL - Claim / service lacks information which is needed for adjudication. Check Remittance Remark Codes` | Empty  
 `fields` holds a comma-separated list of Claim.MD field names, such as `diag_ref_1`, `charge_1`, `bill_taxonomy`, or `prov_npi`. It's empty for messages from the payer.
 Treat `response` as display text. The same code can come with different wording from different payers. The text can also quote a value from the claim in brackets, such as a taxonomy code or an NPI.
+Claim.MD reports its own messages about a claim twice:
+  - When Canvas uploads the claim, Claim.MD replies at once with messages such as `Acknowledged`, edit warnings, and rejections. These messages have no ID, so their `clearinghouse_response_id` is empty.
+  - Claim.MD's response feed later sends the same messages again, each with an ID.
+Canvas stores these messages once. When the feed repeats the messages of an upload reply, Canvas writes the feed's IDs into `clearinghouse_response_id` on the stored details and adds no new `ClaimResponse`. The stored details keep their `status` and the response keeps its `response_time`, even when the feed reports a different one. A resubmitted claim that Claim.MD rejects again for the same reason gets a new `ClaimResponse`.
 To list the problems on a claim with the fields to fix:
     ```python
     from canvas_sdk.v1.data import Claim
@@ -16241,7 +16253,7 @@ Field Name | Type | Description
 dbid | Integer |   
 claim | Claim |   
 status | String | Code the clearinghouse sent; see ClaimResponseStatus  
-response_time | DateTime |   
+response_time | DateTime | When Claim.MD reported the response. For an upload reply, when Canvas received it. Otherwise Claim.MD's time in its account's own time zone, read as UTC, so it can be several hours off  
 clearinghouse_claim_id | String |   
 remote_claim_id | String |   
 batch_id | String |   
@@ -16268,7 +16280,7 @@ Field Name | Type | Description
 ---|---|---  
 dbid | Integer |   
 claim_response | ClaimResponse |   
-clearinghouse_response_id | String | Claim.MD's ID for this message  
+clearinghouse_response_id | String | Claim.MD's ID for this message. Empty until Claim.MD's response feed reports the message; see What a claim response detail holds  
 response_code | String | The message's code, such as `ACK`, `A220-PR`, `DP01`, or `CO-45`  
 response | String | The message text  
 fields | String | Comma-separated Claim.MD field names the message is about, or empty  
@@ -21302,6 +21314,37 @@ When a lab result names the lab that performed a value, the LabValue points to a
     for value in report.values.select_related("performer"):
         performing_lab = value.performer.name if value.performer else None
     ```
+###  Health Gorilla order status 
+When staff send a lab order electronically, Canvas transmits it to Health Gorilla and records the progress of the send on the order. Canvas sets `transmission_type` to `H` when it starts the send. Health Gorilla returns its result asynchronously, so Canvas checks for the result after the send.
+The order's `manual_processing_status` and `manual_processing_comment` show where the send stands:
+`manual_processing_status` | What it means | `manual_processing_comment`  
+---|---|---  
+`IN_PROGRESS` | Canvas started the send and is waiting for Health Gorilla's result. | `Awaiting Response`  
+`PROCESSED` | Health Gorilla accepted the order. Canvas also sets `healthgorilla_id`. | `Sent electronically.`  
+`NEEDS_REVIEW` | The order needs staff action before the lab receives it. | The error that stopped the send  
+ManualProcessingStatus also has a `FLAGGED` value, which Canvas doesn't set when it sends an order.
+Canvas sets `NEEDS_REVIEW` in these cases:
+  - Canvas couldn't send the order, for example because it couldn't find a provider with a valid NPI for the order. Canvas also changes `transmission_type` to `M` (manual).
+  - The patient's registration or coverage is missing information the order needs, such as a mailing address, complete coverage details, or a payer address. `transmission_type` stays `H`.
+  - Health Gorilla returned an error. When the lab requires some of the tests to be placed in separate orders, the comment lists the groups of tests.
+  - Health Gorilla's result expired or couldn't be found when Canvas checked for it.
+To find the orders that need staff action, filter on `NEEDS_REVIEW` and read the reason from `manual_processing_comment`:
+    ```python
+    from canvas_sdk.v1.data.lab import LabOrder
+    needs_review = LabOrder.objects.committed().filter(
+        manual_processing_status=LabOrder.ManualProcessingStatus.MANUAL_PROCESSING_STATUS_NEEDS_REVIEW,
+    )
+    for order in needs_review:
+        reason = order.manual_processing_comment
+    ```
+####  Follow-up tasks 
+When the send itself fails, Canvas creates a [Task](/sdk/data-task/#task) for the first [Team](/sdk/data-team/#team) whose `responsibilities` include `COMPLETE_OPEN_LAB_ORDERS` ([Complete open lab orders](/sdk/data-team/#teamresponsibility)). If no team has that responsibility, Canvas doesn't create a task. The task's `title` depends on the cause:
+  - `Error Handling: Lab Order ID <order id>` when Canvas couldn't send the order. The task's comment holds the error message.
+  - `Update registration and resubmit lab order on <date of service>` when the patient's registration or coverage is missing information. The date has the form `YYYY-MM-DD`, and Canvas adds the `Urgent` label when the instance has one.
+An error that Canvas finds later, in Health Gorilla's result, sets `NEEDS_REVIEW` without creating either task.
+####  Parent orders and replacement orders 
+`parent_order` doesn't link a replacement order to the order it replaces. Canvas sets `parent_order` only on a sub-order it creates when it splits one order into several for Health Gorilla. The parent's sub-orders are in its `laborder_set`, and the parent's status follows theirs: it moves to `NEEDS_REVIEW` when a sub-order doesn't reach `PROCESSED`.
+When staff place a new order to replace one that needs review, Canvas doesn't link the new order to the earlier one. To pair them, compare the orders yourself, for example by `patient` and by the `ontology_test_code` of each order's `tests`.
 ##  Delegations 
 When staff send a lab report to a provider for signature, Canvas records a [DocumentReviewDelegation](/sdk/data-document-review-delegation/). It records another when the provider signs the report and Canvas returns it. The delegations for a lab report are available through two accessors:
     ```python
@@ -27199,7 +27242,7 @@ To find the roles that assign a given auth group, start from the AuthGroup:
 ###  Staff 
 Field Name | Type | Description  
 ---|---|---  
-id | UUID |   
+id | UUID | A 32-character dashless UUID. It's the same value as the `id` of the staff member's FHIR [Practitioner](/api/practitioner/) resource.  
 dbid | Integer |   
 created | DateTime |   
 modified | DateTime |   
