@@ -314,6 +314,9 @@ sections:
           - name: item
             description: >-
               List of service charges to be used in the claim.
+            read_and_search_description: >-
+              List of the claim's active service charges. Charges removed from the claim are not listed.<br><br>
+              A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. To find the claim's encounter in that case, match the claim's `note-id` extension to the `note-id` extension on the [Encounter](/api/encounter/).
             type: array[json]
             required_in: create
             attributes:
@@ -366,10 +369,18 @@ sections:
                  - name: value
                    type: integer
                    description:  Numerical value (with implicit precision)
+              - name: net
+                type: json
+                exclude_in: create, update
+                description: Total charge for this item.
+                attributes:
+                 - name: value
+                   type: decimal
+                   description: The item's total charge. `unitPrice.value` is this amount divided by `quantity.value`.
               - name: encounter
                 type: array[json]
                 exclude_in: create, update
-                description: Encounters related to this billed item.
+                description: The encounter of the claim's note. Every item on the claim carries the same encounter reference.
                 attributes: 
                   - name: reference
                     type: string
@@ -805,7 +816,13 @@ print(response.text)
             },
             "net": {
                 "value": 50.0
-            }
+            },
+            "encounter": [
+                {
+                    "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                    "type": "Encounter"
+                }
+            ]
         },
         {
             "sequence": 2,
@@ -829,7 +846,13 @@ print(response.text)
             },
             "net": {
                 "value": 200.0
-            }
+            },
+            "encounter": [
+                {
+                    "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                    "type": "Encounter"
+                }
+            ]
         }
     ]
 }
@@ -1282,7 +1305,13 @@ print(response.text)
                         },
                         "net": {
                             "value": 50.0
-                        }
+                        },
+                        "encounter": [
+                            {
+                                "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                "type": "Encounter"
+                            }
+                        ]
                     },
                     {
                         "sequence": 2,
@@ -1306,7 +1335,13 @@ print(response.text)
                         },
                         "net": {
                             "value": 200.0
-                        }
+                        },
+                        "encounter": [
+                            {
+                                "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                "type": "Encounter"
+                            }
+                        ]
                     }
                 ]
             }
