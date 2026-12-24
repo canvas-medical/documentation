@@ -53,7 +53,7 @@ Canvas Platform treats each name in the list as a sensitive variable. Its value 
 
 {% include alert.html type="warning" content="<b>Deprecation Notice:</b> The legacy <code>secrets</code> array format is deprecated. Use the <code>variables</code> format shown above instead. The legacy format will continue to work but displays a deprecation warning during <code>canvas validate-manifest</code>." %}
 
-> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are hidden in Admin. A value you set with `canvas config set` while the manifest uses `secrets` is stored as sensitive and stays sensitive, even after a rollback.
+> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are hidden in Admin. A value you set with `canvas config set` while the manifest uses `secrets` is stored as sensitive and stays sensitive, even after a rollback. A value that hasn't changed since then follows the manifest: deploying a version that declares it `sensitive: false` shows it in Admin again, so declare every credential `sensitive: true`.
 
 #### Migrating from the legacy `secrets` array
 
