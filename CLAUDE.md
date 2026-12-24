@@ -169,6 +169,8 @@ An empty `XDG_CONFIG_HOME` keeps a personal `uv.toml` `exclude-newer` window fro
 - **generate-context.yml** — builds AI context files (`sdk-context.txt`, `fhir-context.txt`) on push to main
 - **update-algolia.yml** — updates search index
 - **merge-release-branch.yml** — auto-merges release branches
+- **amplify-preview.yml** — gives each PR that is ready for review an Amplify preview (an Amplify branch named after its head branch) and deletes it when the PR goes to draft or closes, since every preview counts toward Amplify's 50-branches-per-app quota
+  - Amplify's own PR previews are off for `main`. Dispatching the workflow on `main` sweeps every open PR into line, a preview for each ready one and none for drafts
 - **build-image.yml** — on a `.ruby-version` or `build-image/` change, pushes the Amplify build image (Ruby from `.ruby-version`, Node, uv) to ECR Public `docs-build:latest`
   - Amplify builds use that image, and `amplify.yml` fails a build whose image Ruby doesn't match `.ruby-version`, so a Ruby bump's first Amplify build fails until the image push finishes; rerun it.
 
