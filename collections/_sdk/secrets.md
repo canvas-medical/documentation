@@ -53,7 +53,7 @@ Canvas Platform treats each name in the list as a sensitive variable. Its value 
 
 {% include alert.html type="warning" content="<b>Deprecation Notice:</b> The legacy <code>secrets</code> array format is deprecated. Use the <code>variables</code> format shown above instead. The legacy format will continue to work but displays a deprecation warning during <code>canvas validate-manifest</code>." %}
 
-> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are stored as sensitive and hidden in Admin, and they stay sensitive after a rollback.
+> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are hidden in Admin. A value you set with `canvas config set` while the manifest uses `secrets` is stored as sensitive and stays sensitive, even after a rollback.
 
 #### Migrating from the legacy `secrets` array
 
@@ -71,7 +71,7 @@ Once Canvas Platform stores a value as sensitive, the value stays sensitive. Cha
    $ canvas deploy my-plugin/acme__my_plugin --push-only
    ```
 
-3. Note the current value of each variable that is no longer sensitive. A sensitive value can't be read back, and clearing it removes it. Then clear the stored value, on each instance. You can list several variables in one command:
+3. Have the value of each variable that is no longer sensitive ready from your own records. Canvas can't show a sensitive value, and clearing it removes it. Then clear the stored value, on each instance. You can list several variables in one command:
 
    ```console
    $ canvas config unset acme__my_plugin LOG_LEVEL --instance acme-staging
@@ -155,7 +155,7 @@ On this page, you will find input fields for each variable defined in your manif
   <img src="/assets/images/sdk/secrets/plugins_secrets_settings_with_permissions.png" alt="Setting plugin variables" width="100%">
 </div>
 
-Sensitive variables can be protected by managing user permissions. Only users explicitly assigned as "managing users" for a plugin can see its variables section or overwrite its sensitive variables (as well as other sensitive settings like the plugin package file download link). Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
+Sensitive variables can be protected by managing user permissions. When a plugin has managing users assigned, only those users can see its variables section or overwrite its sensitive variables. The same applies to other sensitive settings, such as the plugin package file download link. Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. If no managing users are assigned, every Admin user can see the variables section. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
 
 
 ### Accessing Variables in Your Plugin
