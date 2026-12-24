@@ -6040,7 +6040,8 @@ A display of `"No Coverage"` are for claims that are self pay.
   - No Coverage 
 item 
 array[json] 
-List of service charges to be used in the claim.
+List of the claim's active service charges. Charges removed from the claim are not listed.  
+A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. The claim's `note-id` extension still links the claim to its note and encounter, as `item.encounter` describes.
 Click to view child attributes
 sequence 
 positive integer 
@@ -6083,9 +6084,17 @@ Click to view child attributes
 value 
 integer 
 Numerical value (with implicit precision)
+net 
+json 
+Total charge for this item.
+Click to view child attributes
+value 
+decimal 
+The item's total charge, or `0` when the item has no charge. `unitPrice.value` is this amount divided by `quantity.value`, rounded to two decimal places. An item whose `quantity.value` is `0` has no `unitPrice`.
 encounter 
 array[json] 
-Encounters related to this billed item.
+The encounter of the claim's note. Every item on the claim carries the same encounter reference. When the claim's note has no encounter, the items have no `encounter` element.  
+To match a claim to its note or encounter without this element, compare the claim's `note-id` extension with the `note-id` extension on the [Encounter](/api/encounter/).
 Click to view child attributes
 reference 
 string 
@@ -6739,7 +6748,8 @@ A display of `"No Coverage"` are for claims that are self pay.
   - No Coverage 
 item 
 array[json] 
-List of service charges to be used in the claim.
+List of the claim's active service charges. Charges removed from the claim are not listed.  
+A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. The claim's `note-id` extension still links the claim to its note and encounter, as `item.encounter` describes.
 Click to view child attributes
 sequence 
 positive integer 
@@ -6782,9 +6792,17 @@ Click to view child attributes
 value 
 integer 
 Numerical value (with implicit precision)
+net 
+json 
+Total charge for this item.
+Click to view child attributes
+value 
+decimal 
+The item's total charge, or `0` when the item has no charge. `unitPrice.value` is this amount divided by `quantity.value`, rounded to two decimal places. An item whose `quantity.value` is `0` has no `unitPrice`.
 encounter 
 array[json] 
-Encounters related to this billed item.
+The encounter of the claim's note. Every item on the claim carries the same encounter reference. When the claim's note has no encounter, the items have no `encounter` element.  
+To match a claim to its note or encounter without this element, compare the claim's `note-id` extension with the `note-id` extension on the [Encounter](/api/encounter/).
 Click to view child attributes
 reference 
 string 
@@ -7268,7 +7286,13 @@ The request requires user authorization.
                     },
                     "net": {
                         "value": 50.0
-                    }
+                    },
+                    "encounter": [
+                        {
+                            "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                            "type": "Encounter"
+                        }
+                    ]
                 },
                 {
                     "sequence": 2,
@@ -7292,7 +7316,13 @@ The request requires user authorization.
                     },
                     "net": {
                         "value": 200.0
-                    }
+                    },
+                    "encounter": [
+                        {
+                            "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                            "type": "Encounter"
+                        }
+                    ]
                 }
             ]
         }
@@ -7834,7 +7864,13 @@ The request requires user authorization.
                                 },
                                 "net": {
                                     "value": 50.0
-                                }
+                                },
+                                "encounter": [
+                                    {
+                                        "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                        "type": "Encounter"
+                                    }
+                                ]
                             },
                             {
                                 "sequence": 2,
@@ -7858,7 +7894,13 @@ The request requires user authorization.
                                 },
                                 "net": {
                                     "value": 200.0
-                                }
+                                },
+                                "encounter": [
+                                    {
+                                        "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                        "type": "Encounter"
+                                    }
+                                ]
                             }
                         ]
                     }
