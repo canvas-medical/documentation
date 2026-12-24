@@ -83,30 +83,54 @@ office_visit_items = patient.billing_line_items.find(OfficeVisit)
 
 A billing line item stores its code in the `cpt` field without a code system, so `find` matches the field against the value set's `CPT`, `HCPCSLEVELII`, and `HCPCS` codes.
 
+**Find the BillingLineItems a Command created**
+
+When a [Perform](/sdk/commands/#perform) command is committed, Canvas adds a billing line item for each CPT code on the [Procedure](/sdk/data-procedure/#procedure) that the command records. The line item's `command_type` is the command's schema key, `perform`. Its `command_id` is the `dbid` of the Procedure, which is the command's [anchor object](/sdk/data-command/#the-anchor-object). `command_id` is not the `dbid` of the [Command](/sdk/data-command/) itself. Match it against the command's `anchor_object_dbid`:
+
+```python
+from canvas_sdk.v1.data.billing import BillingLineItem, BillingLineItemStatus
+from canvas_sdk.v1.data.command import Command
+
+command = Command.objects.get(id="c1b5a4d2-7e3f-4a8b-9c6d-2f1e0a9b8c7d")
+line_items = BillingLineItem.objects.filter(
+    note=command.note,
+    command_type=command.schema_key,
+    command_id=command.anchor_object_dbid,
+    status=BillingLineItemStatus.ACTIVE,
+)
+```
+
+Lab Order, Questionnaire, Physical Exam, Review of Systems, and Structured Assessment commands that add line items follow the same pattern. Their `command_id` is the `dbid` of the command's [LabOrder](/sdk/data-labs/#laborder) or [Interview](/sdk/data-questionnaire/#interview). When any of these commands is entered in error, Canvas sets its line items to `REMOVED`.
+
+Not every line item records the command behind it:
+
+- Line items from an [Immunize](/sdk/commands/#immunize) command have an empty `command_type` and a `command_id` of `None`.
+- Line items that staff add in the note footer, or that a plugin adds with the [AddBillingLineItem](/sdk/effect-billing-line-items) effect, have no creating command. Their `command_type` can be empty and their `command_id` can be `None`.
+
 For examples of how to use the BillingLineItem data class with the BillingLineItem effects, check out [this page](/sdk/effect-billing-line-items)
 
 ## Attributes
 
 ### BillingLineItem
 
-| Field Name   | Type                                            |
-| ------------ | ----------------------------------------------- |
-| id           | UUID                                            |
-| dbid         | Integer                                         |
-| created      | DateTime                                        |
-| modified     | DateTime                                        |
-| note         | [Note](/sdk/data-note)                          |
-| patient      | [Patient](/sdk/data-patient/#patient)           |
-| cpt          | String                                          |
-| charge       | Decimal                                         |
-| description  | String                                          |
-| units        | Integer                                         |
-| command_type | String                                          |
-| command_id   | Integer                                         |
-| status       | [BillingLineItemStatus](#billinglineitemstatus) |
-| assessments  | [Assessment](/sdk/data-assessment)[]            |
-| modifiers    | [BillingLineItemModifier](#billinglineitemmodifier)[] |
-| claimlineitem_set | [ClaimLineItem](/sdk/data-claim/#claimlineitem)[] |
+| Field Name        | Type                                                  | Description                                                                                                                                                 |
+|-------------------|-------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| id                | UUID                                                  |                                                                                                                                                             |
+| dbid              | Integer                                               |                                                                                                                                                             |
+| created           | DateTime                                              |                                                                                                                                                             |
+| modified          | DateTime                                              |                                                                                                                                                             |
+| note              | [Note](/sdk/data-note)                                |                                                                                                                                                             |
+| patient           | [Patient](/sdk/data-patient/#patient)                 |                                                                                                                                                             |
+| cpt               | String                                                |                                                                                                                                                             |
+| charge            | Decimal                                               |                                                                                                                                                             |
+| description       | String                                                |                                                                                                                                                             |
+| units             | Integer                                               |                                                                                                                                                             |
+| command_type      | String                                                | Schema key of the command that created the line item, such as `perform`. Can be empty.                                                                      |
+| command_id        | Integer                                               | `dbid` of the creating command's [anchor object](/sdk/data-command/#the-anchor-object), such as its Procedure. Not the Command's own `dbid`. Can be `None`. |
+| status            | [BillingLineItemStatus](#billinglineitemstatus)       |                                                                                                                                                             |
+| assessments       | [Assessment](/sdk/data-assessment)[]                  |                                                                                                                                                             |
+| modifiers         | [BillingLineItemModifier](#billinglineitemmodifier)[] |                                                                                                                                                             |
+| claimlineitem_set | [ClaimLineItem](/sdk/data-claim/#claimlineitem)[]     |                                                                                                                                                             |
 
 ### BillingLineItemModifier
 
