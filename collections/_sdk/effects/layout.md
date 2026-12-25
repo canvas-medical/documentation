@@ -298,7 +298,7 @@ Values in the `PatientNoteHeaderDropdownConfiguration.Items` enum are:
 
 ## Note Header Assignee Options
 
-The `NoteHeaderAssigneeOptions` effect sets which staff members and teams appear in a note header's "Assigned to" dropdown, and in what order. Use it to put the most likely assignees at the top, or to hide staff and teams that shouldn't receive notes.
+The `NoteHeaderAssigneeOptions` effect sets which staff members and teams appear in a note header's "Assigned to" dropdown, and in what order. Use it to put the most likely assignees at the top, or to hide staff and teams who rarely receive notes.
 
 Return the effect from a handler for the [`PATIENT_NOTE_HEADER_ASSIGNEE__POST_SEARCH`](/sdk/events/#patient_note_header_assignee__post_search) event. The event's `results` context lists every assignee the dropdown would show. Teams come first, sorted by name, then active staff, sorted by last name and first name. Each entry has an `id`, a `type` of `staff` or `team`, and a `label`. A staff entry's `id` is the [Staff](/sdk/data-staff/) id, and a team entry's `id` is the [Team](/sdk/data-team/) id.
 
