@@ -57,7 +57,7 @@ class HealthCoach(CustomModel):
     extended_attributes = JSONField()    
  ```
 
-This above definition will result in a PostgreSQL table named `healthcoach`. It will have a primary key
+This above definition will result in a PostgreSQL table named `healthcoach`. The table name is the class name in lowercase, with no plugin prefix. Plugins in one namespace that define models with the same class name share one table. See [Plugins That Share a Namespace](/sdk/custom-data-namespace-lifecycle/#plugins-that-share-a-namespace). It will have a primary key
 column named `dbid` of type `serial`, an auto-incrementing integer. It will have six additional columns
 of `text`, `integer`, `numeric(3,8)`, `boolean`, `jsonb`,`date`, and `timestamp with time zone`, respectively.
 
