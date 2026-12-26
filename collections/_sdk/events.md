@@ -70,6 +70,7 @@ The actor is available in the following contexts:
 - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
 - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
 - **Patient portal events** — all `PATIENT_PORTAL__*` events
+- **Receipt events**: `PATIENT_RECEIPT_CREATED`, carrying the user who took or made the payment
 
 ```python
 from canvas_sdk.effects import Effect
@@ -1502,6 +1503,52 @@ The event fires once per claim after the transaction commits, so the context hol
         "allocated_cents": str
     }
 ]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="patient_receipt_created"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">PATIENT_RECEIPT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs once Canvas has created the PDF of a new payment receipt. Handle it to send the receipt to the patient portal with the <a href="/sdk/effect-share-receipt-to-portal/">Share Receipt to Portal</a> effect.
+<br/><br/>
+<code>patient_id</code> is <code>null</code> when the receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims.
+<br/><br/>
+<code>source</code> names the workflow that took the payment:
+<ul>
+<li><code>profile_collection</code>: a staff member collected the payment from the patient's profile</li>
+<li><code>claims_queue</code>: a staff member posted the patient payment from the claims queue</li>
+<li><code>portal</code>: the payment was made in the patient portal</li>
+<li><code>data_integration</code>: the payment came in through a data integration</li>
+<li><code>plugin_card_charge</code>: a plugin's <a href="/sdk/effect-charge-stored-card/">Charge Stored Card</a> effect</li>
+<li><code>plugin_claim_payment</code>: a plugin's <a href="/sdk/effect-claims/#post-payment"><code>ClaimEffect.post_payment</code></a></li>
+</ul>
+<code>originator</code> names who triggered it, by <code>type</code> and <code>id</code>:
+<ul>
+<li><code>staff</code>: the <a href="/sdk/data-staff/#staff">Staff</a> id</li>
+<li><code>patient</code>: the <a href="/sdk/data-patient/#patient">Patient</a> id, for a patient paying on their own chart in the portal</li>
+<li><code>representative</code>: the <code>dbid</code> of the <a href="/sdk/data-canvasuser/#user">CanvasUser</a> login, for anyone paying in the portal on a chart that isn't their own. This holds even when they have a chart of their own.</li>
+<li><code>plugin</code>: the plugin's name</li>
+<li><code>integration</code>: <code>null</code></li>
+</ul>
+The event's <a href="#event-actor">actor</a> is the user who took or made the payment, also when a plugin collected the payment for them.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": <a href='/sdk/data-receipt/#receipt'>receipt_id</a>
+"type": <a href='/sdk/data-receipt/#receipt'>Receipt</a></pre></td>
+      <td><pre>"receipt_id": <a href='/sdk/data-receipt/#receipt'>receipt_id</a>
+"patient_id": <a href='/sdk/data-patient/#patient'>pt_id</a> | null
+"payment_collection_id": <a href='/sdk/data-posting/#paymentcollection'>pc_id</a>
+"source": str
+"originator":
+  "type": str
+  "id": str | int | null</pre></td>
     </tr>
   </tbody>
 </table>
