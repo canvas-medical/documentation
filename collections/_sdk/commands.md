@@ -1592,6 +1592,7 @@ Built-in validations ensure that:
 - Only lab partners with electronic ordering enabled support the `send()` method.
 - The command must be committed/signed before it can be sent electronically.
 - The patient must have an address and phone number on file.
+- If the order is billed to insurance, each coverage on the order must have a payer address selected, which is the coverage's [`issuer_address`](/sdk/data-coverage/#coverage). To set it from a plugin, pass `issuer_address_id` to the [Coverage effect](/sdk/effect-coverage/).
 - The ordering provider must have an NPI.
 
 **Command-specific parameters**:
