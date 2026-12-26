@@ -184,8 +184,11 @@ On failure, `error.code` names the condition that stopped the charge.
 | `amount_exceeds_balance` | A charge with no `claim_id` exceeds the patient's outstanding balance. The amount is validated against the balance before the card is charged. |
 | `nothing_to_charge`      | A per-claim charge with `copay` set to `false` was attempted, but the claim has no chargeable, non-copay balance. Set `copay` to `true` to record a copay or prepayment instead. |
 | `charge_failed`          | An unexpected failure occurred while processing the charge. Retry using the same `idempotency_key`; the retry will not double-charge the patient. |
+| `requires_action`        | Under the built-in Stripe processor, the card issuer asked for extra verification (3D Secure), which a stored-card charge can't complete. Canvas cancels the payment in Stripe, so the card is not charged. A retry with the same `idempotency_key` fails the same way, so charge a different card or collect the payment another way. |
 
 The payment processor's own decline codes also pass through in `error.code` — for example, `card_declined` from Stripe — and can arrive at charge time. Handle an unrecognized code gracefully rather than matching against a fixed set, since the processor can surface codes this list does not name.
+
+The built-in Stripe processor counts a charge as paid only when Stripe reports the payment as succeeded. When Stripe returns a payment it hasn't completed, Canvas cancels it and reports the failure with Stripe's payment status as `error.code`, such as `requires_action` or `requires_payment_method`.
 
 <br/>
 <br/>
