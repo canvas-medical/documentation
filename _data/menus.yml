@@ -1077,6 +1077,9 @@ effects_module:
   - title: "Refill Request"
     url: /sdk/effect-update-refill-request/
     description: Assign a pending refill request to a staff member, or ignore it.
+  - title: "Refund Card Payment"
+    url: /sdk/effect-refund-card-payment/
+    description: Refund a card payment, or its part on one claim, to the card it was charged on.
   - title: "Reload Action Buttons"
     url: /sdk/effect-reload-action-buttons/
     description: Re-evaluate a note's or patient's action buttons in real time.
