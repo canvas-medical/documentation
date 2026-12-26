@@ -421,6 +421,7 @@ To let other organizations take their own copy of the plugin and change it, set 
 A plugin offered for customizing needs:
 
 - A file named exactly `LICENSE` beside `CANVAS_MANIFEST.json` in the package folder, with the license that other organizations take their copy under. It is UTF-8 text, not blank, and at most 100 KB (102,400 bytes). The manifest's [`license`](#top-level-fields) string doesn't take its place.
+  - Keep `LICENSE` out of `.gitignore`. [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) refuses the plugin when the files it pushes don't include `LICENSE`, even though `canvas validate` finds the file on disk.
 - A listing with no `pricing` and no `vendors`.
 - A `kind` of `plugin`. An agent's listing can't offer `customize`, and neither can a [bundle](#bundles), which has no code of its own to copy.
 
