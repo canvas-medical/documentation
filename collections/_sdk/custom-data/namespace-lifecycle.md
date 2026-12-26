@@ -70,6 +70,30 @@ The path depends on the declared access level and whether the namespace already 
 | `read` | No | N/A | Installation fails |
 | `read` | Yes | Invalid or missing | Installation fails |
 
+## What Installing a Plugin Does to Existing Tables
+
+Each time a plugin with `"access": "read_write"` is installed or redeployed, Canvas builds tables from that plugin's own model files. A plugin with `read` access creates no tables. A model whose table points at a schema other than the plugin's namespace stops the installation with an error that ends in `A plugin may only define tables within its own namespace.`
+
+Installation only adds to the namespace:
+
+- It creates a table for each CustomModel whose table doesn't exist yet.
+- It adds a column for each field that the table doesn't have yet. New columns get no default value and no database constraints.
+- It creates each index and unique constraint that the model declares, if it doesn't exist yet.
+
+Installation never drops a table or a column, changes the type of an existing column, or deletes rows. A table or column left behind by a renamed or removed model stays in the namespace until you run [`canvas namespace reset`](#resetting-a-namespace) or [`canvas namespace drop`](#dropping-a-namespace).
+
+A unique constraint added to a table that already holds rows can't be built if those rows already break it, and the installation fails. Remove or fix the duplicate rows, then install again.
+
+### Plugins That Share a Namespace
+
+Installing a plugin leaves the other plugins' tables in its namespace alone. The exception is a CustomModel with the same class name as one of theirs. A CustomModel's table is named after its class name in lowercase, with no plugin prefix (see [Basic CustomModel](/sdk/custom-data-custom-models/#basic-custommodel)). So two plugins that each define a `HealthCoach` model in one namespace share a single `healthcoach` table:
+
+- The second plugin's installation finds the table already there and adds its own fields to it as columns, along with its indexes and unique constraints.
+- A field whose column already exists keeps the column type from the earlier installation.
+- Both plugins read and write the same rows.
+
+Teams that share a namespace should agree on model class names, or share a model on purpose with identical definitions, as in [Example: Sharing CustomModels](/sdk/custom-data-sharing-data/#example-sharing-custommodels).
+
 ## Development Workflow
 
 When developing a plugin with custom data, you'll typically iterate through cycles of changing your models,

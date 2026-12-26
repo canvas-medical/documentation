@@ -25,7 +25,7 @@ then it must do so via API calls.
 
 ### Namespace Lifecycle
 
-For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/).
+For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/). Installing a plugin only adds tables, columns, and indexes. It changes another plugin's tables only when both plugins define a model with the same class name. See [What Installing a Plugin Does to Existing Tables](/sdk/custom-data-namespace-lifecycle/#what-installing-a-plugin-does-to-existing-tables).
 
 ### Custom data on Canvas Platform
 
