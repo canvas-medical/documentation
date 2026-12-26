@@ -80,6 +80,8 @@ Canvas runs only the handlers and applications the manifest lists. A handler cla
 | `catalog` | object | No | The plugin's listing in the Canvas Platform plugin catalog. See [Catalog](#catalog). |
 | `dependencies` | array | No, except in a bundle | Other plugins Canvas Platform installs with this one, each pinned to an exact version or a compatible release. See [Dependencies and bundles](#dependencies-and-bundles). |
 | `bundle` | boolean | No | `true` for a plugin made only of its `dependencies` and its catalog listing. Defaults to `false`. See [Dependencies and bundles](#dependencies-and-bundles). |
+| `studio` | object | No | The Canvas Studio project types the plugin may have, and the one it has now. See [Studio](#studio). |
+| `parent` | object | No | The plugin this one was customized from, and the version it was copied at. See [Parent](#parent). |
 | `references` | array of strings | No | Links to related documentation or resources. |
 | `diagram` | string or boolean | No | Path to an architecture or workflow diagram, or `false`. |
 
@@ -490,6 +492,64 @@ A bundle lists several plugins that Canvas Platform deploys together under one c
 ```
 
 Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` can't install one.
+
+## Studio
+
+`studio` records which kinds of Canvas Studio project the plugin may have, and which kind it has now. Studio has two project types:
+
+- `configure_and_install`: a Configure and Install project, which sets up the plugin and installs it on your organization's instances.
+- `build`: a Build project, which runs through discovery, initial build, iteration, final review, and publishing, so Studio users can change the plugin's code.
+
+```json
+{
+  "studio": {
+    "eligible": {"configure_and_install": true, "build": true},
+    "current": "configure_and_install"
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `eligible` | object | Yes | A boolean for each project type, `configure_and_install` and `build`, both required. `true` means the plugin may have that type of project. |
+| `current` | string | Yes | The project type the plugin has now: `configure_and_install` or `build`. Its entry in `eligible` must be `true`. |
+
+`canvas validate` and Canvas Platform apply the same rules to the block. It fails validation when it:
+
+- Leaves out `eligible` or `current`.
+- Has a key other than `eligible` and `current`, or `eligible` has a key other than the two project types.
+- Gives a value in `eligible` that isn't a boolean.
+- Names a project type in `current` that isn't `configure_and_install` or `build`, or whose entry in `eligible` is `false`.
+
+The block is optional. A manifest without it validates, and Canvas Platform reads it as both project types eligible, with `current` set to `build` for a plugin made in a Studio project and `configure_and_install` otherwise.
+
+Canvas Platform reads the block from `main`. When the block on `main` changes, for example when someone customizes the plugin in Studio, Canvas Platform commits the same block onto the plugin's other branches, so fetch and merge before your next push to any branch.
+
+`canvas` releases before 1.38.0 fail validation on any manifest that carries `studio` or [`parent`](#parent), because they don't recognize either key. Upgrade to `canvas` 1.38.0 or later before you validate or deploy a plugin whose manifest has either one.
+
+## Parent
+
+`parent` records the plugin that this plugin was copied from when it was customized from the catalog: the original's `name`, its `publisher`, and the `version` that was copied. When the original was itself a customized copy, its entry carries its own `parent`, so one manifest holds the plugin's whole lineage:
+
+```json
+{
+  "parent": {
+    "name": "availability_utilization",
+    "publisher": "acme",
+    "version": "2.0.0",
+    "parent": {"name": "provider_availability", "publisher": "canvas", "version": "1.4.2"}
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | Yes | The original plugin's manifest [`name`](#top-level-fields). Must not be empty. |
+| `publisher` | string | Yes | The slug of the Canvas Platform organization that publishes the original plugin, such as `canvas`. Plugin names are unique only within a publisher, so the name alone can match more than one plugin. Must not be empty. |
+| `version` | string | Yes | The original plugin's `plugin_version` that was copied. Must not be empty. |
+| `parent` | object | No | The plugin the original was copied from, with these same fields. |
+
+Each level of the lineage takes only these fields. `canvas validate` checks the shape of `parent` but doesn't look the plugins up on Canvas Platform.
 
 ## Tags
 
