@@ -151,6 +151,41 @@ staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
 url = staff.signature_url
 ```
 
+## Checking ID.me identity verification
+
+When a staff member verifies their identity with ID.me, Canvas records the verification as a [`StaffIdentityVerification`](#staffidentityverification). Use these records to find out whether a prescriber has verified their identity, and when.
+
+A staff member can verify more than once, so a staff member with at least one verification is verified. The `identity_verifications` accessor lists the newest `verified_at` first, so `first()` returns the latest verification, or `None` if the staff member has never verified:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+from logger import log
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+latest = staff.identity_verifications.first()
+if latest:
+    log.info(f"Verified with ID.me on {latest.verified_at}")
+else:
+    log.info("Not verified with ID.me")
+```
+
+To list every staff member with at least one verification in one query, filter `Staff` on the accessor:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+verified_staff = Staff.objects.filter(identity_verifications__isnull=False).distinct()
+```
+
+When the name ID.me verified differs from the staff member's name in Canvas, the verification still counts, and its `name_mismatch` is `True`. Filter on it to find staff whose name in Canvas may need updating:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+staff_to_update = Staff.objects.filter(identity_verifications__name_mismatch=True).distinct()
+```
+
 ## Reading the auth groups a role assigns
 
 A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
@@ -264,6 +299,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 | prescription_change_requests | [PrescriptionChangeRequest](/sdk/data-prescription-change-request/#prescriptionchangerequest)[] |                                                                                                                                                     |
 | google_calendar_busy_blocks  | [GoogleCalendarBusyBlock](/sdk/data-google-calendar/#googlecalendarbusyblock)[]                 |                                                                                                                                                     |
 | google_calendar_connection   | [GoogleCalendarConnection](/sdk/data-google-calendar/#googlecalendarconnection)                 |                                                                                                                                                     |
+| identity_verifications       | [StaffIdentityVerification](#staffidentityverification)[]                                       |                                                                                                                                                     |
 | full_name                    | String (computed)                                                                               | The staff member's first and last name, for example `Larry Weed`                                                                                    |
 | credentialed_name            | String (computed)                                                                               | The staff member's full name suffixed with their topmost credential abbreviation, for example `Larry Weed MD`                                       |
 | top_clinical_role            | [StaffRole](#staffrole) (computed)                                                              | The staff member's highest-ranking clinical role, selected by privilege level when they hold more than one, or `None` if they have no clinical role |
@@ -464,6 +500,18 @@ for metadata in staff.metadata.all():
 `PatientMetadata`. The `(staff, key)` pair is unique, so a given key has at most
 one value per staff member; use the [`StaffMetadata` effect](/sdk/effect-staff-metadata/)
 to upsert it from a plugin.
+
+### StaffIdentityVerification
+
+| Field Name    | Type            | Description                                                                                                                |
+| ------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| dbid          | Integer         |                                                                                                                            |
+| created       | DateTime        |                                                                                                                            |
+| modified      | DateTime        |                                                                                                                            |
+| staff         | [Staff](#staff) | The staff member who verified their identity                                                                               |
+| verified_at   | DateTime        | When the staff member completed the ID.me verification                                                                     |
+| policy_scope  | String          | The ID.me policy, or assurance level, the verification met, for example `http://idmanagement.gov/ns/assurance/ial/2/aal/2` |
+| name_mismatch | Boolean         | `True` when the name ID.me verified differs from the staff member's name in Canvas                                         |
 
 ## Enumeration types
 
