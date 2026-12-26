@@ -49,16 +49,54 @@ The flat `secrets` array is still accepted for backwards compatibility:
 "secrets": ["API_TOKEN"]
 ```
 
-It emits a deprecation warning during `canvas validate-manifest` and is mapped internally to `variables` entries with `sensitive: false`. To preserve sensitive treatment, migrate to the `variables` schema with `sensitive: true` and re-install the plugin.
+Canvas Platform treats each name in the list as a sensitive variable. Its value displays as `SENSITIVE` in the Admin UI, like any other sensitive value. To keep a setting readable, declare it in `variables` without `sensitive: true`, as [Migrating from the legacy `secrets` array](#migrating-from-the-legacy-secrets-array) describes.
 
 {% include alert.html type="warning" content="<b>Deprecation Notice:</b> The legacy <code>secrets</code> array format is deprecated. Use the <code>variables</code> format shown above instead. The legacy format will continue to work but displays a deprecation warning during <code>canvas validate-manifest</code>." %}
 
-> ⚠️ **Pre-existing values default to non-sensitive.** Any plugin secret that existed before Canvas 1.305.0 — or any value configured via the legacy `secrets:` array — is stored with `sensitive: false`. It will appear in plain text in the Admin UI until the owning plugin is migrated to the `variables` schema with `sensitive: true` and re-installed.
+> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are hidden in Admin. A value you set with `canvas config set` while the manifest uses `secrets` is stored as sensitive and stays sensitive, even after a rollback. A value that hasn't changed since then follows the manifest: deploying a version that declares it `sensitive: false` shows it in Admin again, so declare every credential `sensitive: true`.
+
+#### Migrating from the legacy `secrets` array
+
+Once Canvas Platform stores a value as sensitive, the value stays sensitive. Changing the manifest alone doesn't make it readable:
+
+- `canvas config set` keeps the value sensitive, even after the manifest declares the variable without `sensitive: true`.
+- `canvas deploy` refuses a revision that declares the variable as not sensitive while a stored value for it is sensitive, and names the variable. Deploying an earlier version that declares it that way is refused too.
+
+`canvas config unset` deletes the stored value, so the next `canvas config set` stores the value with the sensitivity the plugin declares. To move a plugin from `secrets` to `variables`:
+
+1. In `CANVAS_MANIFEST.json`, replace `secrets` with `variables`. Mark each credential `"sensitive": true`, and leave the flag off each setting that should stay readable.
+2. Push the change to the plugin's `main` branch on Canvas Platform without deploying it:
+
+   ```console
+   $ canvas deploy my-plugin/acme__my_plugin --push-only
+   ```
+
+3. Have the value of each variable that is no longer sensitive ready from your own records. Canvas can't show a sensitive value, and clearing it removes it. Then clear the stored value, on each instance. You can list several variables in one command:
+
+   ```console
+   $ canvas config unset acme__my_plugin LOG_LEVEL --instance acme-staging
+   ```
+
+4. Deploy the pushed `main`:
+
+   ```console
+   $ canvas deploy my-plugin/acme__my_plugin --no-push --instance acme-staging
+   ```
+
+5. Set each cleared value again:
+
+   ```console
+   $ canvas config set acme__my_plugin LOG_LEVEL=info --instance acme-staging
+   ```
+
+   `canvas config list` then shows the variable without the `(sensitive)` annotation.
+
+The plugin runs without the cleared values from step 3 until step 5, so run these steps close together. Variables that stay sensitive, such as `API_TOKEN`, keep their values, so skip steps 3 and 5 for them. Leave credentials sensitive.
 
 
 ### Configuring Variables from the CLI
 
-Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value keeps the sensitivity the manifest declares for it.
+Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value takes the sensitivity declared in the manifest at the head of the plugin's `main` branch on Canvas Platform, whichever branch you deployed from, except that a value already stored as sensitive stays sensitive.
 
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform stores the values for each instance and a configure deployment brings them to the running plugin:
 
@@ -94,7 +132,7 @@ $ canvas config list my_plugin
   LOG_LEVEL  [not set]
 ```
 
-To read a value, use the Django Admin UI (access is gated by managing-user permissions).
+To read a non-sensitive value, use the Django Admin UI (access is gated by managing-user permissions). Sensitive values cannot be read back in Admin or the CLI.
 
 > _The `--variable` flag, `canvas config list` sensitive marking, and Admin UI masking require Canvas CLI 0.146.0 or newer. Upgrade with `pip install --upgrade canvas`._
 
@@ -117,7 +155,7 @@ On this page, you will find input fields for each variable defined in your manif
   <img src="/assets/images/sdk/secrets/plugins_secrets_settings_with_permissions.png" alt="Setting plugin variables" width="100%">
 </div>
 
-Sensitive variables can be protected by managing user permissions. Only users explicitly assigned as "managing users" for a plugin can view or modify its sensitive variables (as well as other sensitive settings like the plugin package file download link). Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
+Sensitive variables can be protected by managing user permissions. When a plugin has managing users assigned, only those users can see its variables section or overwrite its sensitive variables. The same applies to other sensitive settings, such as the plugin package file download link. Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. If no managing users are assigned, every Admin user can see the variables section. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
 
 
 ### Accessing Variables in Your Plugin
