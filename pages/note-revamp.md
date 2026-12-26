@@ -34,7 +34,7 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 - A choice with up to five options shows every option as a chip, so one click picks it. Arrow keys move between the chips.
 - To delete a command that hasn't been committed, select the **x** beside its ⋮ menu, whether the command is open or collapsed.
 
-**Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note.
+**Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note. A collapse is saved in the browser you used, not with your account, and it's dropped after 30 days without another change.
 - A collapsed command is a read-only summary of up to two lines that shows only the fields that have a value. A summary that runs longer ends in an ellipsis.
 - Interaction warnings and failed interaction checks stay in the summary; a clean "no interactions found" result is left out.
 - Select anywhere on a collapsed command to open it. The command's title also opens and collapses it from the keyboard with Enter or Space.
@@ -42,6 +42,11 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 - A committed Assess Condition command opens collapsed, with its nested commands hidden.
 - While any command nested under a collapsed Assess Condition command is still uncommitted, all of its nested commands stay in view. Once every one is committed or entered in error, they hide under the collapsed Assess again.
 - Dragging a collapsed Assess Condition command moves its nested commands with it.
+- Select **Expand all** in the note header, next to **Search note**, to open every command in the note at once. It also opens the commands nested under an Assess Condition command. Once every command is open, the button reads **Collapse all** and returns them to their summaries. The button is unavailable on a note with no commands.
+- The button shows how many commands it changes. The count ends in **+**, such as **12+**, while some commands in the note haven't loaded yet.
+- In the **Sections** view, commands that show as rows in a History table aren't counted. **Expand all** and **Collapse all** leave them as they are.
+- **Expand all** and **Collapse all** save each uncommitted command's state, as collapsing it yourself does. It stays that way when you come back to the note. Committed commands keep their state only while the note is open, and open collapsed again the next time it loads.
+- A command added after you select **Expand all** or **Collapse all** opens as a new command does. A command you commit, such as by recording it or entering it in error, collapses.
 
 **Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
 - Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
