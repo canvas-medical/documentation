@@ -434,53 +434,95 @@ Each result's `clinical_quantities` array supplies the values for a [`ClinicalQu
 
 #### `GET /fdb/grouped-medication/{med_medication_id}/` — look up by FDB code
 
-Fetch one or more medications by FDB code. Pass a single `med_medication_id`, or a comma-separated list of ids, as the path segment.
+Fetch a medication by FDB code.
 
-| Parameter                   | Type                          | Description                        |
-|-----------------------------|-------------------------------|------------------------------------|
-| `med_medication_id` (path)  | int, or comma-separated ints  | One or more FDB medication ids.    |
+| Parameter                   | Type | Description             |
+|-----------------------------|------|-------------------------|
+| `med_medication_id` (path)  | int  | The FDB medication id.  |
 
 ```python
 from canvas_sdk.utils.http import ontologies_http
 
-# single FDB code
-response_json = ontologies_http.get_json("/fdb/grouped-medication/123456/").json()
-
-# multiple FDB codes
-med_medication_ids = ["123456", "123457"]
-response_json = ontologies_http.get_json(
-    f"/fdb/grouped-medication/{','.join(med_medication_ids)}/"
-).json()
+response_json = ontologies_http.get_json("/fdb/grouped-medication/436095/").json()
 ```
 
-Returns the same full `results` shape as the text/RxNorm search above — each entry includes every field, including `clinical_quantities`:
+Returns a single medication object with the same fields as a search result, including `clinical_quantities`, but without `search_rank`:
 
 ```json
 {
-  "results": [
+  "description_and_quantity": "Athenol 325 mg tablet",
+  "med_medication_id": 436095,
+  "search_terms": "Athenol 325 mg tablet|ACETAMINOPHEN ORAL|...|TYLENOL|...",
+  "med_medication_description": "Athenol 325 mg tablet",
+  "clinical_quantities": [
     {
-      "description_and_quantity": "Athenol 325 mg tablet",
-      "med_medication_id": 123456,
-      "search_terms": "Athenol 325 mg tablet|ACETAMINOPHEN ORAL|...|TYLENOL|...",
-      "med_medication_description": "Athenol 325 mg tablet",
-      "clinical_quantities": [
-        {
-          "erx_quantity": "1.0000000",
-          "representative_ndc": "11822317640",
-          "clinical_quantity_description": "tablet",
-          "erx_ncpdp_script_quantity_qualifier_code": "C48542",
-          "erx_ncpdp_script_quantity_qualifier_description": "Tablet"
-        }
-      ],
-      "etc_path_id": [3645, 574, 578, 577],
-      "etc_path_name": [
-        "Analgesic, Anti-inflammatory or Antipyretic",
-        "Analgesic, Anti-inflammatory or Antipyretic - Non-Opioid",
-        "Analgesic or Antipyretic Non-Opioid and Combinations",
-        "Analgesic or Antipyretic Non-Opioid"
-      ],
-      "rxnorm_rxcui": "313782"
+      "erx_quantity": "1.0000000",
+      "representative_ndc": "11822317640",
+      "clinical_quantity_description": "tablet",
+      "erx_ncpdp_script_quantity_qualifier_code": "C48542",
+      "erx_ncpdp_script_quantity_qualifier_description": "Tablet"
     }
+  ],
+  "etc_path_id": [3645, 574, 578, 577],
+  "etc_path_name": [
+    "Analgesic, Anti-inflammatory or Antipyretic",
+    "Analgesic, Anti-inflammatory or Antipyretic - Non-Opioid",
+    "Analgesic or Antipyretic Non-Opioid and Combinations",
+    "Analgesic or Antipyretic Non-Opioid"
+  ],
+  "rxnorm_rxcui": "313782"
+}
+```
+
+An id that doesn't match a medication returns a `404` status code.
+
+#### `GET /fdb/multi-grouped-medication/{med_medication_ids}/`: look up by multiple FDB codes
+
+Fetch several medications by FDB code in one request.
+
+| Parameter                    | Type                 | Description                              |
+|------------------------------|----------------------|------------------------------------------|
+| `med_medication_ids` (path)  | comma-separated ints | The FDB medication ids to look up.       |
+
+```python
+from canvas_sdk.utils.http import ontologies_http
+
+med_medication_ids = ["436095", "169434"]
+response_json = ontologies_http.get_json(
+    f"/fdb/multi-grouped-medication/{','.join(med_medication_ids)}/"
+).json()
+```
+
+Returns a list of medication objects shaped like the single lookup above. The list leaves out ids that don't match a medication, and its order can differ from the order of the ids you pass, so match results to your ids by `med_medication_id`.
+
+#### `GET /fdb/standard-sig/{med_medication_id}/`: get a medication's standard sig
+
+Fetch FDB's standard sig for a medication: the directions FDB suggests for it. Use it to prefill the `sig` of a [Prescribe](/sdk/commands/#prescribe) command.
+
+| Parameter                   | Type | Description             |
+|-----------------------------|------|-------------------------|
+| `med_medication_id` (path)  | int  | The FDB medication id.  |
+
+```python
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json("/fdb/standard-sig/169434/").json()
+```
+
+FDB writes each standard sig for patients in an age range. Offer the sig only to a patient whose age in days falls inside one of its `age_ranges`.
+
+| Field               | Type             | Description                                                                                                                                              |
+|---------------------|------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `med_medication_id` | int              | The FDB medication id you passed.                                                                                                                        |
+| `sig`               | string or `null` | FDB's standard sig. `null` when FDB has no standard sig for the medication, has more than one, or doesn't give the sig's patients as age ranges in days. |
+| `age_ranges`        | list             | The patient ages the sig applies to. Each range has `min_days` and `max_days`, both inclusive. Empty when `sig` is `null`.                                |
+
+```json
+{
+  "med_medication_id": 169434,
+  "sig": "take 1 tablet (50 mg) by oral route once daily at bedtime",
+  "age_ranges": [
+    {"min_days": 5475, "max_days": 23724}
   ]
 }
 ```
