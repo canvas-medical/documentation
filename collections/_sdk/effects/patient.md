@@ -27,7 +27,7 @@ Updates an existing patient record.
 - `patient_id` is required, and must be the id of an existing patient.
 - Only the attributes you set on the effect are changed. Attributes you leave unset keep their current values, and so does the patient's business line, which the effect has no attribute for.
 - To remove a patient's default location or default provider, set `default_location_id` or `default_provider_id` to `None`.
-- `addresses`, `external_identifiers`, and `previous_names` replace the stored values when you set them, so pass the complete list you want the patient to have. An external identifier you leave out of the list is deleted, unless it has already expired.
+- `addresses`, `external_identifiers`, and `previous_names` replace the stored values when you set them, so pass the complete list you want the patient to have. An external identifier you leave out of the list is deleted, unless it has already expired. For how Canvas matches each entry to a stored identifier, see [Updating external identifiers](#updating-external-identifiers).
 
 See [Updating a patient](#updating-a-patient) for an example.
 
@@ -126,6 +126,38 @@ The `PatientExternalIdentifier` dataclass represents an external identifier (ID)
 | --------- | ----- | ---------------------------------------------------------------------------------------- | -------- |
 | `system`  | `str` | URL of the system of origin for the external ID (e.g., `http://hl7.org/fhir/sid/us-ssn`) | Yes      |
 | `value`   | `str` | The external ID or membership number/value                                               | Yes      |
+
+### Updating external identifiers
+
+When `update()` sends `external_identifiers`, Canvas looks up each entry among the patient's stored identifiers. A `PatientExternalIdentifier` sets only `system` and `value`, so Canvas fills in the identifier's other fields with defaults:
+
+- use: `usual`
+- identifier type: none
+- issued date: 1970-01-01
+- expiration date: 2100-12-31
+
+Canvas keeps a stored identifier only when its system, value, and all of these fields match the entry. Otherwise Canvas adds a new identifier with the default values. The stored identifier is then left out of the list, so Canvas deletes it, unless it has already expired. An expired identifier stays, next to the new one.
+
+{% include alert.html type="warning" content="Setting <code>external_identifiers</code> in an update replaces each identifier that has a non-default use, type, or date. A matching system and value doesn't keep it. Identifiers added through the <a href='/api/patient/'>FHIR Patient API</a> can carry these fields. The replacement has a new id, and the original use, type, and dates are lost. To keep these identifiers, leave <code>external_identifiers</code> unset." %}
+
+An update that leaves `external_identifiers` unset doesn't change the patient's identifiers:
+
+```python
+from canvas_sdk.effects.patient import Patient
+from canvas_sdk.handlers.base import BaseHandler
+
+
+class UpdateNicknameHandler(BaseHandler):
+    def compute(self):
+        # external_identifiers is unset, so the patient's stored identifiers,
+        # with their use, type, and dates, stay as they are.
+        patient = Patient(
+            patient_id="existing-patient-uuid",
+            nickname="Jo",
+        )
+
+        return [patient.update()]
+```
 
 ## PatientAddress
 
