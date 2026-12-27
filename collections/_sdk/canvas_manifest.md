@@ -80,6 +80,7 @@ Canvas runs only the handlers and applications the manifest lists. A handler cla
 | `catalog` | object | No | The plugin's listing in the Canvas Platform plugin catalog. See [Catalog](#catalog). |
 | `dependencies` | array | No, except in a bundle | Other plugins Canvas Platform installs with this one, each pinned to an exact version or a compatible release. See [Dependencies and bundles](#dependencies-and-bundles). |
 | `bundle` | boolean | No | `true` for a plugin made only of its `dependencies` and its catalog listing. Defaults to `false`. See [Dependencies and bundles](#dependencies-and-bundles). |
+| `usage_units` | array of strings | No | Units the plugin records with [`RecordUsage`](/sdk/effect-record-usage/) beyond those its own `catalog.pricing` lists, each named once. A plugin in a bundle lists here the units of the bundle's pricing that it records. See [Bundles](#bundles). |
 | `references` | array of strings | No | Links to related documentation or resources. |
 | `diagram` | string or boolean | No | Path to an architecture or workflow diagram, or `false`. |
 
@@ -490,6 +491,17 @@ A bundle lists several plugins that Canvas Platform deploys together under one c
 ```
 
 Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` can't install one.
+
+A bundle prices the work of its plugins in its own `catalog.pricing`, but each plugin in it records that work itself with a [`RecordUsage`](/sdk/effect-record-usage/) effect. Canvas keeps a record only in a unit the recording plugin's own manifest lists. A plugin in a bundle has no listing of its own, so each plugin that records usage for the bundle names those units in its `usage_units`. If the Intake Suite listing above priced each `visit`, `acme__intake_summary` would list it:
+
+```json
+{
+  "name": "acme__intake_summary",
+  "usage_units": ["visit"]
+}
+```
+
+Write each unit as the bundle's pricing names it. `canvas validate` refuses `usage_units` that isn't a list of distinct, non-empty strings.
 
 ## Tags
 
