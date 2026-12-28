@@ -125,12 +125,19 @@ For examples of how to use the BillingLineItem data class with the BillingLineIt
 | charge            | Decimal                                               |                                                                                                                                                             |
 | description       | String                                                |                                                                                                                                                             |
 | units             | Integer                                               |                                                                                                                                                             |
+| charge_description | [ChargeDescriptionMaster](/sdk/data-charge-description-master/#chargedescriptionmaster) | Fee schedule row the charge is priced from. `None` when the origin supplied only a code.                                                                    |
+| ndc_code          | String                                                | NDC of the drug product given, in the format its vaccine or lot stores. Empty when no product is recorded.                                                  |
+| ndc_dosage        | String                                                | Quantity of the drug billed, from the vaccine given.                                                                                                        |
+| ndc_measure       | String                                                | Unit of `ndc_dosage`: `ML`, `UN`, `GR`, `F2`, or `ME`.                                                                                                      |
 | command_type      | String                                                | Schema key of the command that created the line item, such as `perform`. Can be empty.                                                                      |
 | command_id        | Integer                                               | `dbid` of the creating command's [anchor object](/sdk/data-command/#the-anchor-object), such as its Procedure. Not the Command's own `dbid`. Can be `None`. |
 | status            | [BillingLineItemStatus](#billinglineitemstatus)       |                                                                                                                                                             |
 | assessments       | [Assessment](/sdk/data-assessment)[]                  |                                                                                                                                                             |
 | modifiers         | [BillingLineItemModifier](#billinglineitemmodifier)[] |                                                                                                                                                             |
 | claimlineitem_set | [ClaimLineItem](/sdk/data-claim/#claimlineitem)[]     |                                                                                                                                                             |
+
+A claim line takes each NDC value from its billing line item, then from the fee schedule row when that value is
+empty. Changing `cpt` to a different code clears all three.
 
 ### BillingLineItemModifier
 
