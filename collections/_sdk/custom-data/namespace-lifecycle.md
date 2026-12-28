@@ -72,7 +72,7 @@ The path depends on the declared access level and whether the namespace already 
 
 ## What Installing a Plugin Does to Existing Tables
 
-Each time a plugin with `"access": "read_write"` is installed or redeployed, Canvas builds tables from that plugin's own model files. A plugin with `read` access creates no tables. A model whose table points at a schema other than the plugin's namespace stops the installation with an error that ends in `A plugin may only define tables within its own namespace.`
+Each time a plugin with `"access": "read_write"` is installed or redeployed, Canvas builds tables from that plugin's own model files. A plugin with `read` access creates no tables.
 
 Installation only adds to the namespace:
 
