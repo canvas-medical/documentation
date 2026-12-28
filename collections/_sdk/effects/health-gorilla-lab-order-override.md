@@ -42,7 +42,7 @@ set the same field, the later one wins.
 | organizational_account_number   | str    | Stamped on the contained authorizing `Organization.identifier` (Account Number).                                         | No       |
 | hg_organization_id              | str    | Health Gorilla facility id (`f-...`) used for the `requestgroup-performer` reference. Skips the lab-name catalog lookup. | No       |
 | hg_tenant_id                    | str    | Health Gorilla sub-tenant Organization id. With `hg_tenant_id` alone, adds a `requestgroup-authorizedBy` reference to `Organization/t-{tenant_id}`. With both `hg_tenant_id` and `hg_location_id` set, the reference is `Organization/tl-{tenant_id}-{location_id}` (the HG sub-tenant location form). | No       |
-| hg_location_id                  | str    | Health Gorilla tenant-location id. Combined with `hg_tenant_id` to produce a `tl-` `requestgroup-authorizedBy` reference. Has no effect on its own. | No       |
+| hg_location_id                  | str    | Health Gorilla tenant-location id. Combined with `hg_tenant_id` to produce a `tl-` `requestgroup-authorizedBy` reference. Has no effect on its own. Get the id from the Health Gorilla [Location search](#find-a-locations-id). | No       |
 | hg_practitioner_id              | str    | Health Gorilla Practitioner id, appended as an additional identifier on the contained Practitioner with system `https://www.healthgorilla.com`. Use when the ordering provider is registered with HG and you want to surface that registration on the outbound order alongside the NPI. | No       |
 | bill_to_code                    | [BillToCode](#billtocode) | Explicit `Account.type` coding. Overrides the existing coverage-derived inference.                  | No       |
 
@@ -90,6 +90,71 @@ class InjectPartnerLabAccount(BaseHandler):
             bill_to_code="self",
         ).apply()]
 ```
+
+## Route orders by practice location
+
+When several Canvas practice locations share one Health Gorilla tenant, return `hg_tenant_id` and `hg_location_id` for each order so the requisition prints the ordering site's address. An order without a `requestgroup-authorizedBy` reference prints the tenant's default location, whichever practice location placed it.
+
+{% include alert.html type="info" content="The location sets the address on the printed requisition, not the practice name. Health Gorilla prints the top-level organization name on every requisition, so orders from different locations show the same name." %}
+
+### Find a location's id
+
+List the tenant's locations with the Health Gorilla FHIR API [Location search](https://developer.healthgorilla.com/reference/location). The request needs a Health Gorilla OAuth token with the `location.read` scope:
+
+```text
+GET {base}/fhir/R4/Location?organization=t-{tenantID}
+```
+
+Each location in the result has an `id` of the form `tl-{tenantID}-{locationID}`. Set `hg_location_id` to the `{locationID}` part. Canvas builds the `tl-{tenantID}-{locationID}` reference from `hg_tenant_id` and `hg_location_id`.
+
+### Map practice locations in plugin configuration
+
+Declare the tenant id and the location map as [variables](/sdk/canvas_manifest/#variables) in `CANVAS_MANIFEST.json`:
+
+```json
+{
+  "variables": [
+    {"name": "HG_TENANT_ID"},
+    {"name": "HG_LOCATION_IDS"}
+  ]
+}
+```
+
+Set `HG_LOCATION_IDS` with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set) to a JSON object that maps each [PracticeLocation](/sdk/data-practicelocation/#practicelocation) `id` to its Health Gorilla location id, for example `{"6f2c0e8a-1b3d-4c5e-9f7a-2d4b6c8e0a1f": "1002"}`.
+
+The handler reads the order's practice location from its note's [`location`](/sdk/data-note/#note) and returns the matching ids:
+
+```python
+import json
+
+from canvas_generated.messages.events_pb2 import EventType
+from canvas_sdk.effects.lab_order import HealthGorillaLabOrderOverride
+from canvas_sdk.handlers import BaseHandler
+from canvas_sdk.v1.data.lab import LabOrder
+
+
+class RouteLabOrderByLocation(BaseHandler):
+    RESPONDS_TO = EventType.Name(EventType.LAB_ORDER_COMMAND__PRE_SEND)
+
+    def compute(self):
+        order = LabOrder.objects.get(id=self.event.target.id)
+        location = order.note.location if order.note else None
+        if location is None:
+            return []
+
+        hg_location_ids = json.loads(self.secrets["HG_LOCATION_IDS"])
+        hg_location_id = hg_location_ids.get(str(location.id))
+        if hg_location_id is None:
+            # No mapping: Health Gorilla uses the tenant's default location.
+            return []
+
+        return [HealthGorillaLabOrderOverride(
+            hg_tenant_id=self.secrets["HG_TENANT_ID"],
+            hg_location_id=hg_location_id,
+        ).apply()]
+```
+
+To route the account numbers in the [example](#example) by location as well, pass the mapped `hg_location_id` to that effect in place of `account.location_id`.
 
 ## Related
 
