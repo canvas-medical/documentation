@@ -11869,7 +11869,7 @@ Create a custom model by extending `CustomModel`:
         last_modified_at = DateTimeField(auto_now_add=True)
         extended_attributes = JSONField()    
     ```
-This above definition will result in a PostgreSQL table named `healthcoach`. It will have a primary key column named `dbid` of type `serial`, an auto-incrementing integer. It will have six additional columns of `text`, `integer`, `numeric(3,8)`, `boolean`, `jsonb`,`date`, and `timestamp with time zone`, respectively.
+This above definition will result in a PostgreSQL table named `healthcoach`. The table name is the class name in lowercase, with no plugin prefix. Plugins in one namespace that define models with the same class name share one table. See [Plugins That Share a Namespace](/sdk/custom-data-namespace-lifecycle/#plugins-that-share-a-namespace). It will have a primary key column named `dbid` of type `serial`, an auto-incrementing integer. It will have six additional columns of `text`, `integer`, `numeric(3,8)`, `boolean`, `jsonb`,`date`, and `timestamp with time zone`, respectively.
 * * *
 ##  Schema Rules and Constraints 
 To maintain safety on potentially large datasets, most constraints on CustomModels are not enforced within the database and must be enforced within plugin code.
@@ -12841,6 +12841,20 @@ Declared Access | Namespace Exists | Key Provided | Result
 `read` | Yes | Valid `namespace_read_access_key` | Plugin installed with read access  
 `read` | No | N/A | Installation fails  
 `read` | Yes | Invalid or missing | Installation fails  
+##  What Installing a Plugin Does to Existing Tables 
+Each time a plugin with `"access": "read_write"` is installed or redeployed, Canvas builds tables from that plugin's own model files. A plugin with `read` access creates no tables.
+Installation only adds to the namespace:
+  - It creates a table for each CustomModel whose table doesn't exist yet.
+  - It adds a column for each field that the table doesn't have yet. New columns get no default value and no database constraints.
+  - It creates each index and unique constraint that the model declares, if it doesn't exist yet.
+Installation never drops a table or a column, changes the type of an existing column, or deletes rows. A table or column left behind by a renamed or removed model stays in the namespace until you run `canvas namespace reset` or `canvas namespace drop`.
+A unique constraint added to a table that already holds rows can't be built if those rows already break it, and the installation fails. Remove or fix the duplicate rows, then install again.
+###  Plugins That Share a Namespace 
+Installing a plugin leaves the other plugins' tables in its namespace alone. The exception is a CustomModel with the same class name as one of theirs. A CustomModel's table is named after its class name in lowercase, with no plugin prefix (see [Basic CustomModel](/sdk/custom-data-custom-models/#basic-custommodel)). So two plugins that each define a `HealthCoach` model in one namespace share a single `healthcoach` table:
+  - The second plugin's installation finds the table already there and adds its own fields to it as columns, along with its indexes and unique constraints.
+  - A field whose column already exists keeps the column type from the earlier installation.
+  - Both plugins read and write the same rows.
+Teams that share a namespace should agree on model class names, or share a model on purpose with identical definitions, as in [Example: Sharing CustomModels](/sdk/custom-data-sharing-data/#example-sharing-custommodels).
 ##  Development Workflow 
 When developing a plugin with custom data, you'll typically iterate through cycles of changing your models, reinstalling the plugin, and testing. Each reinstall can leave behind tables from previous iterations — renamed models leave orphaned tables, and test data accumulates. The `canvas namespace` CLI commands let you inspect what's in a namespace and clean it up without having to connect to the database directly.
 ###  Typical Iteration Cycle 
@@ -13083,7 +13097,7 @@ Namespace sharing allows multiple plugins to read from and write to the same dat
   - You need direct database access for performance
   - You want to avoid the overhead of API calls between plugins
 ###  Namespace Lifecycle 
-For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/).
+For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/). Installing a plugin only adds tables, columns, and indexes. It changes another plugin's tables only when both plugins define a model with the same class name. See [What Installing a Plugin Does to Existing Tables](/sdk/custom-data-namespace-lifecycle/#what-installing-a-plugin-does-to-existing-tables).
 ###  Custom data on Canvas Platform 
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform holds each namespace's access keys and sends them to every plugin entitled to them, so no key is copied between plugins:
   - The first plugin that declares `"access": "read_write"` for a namespace on an instance creates it there and owns it.
