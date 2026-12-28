@@ -53,9 +53,12 @@ our [Data Module](/sdk/data/) to retrieve additional information at runtime.
 
 ## Keep your handler fast
 
-Your handler's entry point — `compute()` here, or `handle()` for an
-[Action Button](/sdk/handlers-action-buttons/) — runs synchronously on a bounded
-pool of plugin workers that is shared across your whole Canvas instance. Whatever
+Your handler's entry point, `compute()` here or `handle()` for an
+[Action Button](/sdk/handlers-action-buttons/), runs synchronously on a bounded
+pool of plugin workers. Each container that runs your Canvas instance has its own
+pool: every web container that answers requests, and the worker container that
+runs background tasks. An instance with two web containers has two web pools.
+See [Worker pool capacity](#worker-pool-capacity) for the pool size. Whatever
 you do inside it occupies one of those workers until it returns. Fast handlers free their worker
 in milliseconds; slow handlers hold it, and a handler that blocks on a slow or
 unavailable external dependency holds it for a long time. When enough handlers
@@ -79,6 +82,30 @@ does work that can hang:
   with the [Data Module](/sdk/data/), fetch only the fields you need, and follow
   foreign keys with `select_related`/`prefetch_related` instead of looping.
 - **Heavy synchronous computation** that doesn't yield.
+
+### Worker pool capacity
+
+Plan load tests and traffic around these values. They are current defaults,
+and Canvas can change them for an instance, so treat them as a starting point
+rather than a guarantee:
+
+- **Pool size.** Each pool runs up to 5 handlers at once.
+- **Requests beyond the pool size wait.** When every worker in a pool is busy,
+  the next request waits in line for a free worker. The plugin runner doesn't
+  reject it.
+- **Synchronous SimpleAPI requests share the pool.** A
+  [SimpleAPI](/sdk/handlers-simple-api/) request runs on the pool of the web
+  container that received it, alongside your event handlers. A request sent
+  with the `Prefer: respond-async` header, described in
+  [Asynchronous requests](/sdk/handlers-simple-api-http/#asynchronous-requests),
+  runs on the worker container instead. So do effects you chain with
+  [`.set_async()`](/sdk/effects/#async-execution).
+- **No handler execution timeout.** Canvas doesn't stop a handler that runs
+  long. A synchronous request is limited only by your instance's web request
+  timeout, 120 seconds by default.
+- **Outbound HTTP calls.** Each request made with the SDK
+  [`Http`](/sdk/utils/#making-requests-with-http) helper times out after at most
+  30 seconds.
 
 ### Move slow work off the synchronous path
 
