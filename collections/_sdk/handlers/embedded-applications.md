@@ -535,6 +535,7 @@ them a given user reaches will vary:
 | Path                      | Page                                                                    |
 |---------------------------|-------------------------------------------------------------------------|
 | `/patient/<patient id>`   | A patient's chart, including its sub-paths. The only path that carries a `patient` in context |
+| `/patient/<patient id>/edit` | The patient's Profile tab, a sub-path of the chart: demographics, consents, coverages, and payments. Carries the same `patient` as the chart |
 | `/schedule`               | The schedule calendar                                                   |
 | `/patients`               | The patient list                                                        |
 | `/panel`                  | A patient panel                                                         |

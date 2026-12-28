@@ -20,7 +20,7 @@ By default the navigation replaces the current tab. Set `target` to `RedirectEff
 
 > **Internal navigation must be a root-relative path that starts with `/`** — e.g. `url="/schedule"` (or `/panel`, `/patient/{id}?noteId=...`). A leading-slash path is the *only* form treated as internal navigation. A bare page name like `schedule` will **not** work: anything that doesn't start with `/` is treated as an external URL and is rejected unless it's a full `https://...` URL (protocol-relative `//...` and backslash `/\...` values are always rejected). The matching `REDIRECT_ALLOWLIST_INTERNAL` entries must likewise be leading-slash paths (e.g. `/schedule`).
 
-For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). For patients, internal paths are limited to the [portal routes](#redirects-in-the-patient-portal).
+For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). To open a patient's Profile tab instead of the chart, use `/patient/{id}/edit` with the same patient id. It sits under the `/patient` root, so an allowlist entry of `/patient` covers it. For patients, internal paths are limited to the [portal routes](#redirects-in-the-patient-portal).
 
 Build a `RedirectEffect` and return its `apply()` from your handler.
 
@@ -69,7 +69,7 @@ The allowlist is configured **per instance by an administrator** via three plugi
 
 | Secret key                       | Value (one entry per line)          | Permits                                                                                          |
 |----------------------------------|-------------------------------------|--------------------------------------------------------------------------------------------------|
-| `REDIRECT_ALLOWLIST_INTERNAL`    | `/patients`<br>`/panel`<br>`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`). |
+| `REDIRECT_ALLOWLIST_INTERNAL`    | `/patients`<br>`/panel`<br>`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`, `/patient/{id}/edit`). |
 | `REDIRECT_ALLOWLIST_EXTERNAL`    | `https://app.example.com`           | those origins/prefixes (**include the scheme**), matched **case-insensitively** at an origin/path boundary — so it does **not** match `https://app.example.com.evil.com`, and a differing port (e.g. `https://app.example.com:8443/...`) is not a match. |
 | `REDIRECT_ALLOWLIST_APPLICATION` | `my_plugin.applications.app:MyApp`  | redirecting to those applications by id (matched exactly; the app must exist and be enabled).     |
 
@@ -152,6 +152,14 @@ class RedirectAfterSign(BaseHandler):
 
         # Send the provider back to their work queue to grab the next patient.
         return [RedirectEffect(url="/panel").apply()]
+```
+
+### Open a patient's Profile tab
+
+Requires `/patient` in the plugin's `REDIRECT_ALLOWLIST_INTERNAL` secret. `patient_id` is the patient's id, the same one the chart path uses.
+
+```python?partial=True
+return [RedirectEffect(url=f"/patient/{patient_id}/edit").apply()]
 ```
 
 ### Open an external URL in a new tab from an action button
