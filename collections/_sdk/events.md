@@ -1532,7 +1532,9 @@ The event fires once per claim after the transaction commits, so the context hol
 <li><code>plugin</code>: the plugin's name</li>
 <li><code>integration</code>: <code>null</code></li>
 </ul>
-The event's <a href="#event-actor">actor</a> is the user who took or made the payment, also when a plugin collected the payment for them.</td></tr>
+The event's <a href="#event-actor">actor</a> is the user who took or made the payment, also when a plugin collected the payment for them.
+<br/><br/>
+Canvas drops everything a plugin returns for this event when that includes a <a href="/sdk/effect-charge-stored-card/">Charge Stored Card</a> effect or a <a href="/sdk/effect-claims/#post-payment"><code>ClaimEffect.post_payment</code></a>, since either creates a receipt and would send the event again.</td></tr>
   </thead>
   <tbody>
     <tr>
