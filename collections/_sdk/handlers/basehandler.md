@@ -89,10 +89,14 @@ Plan load tests and traffic around these values. They are current defaults,
 and Canvas can change them for an instance, so treat them as a starting point
 rather than a guarantee:
 
-- **Pool size.** Each pool runs up to 5 handlers at once.
+- **Pool size.** Each pool has 9 threads by default. Agent runs can use up to
+  4 of them at once, so at least 5 are always available to your other handlers.
+  When no agents are running, handlers can use all 9.
 - **Requests beyond the pool size wait.** When every worker in a pool is busy,
   the next request waits in line for a free worker. The plugin runner doesn't
-  reject it.
+  reject it. Agent runs are the exception: when 4 are already running, Canvas
+  turns a new one away and tries it again later. The run fails if the pool stays
+  full of agent runs for too long.
 - **Synchronous SimpleAPI requests share the pool.** A
   [SimpleAPI](/sdk/handlers-simple-api/) request runs on the pool of the web
   container that received it, alongside your event handlers. A request sent
