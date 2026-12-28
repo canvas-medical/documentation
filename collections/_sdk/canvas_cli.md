@@ -928,7 +928,7 @@ $ canvas logs [OPTIONS]
 
 ### `canvas config list`
 
-List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a value, use the Django Admin UI (gated by managing-user permissions).
+List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a non-sensitive value, use the Django Admin UI (gated by managing-user permissions).
 
 For a plugin Canvas Platform manages, the CLI reads the variables from Canvas Platform for each `--instance`. Without `--instance`, it uses the only instance the plugin is installed on; when the plugin is installed on more than one instance, name one with `--instance`. For any other plugin, once you're signed out (see [Which plugins go through Canvas Platform](#which-plugins-go-through-canvas-platform)), the CLI reads the variables from the instance directly with `credentials.ini` (deprecated; see [Instance API credentials](#instance-api-credentials-credentialsini-deprecated)).
 
@@ -1010,7 +1010,7 @@ $ canvas config set acme__my_plugin $'REDIRECT_ALLOWLIST_INTERNAL=/panel\n/patie
 - `--no-deploy`: Store the values in Canvas Platform without starting a configure deployment. They apply on the plugin's next deploy. Only for a plugin Canvas Platform manages
 - `--help`: Show this message and exit.
 
-> Whether each value is treated as sensitive is determined by the plugin's `CANVAS_MANIFEST.json` (`variables: [{name, sensitive}]`) — `canvas config set` does not change the sensitive flag of a declared variable.
+> Each value takes the sensitivity the plugin's `CANVAS_MANIFEST.json` declares for it (`variables: [{name, sensitive}]`), and a name in the legacy `secrets` list is sensitive. A value already stored as sensitive stays sensitive. To make one readable, see [Migrating from the legacy `secrets` array](/sdk/secrets/#migrating-from-the-legacy-secrets-array).
 
 ### `canvas config unset`
 

@@ -252,7 +252,7 @@ The `questionnaires` list points at YAML templates in the plugin package. Canvas
 }
 ```
 
-The older `secrets` field is a list of names, each treated as a non-sensitive variable. `canvas validate-manifest` prints a deprecation warning when a manifest uses it.
+The older `secrets` field is a list of names, each treated as a sensitive variable. `canvas validate-manifest` prints a deprecation warning when a manifest uses it. To move a setting that should stay readable out of the list, see [Migrating from the legacy `secrets` array](/sdk/secrets/#migrating-from-the-legacy-secrets-array).
 
 ```json
 {
