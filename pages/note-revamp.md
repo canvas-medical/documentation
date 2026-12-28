@@ -33,6 +33,7 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 **Cleaner commands:** Each command is an outlined card edged in its section's color, with sentence-case labels and fields that show their underline when you hover over or select them.
 - A choice with up to five options shows every option as a chip, so one click picks it. Arrow keys move between the chips.
 - To delete a command that hasn't been committed, select the **x** beside its ⋮ menu, whether the command is open or collapsed.
+- A required field that's still empty shows its label in red, as in the classic note. This includes fields a plugin adds to a command.
 
 **Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note. A collapse is saved in the browser you used, not with your account, and it's dropped after 30 days without another change.
 - A collapsed command is a read-only summary of up to two lines that shows only the fields that have a value. A summary that runs longer ends in an ellipsis.
@@ -50,6 +51,7 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 
 **Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
 - Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
+- An empty cell for a required field shows its placeholder in red until it has a value or you select it. Column headers and the row for the next entry stay gray.
 - Every table is expanded when the note opens. Collapsing a table isn't saved for the next time.
 - A search shows a collapsed table's matching rows, and the table is collapsed again when the search is cleared. If you collapse or expand the table during the search, it keeps that state after the search is cleared.
 - A collapsed table expands when a row is added to it, such as a command picked from the section's prompt. It also expands when **RECORD** can't record one of its rows, so the reason shows under the row.
