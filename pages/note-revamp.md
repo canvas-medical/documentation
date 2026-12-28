@@ -48,6 +48,7 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 - Every table is expanded when the note opens. Collapsing a table isn't saved for the next time.
 - A search shows a collapsed table's matching rows, and the table is collapsed again when the search is cleared. If you collapse or expand the table during the search, it keeps that state after the search is cleared.
 - A collapsed table expands when a row is added to it, such as a command picked from the section's prompt. It also expands when **RECORD** can't record one of its rows, so the reason shows under the row.
+- When **RECORD** can't record a row, the message under the row names each field to fix, led by the field's label. For example, an Add Condition row for a condition already on the chart shows **Condition: This condition is already on the patient's chart. Use Assess to update it, including reactivating a resolved condition.** The row stays in the table, and the table's other rows are still recorded.
 
 **Search the note:** Type in the **Search note** box in the note header to narrow the note to the commands that match, with the matching text highlighted.
 - A command matches on its name or on the content the note shows for it, such as a field's text, a selected option's label or a questionnaire answer. Matching ignores case and starts at two characters.

@@ -180,13 +180,13 @@ successive bodies appended to one file read as a single NDJSON stream. Events fo
 | `actor.invoked_by` | The plugin whose action caused the event. Absent when a user acted directly. |
 | `src_endpoint.ip`, `src_endpoint.user_agent` | Client address and browser or client identifier. Both are `null` when the event didn't come from a client request. |
 | `resources` | What the event acted on: the patient (`type` `patient`) and the record, typed by its Canvas resource name. The patient `uid` is the patient key, the same id the FHIR API uses for the Patient. A record `uid` is Canvas's internal record id, which differs from the record's FHIR resource id. On an update to a clinical record, the record's `data.changed_fields` lists the names of the fields that changed; values are never included. |
-| `enrichments` | Canvas detail. `source` is `authentication`, `activity_log`, `provenance`, or `access_control`; `event_name` names the Canvas action; `operator` is the email of the person signed in to the shared Canvas support account, on every event from that session, including its sign-in and anything done while it acts as another user; `okta_group` is the Okta group that let that person sign in, `Support Access` or `Canvas Instance - ` followed by the instance's `metadata.tenant_uid`, on the support account's sign-in event; `impersonated_by` is the username of the administrator behind a session as another user, on every event that session produces except those whose `actor` is the administrator (`id:` followed by the administrator's user id if the username can't be read); `plugin_handler` names the plugin handler alongside `actor.invoked_by`; `payload` carries extra identifiers; `payload_withheld` lists the names of payload fields left out because they can contain names or free text. |
+| `enrichments` | Canvas detail. `source` is `authentication`, `activity_log`, `provenance`, or `access_control`; `event_name` names the Canvas action; `operator` is the email of the person signed in to the shared Canvas support account, on every event from that session, including its sign-in and anything done while it acts as another user; `okta_group` is the Okta group that let that person sign in, `Support Access`, `Support Access - Non-Production`, or `Canvas Instance - ` followed by the instance's `metadata.tenant_uid`, on the support account's sign-in event; `impersonated_by` is the username of the administrator behind a session as another user, on every event that session produces except those whose `actor` is the administrator (`id:` followed by the administrator's user id if the username can't be read); `plugin_handler` names the plugin handler alongside `actor.invoked_by`; `payload` carries extra identifiers; `payload_withheld` lists the names of payload fields left out because they can contain names or free text. |
 
 | `class_uid` | OCSF class | Canvas events |
 | --- | --- | --- |
 | 3001 | Account Change | Staff account created |
 | 3002 | Authentication | Sign-in, sign-out, failed sign-in, account lockout, patient portal sign-in link issued, an administrator starting or ending a session as another user |
-| 3005 | User Access Management | Staff access granted or revoked |
+| 3005 | User Access Management | Staff access granted or revoked, including each auth group or direct permission a login gains or loses |
 | 6001 | Web Resources Access | Chart opened, note printed |
 | 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed by Canvas Studio; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
 
@@ -207,6 +207,19 @@ is `null` when no one is being acted as. When an administrator starts a session
 as another user, `actor` is the administrator and `resources` holds the user taken over, with
 `event_name` `impersonation.started` (and `impersonation.ended` when the session returns to
 the administrator).
+
+Each auth group or direct permission a login gains or loses produces its own User Access
+Management event. Roles given or removed, edits to a role's auth groups, changes in Settings,
+and deleted groups or permissions all produce these events.
+
+- `event_name` is `user_groups_change` for auth groups and `user_permissions_change` for direct
+  permissions.
+- Each event covers one direction, so `activity_id` is `1` when access was added and `2` when it
+  was removed.
+- `resources` holds the login that changed.
+- `enrichments.payload` carries `username` and a pair of lists, one of them empty:
+  - `added_group_ids` and `removed_group_ids` hold auth group ids.
+  - `added_permissions` and `removed_permissions` hold permissions in `app_label.codename` form.
 
 Canvas Studio sets up integrations on your instance, such as Health Gorilla lab ordering,
 DrFirst e-prescribing, and Documo faxing, by changing the instance's settings. Each save that
