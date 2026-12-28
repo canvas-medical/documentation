@@ -27259,7 +27259,7 @@ The `signature_url` property returns a presigned S3 URL for securely accessing t
     url = staff.signature_url
     ```
 ##  Reading the auth groups a role assigns 
-A Role is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each RoleGroup lists the auth groups Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+A Role is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each RoleGroup lists the auth groups Canvas adds a staff member to when they're given that role. When the role is taken away, Canvas removes those auth groups unless another of the staff member's roles also assigns them. Auth groups given to a staff member directly, outside any role, stay when their roles change, unless the change also removes that group. Changes to a role's groups apply to the staff who already hold it. Canvas gives an auth group added to the role to every holder. It takes an auth group removed from the role from each holder whose other roles don't assign it.
 Each of a staff member's StaffRole records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
     ```python
     from canvas_sdk.v1.data import Staff
@@ -27459,7 +27459,7 @@ role_type | RoleType
 role_groups | QuerySet[RoleGroup]  
 staff_roles | QuerySet[StaffRole]  
 ###  RoleGroup 
-The auth groups a Role assigns to staff created with it.
+The auth groups a Role assigns to every staff member who holds it.
 Field Name | Type  
 ---|---  
 id | UUID  
@@ -39253,7 +39253,9 @@ Target object | Context object
 #####  Prescription status events 
 The following events fire when a prescription's status changes during the e-prescribing lifecycle. These events always fire alongside a `PRESCRIPTION_CREATED` or `PRESCRIPTION_UPDATED` event. For example, when a prescription is first created, both `PRESCRIPTION_CREATED` and `PRESCRIPTION_OPENED` will fire. When a prescription's status is updated to "transmitted", both `PRESCRIPTION_UPDATED` and `PRESCRIPTION_TRANSMITTED` will fire.
 These events don't form one sequence that every prescription passes through. Which ones fire depends on how the prescription is sent:
-  - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`.
+  - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`. 
+    - An error that arrives before the pharmacy accepts the prescription moves it to error. If the pharmacy accepts it later, it moves to ultimately accepted, Canvas clears its [`error_message`](/sdk/data-prescription/#prescription), and `PRESCRIPTION_ACCEPTED` fires.
+    - An error that arrives after the pharmacy accepts the prescription doesn't change its status, so `PRESCRIPTION_ERRORED` doesn't fire. These errors come from Surescripts' delivery bookkeeping, such as a pharmacy refusing a second copy of a prescription it already has.
   - `PRESCRIPTION_RECEIVED`, `PRESCRIPTION_SIGNED`, `PRESCRIPTION_INQUEUE`, `PRESCRIPTION_TRANSMITTED`, and `PRESCRIPTION_DELIVERED` fire only for controlled-substance prescriptions, which Canvas sends through DrFirst for electronic prescribing of controlled substances (EPCS). Each time Canvas updates one of these prescriptions from DrFirst, it records only the most recent status DrFirst reports, so a prescription can skip some of these events. Don't rely on them arriving in a fixed order.
 PRESCRIPTION_OPENED  
 ---  
@@ -66431,11 +66433,13 @@ Parameter | Type | Description
 ---|---|---  
 `search` (or `query`) | string | Full-text search over first/last name, practice name, job title, business address, phone, and fax.  
 `job_title__icontains` | string | Filter by job-title substring — pass `radiology` to limit results to imaging centers.  
-`business_postal_code__in` | string | Comma-separated ZIP codes to bias toward local results.  
+`business_postal_code__in` | string | Comma-separated ZIP codes. A contact matches when its business ZIP code is in the list.  
+`business_state__in` | string | Comma-separated two-letter state codes, such as `CA,TX`. A contact matches when its business state is in the list, whether the contact stores the code or the full state name. Case and surrounding spaces are ignored.  
 `first_name__icontains`, `last_name__icontains` | string | Filter by contact name.  
 `practice_name__icontains` | string | Filter by practice name.  
 `business_fax__icontains`, `business_fax` | string | Filter by fax number (substring, or exact match).  
 `format` | string | Response format; pass `json`.  
+When you pass both `business_postal_code__in` and `business_state__in`, a contact matches if its ZIP code or its state is in the lists. The other filters and `search` still apply to those matches.
     ```python
     from urllib.parse import urlencode
     from canvas_sdk.utils.http import science_http
@@ -66447,8 +66451,9 @@ Parameter | Type | Description
         "search": "advanced imaging",
         "job_title__icontains": "radiology",
         "format": "json",
-        # Optional location filter:
+        # Optional location filters (a contact matches either one):
         # "business_postal_code__in": "10001,10002",
+        # "business_state__in": "NY,NJ",
     }
     response_json = science_http.get_json(f"/contacts/?{urlencode(params)}").json()
     ```
