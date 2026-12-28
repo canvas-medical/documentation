@@ -95,7 +95,7 @@ class InjectPartnerLabAccount(BaseHandler):
 
 When several Canvas practice locations share one Health Gorilla tenant, return `hg_tenant_id` and `hg_location_id` for each order so the requisition prints the ordering site's address. An order without a `requestgroup-authorizedBy` reference prints the tenant's default location, whichever practice location placed it.
 
-{% include alert.html type="info" content="The location sets the address on the printed requisition, not the practice name. Health Gorilla prints the top-level organization name on every requisition, so orders from different locations show the same name." %}
+{% include alert.html type="info" content="The location sets the address on the printed requisition, not the practice name. Health Gorilla prints the top-level organization name on every requisition, so orders from different locations show the same name. If each location needs its own practice name on the requisition, ask Health Gorilla about a separate account for each one." %}
 
 ### Find a location's id
 
@@ -120,7 +120,11 @@ Declare the tenant id and the location map as [variables](/sdk/canvas_manifest/#
 }
 ```
 
-Set `HG_LOCATION_IDS` with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set) to a JSON object that maps each [PracticeLocation](/sdk/data-practicelocation/#practicelocation) `id` to its Health Gorilla location id, for example `{"6f2c0e8a-1b3d-4c5e-9f7a-2d4b6c8e0a1f": "1002"}`.
+Set `HG_LOCATION_IDS` with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set) to a JSON object that maps each [PracticeLocation](/sdk/data-practicelocation/#practicelocation) `id` to its Health Gorilla location id, for example:
+
+```json
+{"<practice-location-id>": "<health-gorilla-location-id>"}
+```
 
 The handler reads the order's practice location from its note's [`location`](/sdk/data-note/#note) and returns the matching ids:
 
