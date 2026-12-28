@@ -6040,7 +6040,8 @@ A display of `"No Coverage"` are for claims that are self pay.
   - No Coverage 
 item 
 array[json] 
-List of service charges to be used in the claim.
+List of the claim's active service charges. Charges removed from the claim are not listed.  
+A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. The claim's `note-id` extension still links the claim to its note and encounter, as `item.encounter` describes.
 Click to view child attributes
 sequence 
 positive integer 
@@ -6083,9 +6084,17 @@ Click to view child attributes
 value 
 integer 
 Numerical value (with implicit precision)
+net 
+json 
+Total charge for this item.
+Click to view child attributes
+value 
+decimal 
+The item's total charge, or `0` when the item has no charge. `unitPrice.value` is this amount divided by `quantity.value`, rounded to two decimal places. An item whose `quantity.value` is `0` has no `unitPrice`.
 encounter 
 array[json] 
-Encounters related to this billed item.
+The encounter of the claim's note. Every item on the claim carries the same encounter reference. When the claim's note has no encounter, the items have no `encounter` element.  
+To match a claim to its note or encounter without this element, compare the claim's `note-id` extension with the `note-id` extension on the [Encounter](/api/encounter/).
 Click to view child attributes
 reference 
 string 
@@ -6739,7 +6748,8 @@ A display of `"No Coverage"` are for claims that are self pay.
   - No Coverage 
 item 
 array[json] 
-List of service charges to be used in the claim.
+List of the claim's active service charges. Charges removed from the claim are not listed.  
+A claim can have no active charges, such as a claim whose visit is not coded yet. The response then has no `item` element, and no encounter reference. The claim's `note-id` extension still links the claim to its note and encounter, as `item.encounter` describes.
 Click to view child attributes
 sequence 
 positive integer 
@@ -6782,9 +6792,17 @@ Click to view child attributes
 value 
 integer 
 Numerical value (with implicit precision)
+net 
+json 
+Total charge for this item.
+Click to view child attributes
+value 
+decimal 
+The item's total charge, or `0` when the item has no charge. `unitPrice.value` is this amount divided by `quantity.value`, rounded to two decimal places. An item whose `quantity.value` is `0` has no `unitPrice`.
 encounter 
 array[json] 
-Encounters related to this billed item.
+The encounter of the claim's note. Every item on the claim carries the same encounter reference. When the claim's note has no encounter, the items have no `encounter` element.  
+To match a claim to its note or encounter without this element, compare the claim's `note-id` extension with the `note-id` extension on the [Encounter](/api/encounter/).
 Click to view child attributes
 reference 
 string 
@@ -7268,7 +7286,13 @@ The request requires user authorization.
                     },
                     "net": {
                         "value": 50.0
-                    }
+                    },
+                    "encounter": [
+                        {
+                            "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                            "type": "Encounter"
+                        }
+                    ]
                 },
                 {
                     "sequence": 2,
@@ -7292,7 +7316,13 @@ The request requires user authorization.
                     },
                     "net": {
                         "value": 200.0
-                    }
+                    },
+                    "encounter": [
+                        {
+                            "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                            "type": "Encounter"
+                        }
+                    ]
                 }
             ]
         }
@@ -7834,7 +7864,13 @@ The request requires user authorization.
                                 },
                                 "net": {
                                     "value": 50.0
-                                }
+                                },
+                                "encounter": [
+                                    {
+                                        "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                        "type": "Encounter"
+                                    }
+                                ]
                             },
                             {
                                 "sequence": 2,
@@ -7858,7 +7894,13 @@ The request requires user authorization.
                                 },
                                 "net": {
                                     "value": 200.0
-                                }
+                                },
+                                "encounter": [
+                                    {
+                                        "reference": "Encounter/879b35fd-3bc2-4ccd-98d7-954dd9b6d0a9",
+                                        "type": "Encounter"
+                                    }
+                                ]
                             }
                         ]
                     }
@@ -37302,7 +37344,9 @@ Create Practitioner with provided fields and values.
 ### Attributes
 id 
 string 
-Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.  
+To find a staff member's id in Settings, open the Staff list. The id is in the **Key** column, and in the **Key** field on the staff member's page. Use it exactly as shown, without hyphens.  
+If `GET Practitioner/<id>` returns the staff member but a search leaves them out, they probably aren't schedulable. Search includes non-schedulable practitioners only when you pass `include-non-schedulable-practitioners=true`, as **Additional information** above describes.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource. In order to identify which extension maps to specific fields in Canvas, the url field is used as an exact string match.
@@ -37547,7 +37591,9 @@ The unique identifier for the Practitioner
 ### Response Payload Attributes
 id 
 string 
-Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.  
+To find a staff member's id in Settings, open the Staff list. The id is in the **Key** column, and in the **Key** field on the staff member's page. Use it exactly as shown, without hyphens.  
+If `GET Practitioner/<id>` returns the staff member but a search leaves them out, they probably aren't schedulable. Search includes non-schedulable practitioners only when you pass `include-non-schedulable-practitioners=true`, as **Additional information** above describes.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource.
@@ -37795,7 +37841,9 @@ Update Practitioner with provided fields and values.
 ### Attributes
 id 
 string required
-Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.  
+To find a staff member's id in Settings, open the Staff list. The id is in the **Key** column, and in the **Key** field on the staff member's page. Use it exactly as shown, without hyphens.  
+If `GET Practitioner/<id>` returns the staff member but a search leaves them out, they probably aren't schedulable. Search includes non-schedulable practitioners only when you pass `include-non-schedulable-practitioners=true`, as **Additional information** above describes.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource. In order to identify which extension maps to specific fields in Canvas, the url field is used as an exact string match.  
@@ -38099,7 +38147,9 @@ The attributes specific to the resource type, see the Attributes section below
 ### Attributes
 id 
 string 
-Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
+Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.  
+To find a staff member's id in Settings, open the Staff list. The id is in the **Key** column, and in the **Key** field on the staff member's page. Use it exactly as shown, without hyphens.  
+If `GET Practitioner/<id>` returns the staff member but a search leaves them out, they probably aren't schedulable. Search includes non-schedulable practitioners only when you pass `include-non-schedulable-practitioners=true`, as **Additional information** above describes.
 extension 
 array[json] 
 Canvas supports specific FHIR extensions on this resource.

@@ -19,7 +19,9 @@ sections:
             type: string
             required_in: update
             description: >-
-              Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.
+              Unique Canvas identifier for this resource. It's the same value as the `id` of the staff member in the SDK [`Staff`](/sdk/data-staff/#staff) data model: a 32-character dashless UUID, such as `4150cd20de8a470aa570a852859ac87e`. To read the FHIR resource for a `Staff` record from your plugin, request `Practitioner/<Staff.id>`.<br><br>
+              To find a staff member's id in Settings, open the Staff list. The id is in the **Key** column, and in the **Key** field on the staff member's page. Use it exactly as shown, without hyphens.<br><br>
+              If `GET Practitioner/<id>` returns the staff member but a search leaves them out, they probably aren't schedulable. Search includes non-schedulable practitioners only when you pass `include-non-schedulable-practitioners=true`, as **Additional information** above describes.
           - name: extension
             type: array[json]
             description: Canvas supports specific FHIR extensions on this resource. 

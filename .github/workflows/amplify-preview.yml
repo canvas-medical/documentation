@@ -1,0 +1,77 @@
+name: Amplify preview
+
+# Gives each pull request that is ready for review an AWS Amplify preview, and
+# removes it when the PR is converted to draft or closed. Each preview counts
+# toward Amplify's 50-branches-per-app quota, and draft PRs (most of them
+# pending_release docs waiting on their code) would otherwise fill it.
+# Amplify's own PR previews are turned off for main, since this replaces them.
+#
+# Dispatch it on main to sweep every open PR: a preview for each ready PR,
+# none for drafts.
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+      - converted_to_draft
+      - closed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+# Events for one PR run in order, so a quick draft-then-ready ends with a preview.
+concurrency:
+  group: amplify-preview-${{ github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+env:
+  AMPLIFY_APP_ID: d298pum72820gn
+  AWS_REGION: us-west-2
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  preview:
+    # Fork PRs get no OIDC token, and Amplify doesn't build fork code here.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # The script comes from main, since a closed PR's merge ref may be gone.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::004266138750:role/github-documentation-amplify-previews
+          aws-region: us-west-2
+
+      - name: Sweep open pull requests
+        if: github.event_name == 'workflow_dispatch'
+        run: .github/scripts/amplify-preview.sh sweep
+
+      - name: Create or rebuild the preview
+        if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.action != 'converted_to_draft' && !github.event.pull_request.draft
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: .github/scripts/amplify-preview.sh ensure "$PR_NUMBER" "$HEAD_REF"
+
+      - name: Remove the preview from a draft
+        if: github.event.action == 'converted_to_draft'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: .github/scripts/amplify-preview.sh remove "$PR_NUMBER" "$HEAD_REF" "Preview removed while this PR is a draft. Marking it ready for review builds a new one."
+
+      - name: Remove the preview from a closed PR
+        if: github.event.action == 'closed'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: .github/scripts/amplify-preview.sh remove "$PR_NUMBER" "$HEAD_REF"
