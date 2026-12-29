@@ -79,7 +79,7 @@ To confirm a change, read the patient's memberships through [CareTeamMembership]
 
 The first handler adds a staff member to each new patient's care team as the primary care physician and care team lead. It identifies the role by its SNOMED CT coding. The second handler deactivates a staff member's active care team memberships when the staff member is deactivated.
 
-```python?partial=true
+```python
 from canvas_sdk.effects import Effect
 from canvas_sdk.effects.care_team import CareTeamEffect
 from canvas_sdk.events import EventType
