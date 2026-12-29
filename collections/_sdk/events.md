@@ -30212,10 +30212,11 @@ These events report card refunds. `REVENUE__CARD_PAYMENT__REFUND_RESPONSE` answe
 
 Amounts and ids arrive as strings. The context is already parsed into a dictionary on `self.event.context`.
 
+<a id="revenue__card_payment__refund_response"></a>
 <table>
   <thead>
     <tr><th colspan="2">REVENUE__CARD_PAYMENT__REFUND_RESPONSE</th></tr>
-    <tr><td colspan="2">Occurs when a <a href="{% link _sdk/effects/card_refund.md %}">RefundCardPayment</a> effect has been processed, whether or not the refund was made. Carries no card data or PHI.</td></tr>
+    <tr><td colspan="2">Occurs when a <a href="{% link _sdk/effects/card_refund.md %}">RefundCardPayment</a> effect has been processed, whether or not the refund was made. Carries no card details.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -30230,7 +30231,12 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
 "credit_card_charge_id": str  # echoed
 "claim_id": str               # echoed, null for a whole-payment refund
 "amount": str                 # the amount refunded, or echoed when refused
-"status": str                 # submitting, pending, succeeded or failed; null when refused
+"status": str                 # null when refused, otherwise one of:
+                              #   submitting
+                              #   pending
+                              #   succeeded
+                              #   failed
+                              #   canceled
 "error":                      # null unless refused or declined
     "code": str               # see <a href="{% link _sdk/effects/card_refund.md %}#error-codes">Error codes</a>
     "message": str</pre></td>
@@ -30238,6 +30244,7 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
   </tbody>
 </table>
 
+<a id="revenue__card_refund__created"></a>
 <table>
   <thead>
     <tr><th colspan="2">REVENUE__CARD_REFUND__CREATED</th></tr>
@@ -30256,9 +30263,15 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
 "credit_card_charge_id": str
 "amount": str
 "reason": str                 # requested_by_patient, duplicate or fraudulent
-"status": str                 # submitting, pending, succeeded or failed
+"status": str                 # one of:
+                              #   submitting
+                              #   pending
+                              #   succeeded
+                              #   failed
+                              #   canceled
 "succeeded_at": str           # ISO 8601, null until it succeeds
-"failure_reason": str         # why it failed, null unless it failed
+"failure_reason": str         # why it failed or was canceled,
+                              # null otherwise
 "claim_refunds": [            # what it took from each claim
     "claim_id": str
     "amount": str
@@ -30274,10 +30287,11 @@ Amounts and ids arrive as strings. The context is already parsed into a dictiona
 
 `failure_reason` is a message for staff when the refund never went through, or the provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund that had succeeded.
 
+<a id="revenue__card_refund__updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">REVENUE__CARD_REFUND__UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a card refund's status changes after it was made: Canvas's status checks, or Check status in the claim's activity log, found the provider had finished it, declined it, or reversed it when the card's bank returned it.</td></tr>
+    <tr><td colspan="2">Occurs when a card refund's status changes after it was made. The provider finished, declined, or canceled it, or reversed it when the card's bank returned it. Canvas finds the change in its status checks, or when someone selects Check status in the claim's activity log.</td></tr>
   </thead>
   <tbody>
     <tr>

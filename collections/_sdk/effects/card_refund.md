@@ -7,13 +7,12 @@ hidden: false
 
 The `RefundCardPayment` effect refunds a patient's card payment to the card it was charged on, through the payment provider that took it. It refunds the whole payment, or only what the payment paid on one claim, and Canvas posts the refund to the claims and makes a refund receipt, the same as a refund made from a claim's activity log.
 
-Canvas applies the same rules as the **Refund to card** window, so a plugin can't refund what staff couldn't:
+A refund follows the same rules as the **Refund to card** window:
 
-- A refund can't be larger than what's left on the claim, or on the payment.
-- A whole-payment refund is refused when the payment also paid insurance. Refund each claim instead.
-- A refund is refused while another refund on the same payment is in progress.
-- A refund that leaves the patient owing on a claim needs `acknowledge_patient_owes`.
-- A note holding a card number is refused.
+- Refund no more than what's left on the claim, or on the payment.
+- Refund a payment that also paid insurance one claim at a time.
+- Wait for a refund in progress on the same payment to finish before you refund the payment again.
+- Set `acknowledge_patient_owes` on a refund that leaves the patient owing on a claim.
 - Card payments taken through a [custom payment processor](/sdk/handlers-payment-processors/), and Stripe payments made before March 2025, can't be refunded from Canvas.
 
 ## Imports
@@ -28,12 +27,7 @@ Build a `RefundCardPayment` and return its `apply()` from your handler.
 
 ### Who the refund is made by
 
-The effect's actor is recorded as who started the refund, and it is held to the same permission as taking a payment:
-
-- A staff member needs the permission to take payments.
-- A patient is refused.
-- With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
-- A person can only refund claims they may open: a refund that would post on a claim of a patient they can't see, such as a dependent's on a family payment, is refused.
+The effect's actor is recorded as who started the refund. With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
 
 When the effect comes from a handler for an event sent while Canvas was saving a change, the refund is made once that change is saved, and not at all if the change fails.
 
@@ -44,7 +38,7 @@ When the effect comes from a handler for an event sent while Canvas was saving a
 | credit_card_charge_id | UUID or String | The [CreditCardCharge](/sdk/data-posting/#creditcardcharge) id of the payment to refund. | Yes |
 | idempotency_key | UUID or String | A key that makes the refund safe to retry. Reusing it returns the same refund rather than refunding twice. See [Idempotency](#idempotency). | Yes |
 | claim_id | UUID or String | A [Claim](/sdk/data-claim/#claim) the payment paid. Only what the payment paid on that claim is refunded. When omitted, the whole payment is refunded. | No |
-| amount | Decimal | The amount to refund, in dollars, with up to two decimal places. Must be greater than `0`. When omitted, everything left on the claim or payment is refunded. | No |
+| amount | Decimal | The amount to refund, in dollars, with up to two decimal places. Must be greater than `0`. When omitted, everything left on the claim or payment is refunded. Without a `claim_id`, an `amount` must equal everything left on the payment, so set a `claim_id` to refund part of a payment. | No |
 | reason | [RefundReason](#refundreason) | Why the payment is refunded. Defaults to `RefundReason.REQUESTED_BY_PATIENT`. | No |
 | note | String | A note kept with the refund, up to 500 characters. | No |
 | acknowledge_patient_owes | Boolean | Confirms a refund that leaves the patient owing on a claim. Defaults to `false`. | No |
@@ -88,7 +82,10 @@ class RefundCanceledVisitPayments(BaseHandler):
                 claim_id=str(claim.id),
                 reason=RefundReason.REQUESTED_BY_PATIENT,
                 acknowledge_patient_owes=True,
-                idempotency_key=uuid5(NAMESPACE_URL, f"refund-{charge.id}-{claim.id}"),
+                # One refund of each charge for this canceled appointment.
+                idempotency_key=uuid5(
+                    NAMESPACE_URL, f"canceled-appointment-{appointment_id}-{charge.id}"
+                ),
             ).apply()
             for charge in charges
         ]
@@ -109,11 +106,11 @@ Whether the payment can be refunded, and how much, is checked when Canvas proces
 
 ## Idempotency
 
-Every refund requires an `idempotency_key`. Reusing the same key returns the refund made the first time instead of refunding again, so keep the key **stable across retries of the same refund**: generate it deterministically from stable identifiers, for example `uuid5(namespace, f"refund-{charge_id}-{claim_id}")`, or persist a `uuid4` before emitting the effect. A key already used on a different payment is refused.
+Every refund requires an `idempotency_key`. The key identifies one refund: reusing it returns the refund made the first time instead of refunding again. Keep the key **stable across retries of the same refund**. Give every other refund its own key, including a second refund of the same payment on the same claim. Generate the key deterministically from what the refund is for, or persist a `uuid4` before emitting the effect. The [example](#example) builds its key from the canceled appointment and the charge. A key already used on a different payment is refused.
 
 ## Reconciling the refund
 
-Once Canvas has processed the refund, it sends a [`REVENUE__CARD_PAYMENT__REFUND_RESPONSE`](/sdk/events/#card-refund-events) event carrying the outcome and the `idempotency_key` you supplied. Correlate the response with your refund using that key.
+Once Canvas has processed the refund, it sends a [`REVENUE__CARD_PAYMENT__REFUND_RESPONSE`](/sdk/events/#revenue__card_payment__refund_response) event carrying the outcome and the `idempotency_key` you supplied. Correlate the response with your refund using that key.
 
 A refund isn't always finished when the response arrives. Its `status` is one of:
 
@@ -121,8 +118,9 @@ A refund isn't always finished when the response arrives. Its `status` is one of
 - `pending`: the payment provider accepted the refund and the card network is still working on it. It is already posted to the claims.
 - `submitting`: Canvas doesn't know the outcome yet, because the payment provider didn't answer or Canvas failed after the provider answered. Canvas keeps checking, nothing is posted until it knows, and `REVENUE__CARD_REFUND__UPDATED` tells you how it ended.
 - `failed`: the payment provider declined the refund, and `error` says why. Nothing is posted.
+- `canceled`: the payment provider canceled the refund. Nothing is posted, and `error` is `null`.
 
-A refund that is pending or submitting finishes later. Handle [`REVENUE__CARD_REFUND__UPDATED`](/sdk/events/#card-refund-events) to learn when its status changes, including a refund that succeeded and then failed when the card's bank returned it, which Canvas reverses on the claims.
+A refund that is pending or submitting finishes later. Handle [`REVENUE__CARD_REFUND__UPDATED`](/sdk/events/#revenue__card_refund__updated) to learn when its status changes. That includes a refund that succeeded and then failed or was canceled when the card's bank returned it, which Canvas reverses on the claims.
 
 ```python
 from canvas_sdk.effects import Effect
@@ -152,14 +150,12 @@ On a refusal or decline, `error.code` names what stopped the refund.
 |---|---|
 | `charge_not_found` | The `credit_card_charge_id` did not match a card charge, or the `idempotency_key` was already used on another payment. |
 | `invalid_request` | The request was malformed, for example an amount that isn't a number, or a field missing or of the wrong type. |
-| `not_refundable` | Canvas can't refund this payment: it was taken through a custom payment processor, before March 2025, or entered in error, or an earlier refund to the card failed because the card's bank returned it or the patient disputed the payment. `message` says how to give the money back instead. |
-| `claim_not_on_charge` | The payment didn't pay the claim, or the refund would post on a claim the actor can't open, such as a dependent's claim on a family payment. |
-| `amount_exceeds_refundable` | The amount is more than what's left on the claim or payment. |
+| `not_refundable` | Canvas can't refund this payment. It was taken through a custom payment processor or before March 2025, its charge didn't go through, it isn't posted on a patient's claim, or it was entered in error. An earlier refund to the card that failed because the bank returned it or the patient disputed the payment also gives this code. `message` says why, and for most causes how to give the money back instead. |
+| `claim_not_on_charge` | The payment didn't pay the claim. |
+| `amount_exceeds_refundable` | The amount is more than what's left on the claim or payment. Without a `claim_id`, the `amount` also has to equal everything left on the payment. |
 | `whole_payment_includes_insurance` | A whole-payment refund was asked for a payment that also paid insurance. |
 | `patient_would_owe` | The refund leaves the patient owing on a claim and `acknowledge_patient_owes` wasn't set. |
 | `refund_in_progress` | Another refund on the payment hasn't finished. |
-| `permission_denied` | The actor may not refund payments. |
-| `note_contains_card_number` | The note holds a card number. |
 | `refund_declined` | The payment provider declined the refund. Nothing is posted. `message` says why in words staff can act on, and how to give the money back instead, such as by check or cash. |
 | `refund_failed` | An unexpected failure occurred before Canvas saved the refund, so nothing was refunded. Retry with the same `idempotency_key`; the retry won't refund twice. |
 
