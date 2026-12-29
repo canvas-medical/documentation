@@ -96,6 +96,7 @@ A whole-payment refund has no claim, so `claim.card_refunds` leaves it out. To g
 from canvas_sdk.v1.data import CreditCardCharge
 
 charge = CreditCardCharge.objects.get(id="c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f")
+print(charge.card_brand, charge.card_last4)
 
 for refund in charge.refunds.all():
     print(refund.scope, refund.amount, refund.status, refund.succeeded_at)
@@ -109,6 +110,19 @@ What `claims` holds depends on whether the refund has posted:
 - Before that, the refund's `claim` for a `claim` refund. A `whole_payment` refund lists no claims until it posts, because Canvas doesn't know yet how it splits across claims.
 
 Once the provider accepts a refund, Canvas posts it as a negative patient payment on each claim it refunds. Those postings and the refund's receipt belong to the refund's own [PaymentCollection](#paymentcollection), whose `total_collected` is negative. Until then, the refund's `payment_collection` is `None`.
+
+To tell whether a collection is a refund's own, read its `card_refund` and catch `CardRefund.DoesNotExist`, which it raises instead of returning `None`:
+
+```python
+from canvas_sdk.v1.data import CardRefund, PaymentCollection
+
+collection = PaymentCollection.objects.get(id="d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a")
+
+try:
+    refund = collection.card_refund
+except CardRefund.DoesNotExist:
+    refund = None
+```
 
 A bank can still return a refund for up to 30 days after it succeeds. Canvas then sets the refund's `status` to `failed` or `canceled` and enters its postings and receipt in error, but `payment_collection` stays set. To count only refunds that went through, filter on `status`, not on `payment_collection`.
 
@@ -283,22 +297,22 @@ The file a manual or electronic remit was posted from.
 
 Captures metadata about the method and details of a collected payment.
 
-| Field Name       | Type                              |
-|------------------|-----------------------------------|
-| id               | UUID                              |
-| dbid             | Integer                           |
-| total\_collected | Decimal                           |
-| method           | [PostingMethods](#postingmethods) |
-| check\_number    | String                            |
-| check\_date      | Date                              |
-| deposit\_date    | Date                              |
-| description      | String                            |
-| created          | DateTime                          |
-| modified         | DateTime                          |
-| postings         | QuerySet[[BasePosting](#baseposting)] |
-| receipt          | [Receipt](/sdk/data-receipt/#receipt) |
-| credit\_card\_charges | QuerySet[[CreditCardCharge](#creditcardcharge)] |
-| card\_refund     | [CardRefund](#cardrefund)         |
+| Field Name       | Type                              | Description |
+|------------------|-----------------------------------|-------------|
+| id               | UUID                              | |
+| dbid             | Integer                           | |
+| total\_collected | Decimal                           | |
+| method           | [PostingMethods](#postingmethods) | |
+| check\_number    | String                            | |
+| check\_date      | Date                              | |
+| deposit\_date    | Date                              | |
+| description      | String                            | |
+| created          | DateTime                          | |
+| modified         | DateTime                          | |
+| postings         | QuerySet[[BasePosting](#baseposting)] | |
+| receipt          | [Receipt](/sdk/data-receipt/#receipt) | |
+| credit\_card\_charges | QuerySet[[CreditCardCharge](#creditcardcharge)] | |
+| card\_refund     | [CardRefund](#cardrefund)         | The refund this collection belongs to. Raises `CardRefund.DoesNotExist` on a collection that isn't a refund's |
 
 ### CreditCardCharge
 
@@ -314,7 +328,7 @@ A card charge made through a payment provider for a payment collection. Deleted 
 | payment\_method      | [PaymentCard](/sdk/data-payment-card/#paymentcard)    | The card charged, or `None` when the card has since been removed |
 | state                | [CreditCardChargeState](#creditcardchargestate)       | Defaults to `Pending` |
 | provider             | String                                                | The payment provider, for example `stripe` |
-| card\_brand          | String                                                | The brand of the card charged, for example `visa`. Blank on older charges until Canvas reads the card from the payment provider during a refund. Always blank on a charge made through a [custom payment processor](/sdk/handlers-payment-processors/) |
+| card\_brand          | String                                                | The brand of the card charged, for example `visa`. On a charge made before Canvas saved the card, blank until a refund of the charge is submitted. Such a charge stays blank when it is a Stripe charge from before March 2025 or isn't in the `Charged` [state](#creditcardchargestate). Always blank on a charge made through a [custom payment processor](/sdk/handlers-payment-processors/) |
 | card\_last4          | String                                                | The last four digits of the card charged. Blank when `card_brand` is |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)                   | |
 | editors              | Integer[]                                             | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge |
@@ -334,7 +348,7 @@ A refund of a [card charge](#creditcardcharge), sent to the charge's payment pro
 | created              | DateTime                                              | |
 | modified             | DateTime                                              | |
 | credit\_card\_charge | [CreditCardCharge](#creditcardcharge)                 | The charge refunded |
-| payment\_collection  | [PaymentCollection](#paymentcollection)               | The refund's own collection, which holds its postings and receipt. `None` until the provider accepts the refund |
+| payment\_collection  | [PaymentCollection](#paymentcollection)               | The refund's own negative collection, which holds its postings and receipt. `None` until the provider accepts the refund |
 | scope                | [CardRefundScope](#cardrefundscope)                   | |
 | claim                | [Claim](/sdk/data-claim/#claim)                       | The claim refunded, or `None` for a `whole_payment` refund |
 | claims               | QuerySet[[Claim](/sdk/data-claim/#claim)] (computed)  | The claims the refund took money back from. Empty for a `whole_payment` refund that hasn't posted |
@@ -344,7 +358,7 @@ A refund of a [card charge](#creditcardcharge), sent to the charge's payment pro
 | status               | [CardRefundStatus](#cardrefundstatus)                 | Defaults to `submitting` |
 | provider             | String                                                | The payment provider, for example `stripe` |
 | failure\_reason      | String                                                | Why a `failed` or `canceled` refund didn't go through, otherwise blank. A message for staff when the provider declined the refund. The provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund the provider had accepted |
-| plugin\_name         | String                                                | The plugin that made the refund, or `None` |
+| plugin\_name         | String                                                | The plugin that made the refund, or `None` when it was made in Canvas |
 | succeeded\_at        | DateTime                                              | When the refund succeeded, or `None` |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)              | Who started the refund. Canvas when a plugin refunded with no person behind it |
 | committer            | [CanvasUser](/sdk/data-canvasuser/#user)              | |
