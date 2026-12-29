@@ -32,6 +32,8 @@ The effect applies when:
 - The staff member doesn't already have an active membership on the patient's care team.
 - No other active member of the patient's care team holds the role.
 
+If any of these isn't met when Canvas applies the effect, the care team doesn't change and the plugin isn't notified. To confirm the change, handle the care team membership events or read the patient's [care team](/sdk/data-care-team/) afterward.
+
 When the staff member had an earlier membership that is no longer active, Canvas reactivates that membership with the new role instead of creating another one. With `lead=True`, the current lead stops being the lead and the new member takes over.
 
 A new membership fires [CARE_TEAM_MEMBERSHIP_CREATED](/sdk/events/#care_team_membership_created). A reactivated membership, and a lead that loses the lead flag, fire [CARE_TEAM_MEMBERSHIP_UPDATED](/sdk/events/#care_team_membership_updated).
