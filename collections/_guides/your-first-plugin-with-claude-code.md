@@ -43,7 +43,7 @@ Here's what happens next:
 
 1. **Brainstorm**: CPA asks follow-up questions to refine your requirements
 2. **Specification**: CPA generates a `plugin-spec.md` for your review. Read through it and approve or request changes
-3. **Scaffold**: CPA creates the [plugin project structure](/guides/your-first-plugin/#4-navigate-the-structure-of-a-plugin), manifest, and handler files. Plugins are named `<your org prefix>__<name>`, such as `acme__vitals_alert`; see [Rename the plugin with the prefix](/guides/moving-to-canvas-platform/#2-rename-the-plugin-with-the-prefix)
+3. **Scaffold**: CPA creates the [plugin project structure](/guides/your-first-plugin/#4-navigate-the-structure-of-a-plugin), manifest, and handler files. Plugins are named `<your org prefix>__<name>`, such as `acme__vitals_alert`; see [Should new plugins use the organization prefix?](/guides/upgrading-to-canvas-platform/#should-new-plugins-use-the-organization-prefix)
 4. **Implement**: CPA writes the protocol/handler code based on the spec
 5. **Test**: CPA generates and runs tests to verify the plugin works correctly
 
