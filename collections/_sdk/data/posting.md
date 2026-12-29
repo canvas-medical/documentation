@@ -78,7 +78,7 @@ A [CardRefund](#cardrefund) records a refund of a [card charge](#creditcardcharg
 
 To list the refunds made on a claim, and the card each one went back to:
 
-```python?partial=true
+```python
 from canvas_sdk.v1.data import CardRefundStatus, Claim
 
 claim = Claim.objects.get(id="b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e")
@@ -343,7 +343,7 @@ A refund of a [card charge](#creditcardcharge), sent to the charge's payment pro
 | note                 | String                                                | Blank when no note was entered |
 | status               | [CardRefundStatus](#cardrefundstatus)                 | Defaults to `submitting` |
 | provider             | String                                                | The payment provider, for example `stripe` |
-| failure\_reason      | String                                                | The provider's reason for a `failed` or `canceled` refund, otherwise blank |
+| failure\_reason      | String                                                | Why a `failed` or `canceled` refund didn't go through, otherwise blank. A message for staff when the provider declined the refund. The provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund the provider had accepted |
 | plugin\_name         | String                                                | The plugin that made the refund, or `None` |
 | succeeded\_at        | DateTime                                              | When the refund succeeded, or `None` |
 | originator           | [CanvasUser](/sdk/data-canvasuser/#user)              | Who started the refund. Canvas when a plugin refunded with no person behind it |
