@@ -573,6 +573,7 @@ Check out the [Record Usage](/sdk/effect-record-usage/) effect class documentati
 
 | Effect | Description |
 |---|---|
+| REVENUE__CARD_PAYMENT__REFUND | Refund a card payment, or its part on one claim, to the card it was charged on. Check out [Refund Card Payment](/sdk/effect-refund-card-payment/). |
 | REVENUE__STORED_CARD__CHARGE | Charge a patient's stored payment card on file. Check out [Charge Stored Card](/sdk/effect-charge-stored-card/). |
 | REVENUE__PAYMENT_PROCESSOR__METADATA | Advertises a custom payment processor to Canvas. Use the [PaymentProcessorMetadata](/sdk/payment-processor-effect/#paymentprocessormetadata) class in the effects module. |
 | REVENUE__PAYMENT_PROCESSOR__FORM | Returns the HTML form used to collect and tokenize card details. Use the [PaymentProcessorForm](/sdk/payment-processor-effect/#paymentprocessorform) class in the effects module. |
