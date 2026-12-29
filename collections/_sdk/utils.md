@@ -798,6 +798,19 @@ response_json = ontologies_http.get_json(
 ).json()
 ```
 
+A `search` returns the closest matches first. The ontologies service ranks every match before it applies `limit`, so a short page still holds the best matches. Each search result carries a `match_tier` that says how it matched, lowest first:
+
+| `match_tier` | The result matched because                                                              |
+|--------------|-----------------------------------------------------------------------------------------|
+| `1`          | Its ICD-10 code is the code searched for (`E11.9` or `E119` finds `E119`).                |
+| `2`          | Its ICD-10 code starts with the code searched for.                                       |
+| `3`          | Its ICD-10 text is the search term.                                                      |
+| `4`          | Its ICD-10 text starts with the search term, or has a word starting with each word of the search. |
+| `5`          | One of its mapped SNOMED terms is the search term or starts with it.                     |
+| `6`          | It matched the full-text search some other way.                                          |
+
+Within a tier, shorter ICD-10 text comes first. A shorthand counts as the term it expands to, so `htn` ranks results the way `hypertension` does. Lookups with `icd10_code` or `icd10_code__in` aren't ranked, and their `match_tier` is `null`.
+
 Returns a page of matching conditions in `results`, with the total match count in `count`:
 
 ```json
@@ -826,7 +839,7 @@ One code can return several results:
 
 A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
 
-When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
+When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Searches and code lookups return results in a fixed order, so paging through them returns each result once.
 
 To get every retired code at once instead of checking codes you already have, use [`GET /icd/retired/`](#get-icdretired-retired-icd-10-codes).
 
@@ -920,7 +933,7 @@ These endpoints back the concept autocompletes on several commands. Each returns
 
 **Used by:** [Family History](/sdk/commands/#familyhistory) (`family_history`).
 
-Search SNOMED family-history conditions.
+Search SNOMED family-history conditions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter | Type   | Description                                        |
 |-----------|--------|----------------------------------------------------|
@@ -987,7 +1000,7 @@ The response contains a `results` list of SNOMED concepts:
 
 **Used by:** [Instruct](/sdk/commands/#instruct) (`coding`).
 
-Search SNOMED instructions.
+Search SNOMED instructions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter         | Type   | Description                                                 |
 |-------------------|--------|-------------------------------------------------------------|
@@ -1019,7 +1032,7 @@ The response contains a `results` list of SNOMED concepts:
 
 **Used by:** [Surgical History](/sdk/commands/#surgicalhistory) (`past_surgical_history`).
 
-Search SNOMED procedures.
+Search SNOMED procedures. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter | Type   | Description                            |
 |-----------|--------|----------------------------------------|
