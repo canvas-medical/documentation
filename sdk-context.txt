@@ -5002,7 +5002,7 @@ Every notice the reconnect prints starts with `[notice]`, so a script that reads
   - `--cursor TEXT`: Resume token from a previous run.
   - `--help`: Show this message and exit.
 ###  `canvas config list`
-List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a value, use the Django Admin UI (gated by managing-user permissions).
+List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a non-sensitive value, use the Django Admin UI (gated by managing-user permissions).
 For a plugin Canvas Platform manages, the CLI reads the variables from Canvas Platform for each `--instance`. Without `--instance`, it uses the only instance the plugin is installed on; when the plugin is installed on more than one instance, name one with `--instance`. For any other plugin, once you're signed out (see Which plugins go through Canvas Platform), the CLI reads the variables from the instance directly with `credentials.ini` (deprecated; see Instance API credentials).
 **Usage** :
     ```console
@@ -5054,7 +5054,7 @@ Set a variable whose value is a list with one entry per line — for example a r
   - `--host TEXT`: Canvas instance to connect to, for a plugin Canvas Platform does not manage
   - `--no-deploy`: Store the values in Canvas Platform without starting a configure deployment. They apply on the plugin's next deploy. Only for a plugin Canvas Platform manages
   - `--help`: Show this message and exit.
-> Whether each value is treated as sensitive is determined by the plugin's `CANVAS_MANIFEST.json` (`variables: [{name, sensitive}]`) — `canvas config set` does not change the sensitive flag of a declared variable.
+> Each value takes the sensitivity the plugin's `CANVAS_MANIFEST.json` declares for it (`variables: [{name, sensitive}]`), and a name in the legacy `secrets` list is sensitive. A value already stored as sensitive stays sensitive. To make one readable, see [Migrating from the legacy `secrets` array](/sdk/secrets/#migrating-from-the-legacy-secrets-array).
 ###  `canvas config unset`
 Clear one or more plugin variables. For a plugin Canvas Platform manages, the values are cleared in Canvas Platform and a configure deployment removes them from the running plugin. For any other plugin, once you're signed out (see Which plugins go through Canvas Platform), each value is set to empty on the instance directly with `credentials.ini` (deprecated; see Instance API credentials).
 **Usage** :
@@ -5272,7 +5272,7 @@ Field | Type | Required | Description
       ]
     }
     ```
-The older `secrets` field is a list of names, each treated as a non-sensitive variable. `canvas validate-manifest` prints a deprecation warning when a manifest uses it.
+The older `secrets` field is a list of names, each treated as a sensitive variable. `canvas validate-manifest` prints a deprecation warning when a manifest uses it. To move a setting that should stay readable out of the list, see [Migrating from the legacy `secrets` array](/sdk/secrets/#migrating-from-the-legacy-secrets-array).
     ```json
     {
       "secrets": ["API_TOKEN"]
@@ -11869,7 +11869,7 @@ Create a custom model by extending `CustomModel`:
         last_modified_at = DateTimeField(auto_now_add=True)
         extended_attributes = JSONField()    
     ```
-This above definition will result in a PostgreSQL table named `healthcoach`. It will have a primary key column named `dbid` of type `serial`, an auto-incrementing integer. It will have six additional columns of `text`, `integer`, `numeric(3,8)`, `boolean`, `jsonb`,`date`, and `timestamp with time zone`, respectively.
+This above definition will result in a PostgreSQL table named `healthcoach`. The table name is the class name in lowercase, with no plugin prefix. Plugins in one namespace that define models with the same class name share one table. See [Plugins That Share a Namespace](/sdk/custom-data-namespace-lifecycle/#plugins-that-share-a-namespace). It will have a primary key column named `dbid` of type `serial`, an auto-incrementing integer. It will have six additional columns of `text`, `integer`, `numeric(3,8)`, `boolean`, `jsonb`,`date`, and `timestamp with time zone`, respectively.
 * * *
 ##  Schema Rules and Constraints 
 To maintain safety on potentially large datasets, most constraints on CustomModels are not enforced within the database and must be enforced within plugin code.
@@ -12841,6 +12841,20 @@ Declared Access | Namespace Exists | Key Provided | Result
 `read` | Yes | Valid `namespace_read_access_key` | Plugin installed with read access  
 `read` | No | N/A | Installation fails  
 `read` | Yes | Invalid or missing | Installation fails  
+##  What Installing a Plugin Does to Existing Tables 
+Each time a plugin with `"access": "read_write"` is installed or redeployed, Canvas builds tables from that plugin's own model files. A plugin with `read` access creates no tables.
+Installation only adds to the namespace:
+  - It creates a table for each CustomModel whose table doesn't exist yet.
+  - It adds a column for each field that the table doesn't have yet. New columns get no default value and no database constraints.
+  - It creates each index and unique constraint that the model declares, if it doesn't exist yet.
+Installation never drops a table or a column, changes the type of an existing column, or deletes rows. A table or column left behind by a renamed or removed model stays in the namespace until you run `canvas namespace reset` or `canvas namespace drop`.
+A unique constraint added to a table that already holds rows can't be built if those rows already break it, and the installation fails. Remove or fix the duplicate rows, then install again.
+###  Plugins That Share a Namespace 
+Installing a plugin leaves the other plugins' tables in its namespace alone. The exception is a CustomModel with the same class name as one of theirs. A CustomModel's table is named after its class name in lowercase, with no plugin prefix (see [Basic CustomModel](/sdk/custom-data-custom-models/#basic-custommodel)). So two plugins that each define a `HealthCoach` model in one namespace share a single `healthcoach` table:
+  - The second plugin's installation finds the table already there and adds its own fields to it as columns, along with its indexes and unique constraints.
+  - A field whose column already exists keeps the column type from the earlier installation.
+  - Both plugins read and write the same rows.
+Teams that share a namespace should agree on model class names, or share a model on purpose with identical definitions, as in [Example: Sharing CustomModels](/sdk/custom-data-sharing-data/#example-sharing-custommodels).
 ##  Development Workflow 
 When developing a plugin with custom data, you'll typically iterate through cycles of changing your models, reinstalling the plugin, and testing. Each reinstall can leave behind tables from previous iterations — renamed models leave orphaned tables, and test data accumulates. The `canvas namespace` CLI commands let you inspect what's in a namespace and clean it up without having to connect to the database directly.
 ###  Typical Iteration Cycle 
@@ -13083,7 +13097,7 @@ Namespace sharing allows multiple plugins to read from and write to the same dat
   - You need direct database access for performance
   - You want to avoid the overhead of API calls between plugins
 ###  Namespace Lifecycle 
-For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/).
+For a full overview of how namespaces are created, managed, and cleaned up during development, see [Namespace Lifecycle](/sdk/custom-data-namespace-lifecycle/). Installing a plugin only adds tables, columns, and indexes. It changes another plugin's tables only when both plugins define a model with the same class name. See [What Installing a Plugin Does to Existing Tables](/sdk/custom-data-namespace-lifecycle/#what-installing-a-plugin-does-to-existing-tables).
 ###  Custom data on Canvas Platform 
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform holds each namespace's access keys and sends them to every plugin entitled to them, so no key is copied between plugins:
   - The first plugin that declares `"access": "read_write"` for a namespace on an instance creates it there and owns it.
@@ -27259,7 +27273,7 @@ The `signature_url` property returns a presigned S3 URL for securely accessing t
     url = staff.signature_url
     ```
 ##  Reading the auth groups a role assigns 
-A Role is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each RoleGroup lists the auth groups Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+A Role is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each RoleGroup lists the auth groups Canvas adds a staff member to when they're given that role. When the role is taken away, Canvas removes those auth groups unless another of the staff member's roles also assigns them. Auth groups given to a staff member directly, outside any role, stay when their roles change, unless the change also removes that group. Changes to a role's groups apply to the staff who already hold it. Canvas gives an auth group added to the role to every holder. It takes an auth group removed from the role from each holder whose other roles don't assign it.
 Each of a staff member's StaffRole records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
     ```python
     from canvas_sdk.v1.data import Staff
@@ -27459,7 +27473,7 @@ role_type | RoleType
 role_groups | QuerySet[RoleGroup]  
 staff_roles | QuerySet[StaffRole]  
 ###  RoleGroup 
-The auth groups a Role assigns to staff created with it.
+The auth groups a Role assigns to every staff member who holds it.
 Field Name | Type  
 ---|---  
 id | UUID  
@@ -32164,7 +32178,7 @@ practitioner_account_number | str | Stamped on the contained `Practitioner.ident
 organizational_account_number | str | Stamped on the contained authorizing `Organization.identifier` (Account Number). | No  
 hg_organization_id | str | Health Gorilla facility id (`f-...`) used for the `requestgroup-performer` reference. Skips the lab-name catalog lookup. | No  
 hg_tenant_id | str | Health Gorilla sub-tenant Organization id. With `hg_tenant_id` alone, adds a `requestgroup-authorizedBy` reference to `Organization/t-{tenant_id}`. With both `hg_tenant_id` and `hg_location_id` set, the reference is `Organization/tl-{tenant_id}-{location_id}` (the HG sub-tenant location form). | No  
-hg_location_id | str | Health Gorilla tenant-location id. Combined with `hg_tenant_id` to produce a `tl-` `requestgroup-authorizedBy` reference. Has no effect on its own. | No  
+hg_location_id | str | Health Gorilla tenant-location id. Combined with `hg_tenant_id` to produce a `tl-` `requestgroup-authorizedBy` reference. Has no effect on its own. Get the id from the Health Gorilla Location search. | No  
 hg_practitioner_id | str | Health Gorilla Practitioner id, appended as an additional identifier on the contained Practitioner with system `https://www.healthgorilla.com`. Use when the ordering provider is registered with HG and you want to surface that registration on the outbound order alongside the NPI. | No  
 bill_to_code | BillToCode | Explicit `Account.type` coding. Overrides the existing coverage-derived inference. | No  
 ###  BillToCode 
@@ -32199,6 +32213,54 @@ When `bill_to_code` is `patient` or `guarantor`, Canvas attaches the appropriate
                 bill_to_code="self",
             ).apply()]
     ```
+##  Route orders by practice location 
+When several Canvas practice locations share one Health Gorilla tenant, return `hg_tenant_id` and `hg_location_id` for each order so the requisition prints the ordering site's address. An order without a `requestgroup-authorizedBy` reference prints the tenant's default location, whichever practice location placed it.
+> **Info:** The location sets the address on the printed requisition, not the practice name. Health Gorilla prints the top-level organization name on every requisition, so orders from different locations show the same name. If each location needs its own practice name on the requisition, ask Health Gorilla about a separate account for each one. 
+###  Find a location's id 
+List the tenant's locations with the Health Gorilla FHIR API [Location search](https://developer.healthgorilla.com/reference/location). The request needs a Health Gorilla OAuth token with the `location.read` scope:
+    ```text
+    GET {base}/fhir/R4/Location?organization=t-{tenantID}
+    ```
+Each location in the result has an `id` of the form `tl-{tenantID}-{locationID}`. Set `hg_location_id` to the `{locationID}` part. Canvas builds the `tl-{tenantID}-{locationID}` reference from `hg_tenant_id` and `hg_location_id`.
+###  Map practice locations in plugin configuration 
+Declare the tenant id and the location map as [variables](/sdk/canvas_manifest/#variables) in `CANVAS_MANIFEST.json`:
+    ```json
+    {
+      "variables": [
+        {"name": "HG_TENANT_ID"},
+        {"name": "HG_LOCATION_IDS"}
+      ]
+    }
+    ```
+Set `HG_LOCATION_IDS` with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set) to a JSON object that maps each [PracticeLocation](/sdk/data-practicelocation/#practicelocation) `id` to its Health Gorilla location id, for example:
+    ```json
+    {"<practice-location-id>": "<health-gorilla-location-id>"}
+    ```
+The handler reads the order's practice location from its note's [`location`](/sdk/data-note/#note) and returns the matching ids:
+    ```python
+    import json
+    from canvas_generated.messages.events_pb2 import EventType
+    from canvas_sdk.effects.lab_order import HealthGorillaLabOrderOverride
+    from canvas_sdk.handlers import BaseHandler
+    from canvas_sdk.v1.data.lab import LabOrder
+    class RouteLabOrderByLocation(BaseHandler):
+        RESPONDS_TO = EventType.Name(EventType.LAB_ORDER_COMMAND__PRE_SEND)
+        def compute(self):
+            order = LabOrder.objects.get(id=self.event.target.id)
+            location = order.note.location if order.note else None
+            if location is None:
+                return []
+            hg_location_ids = json.loads(self.secrets["HG_LOCATION_IDS"])
+            hg_location_id = hg_location_ids.get(str(location.id))
+            if hg_location_id is None:
+                # No mapping: Health Gorilla uses the tenant's default location.
+                return []
+            return [HealthGorillaLabOrderOverride(
+                hg_tenant_id=self.secrets["HG_TENANT_ID"],
+                hg_location_id=hg_location_id,
+            ).apply()]
+    ```
+To route the account numbers in the example by location as well, pass the mapped `hg_location_id` to that effect in place of `account.location_id`.
 ##  Related 
   - [`LAB_ORDER_COMMAND__PRE_SEND`](/sdk/events/) event — fires this effect's host
   - [Health Gorilla multi-tenant Organization model](https://developer.healthgorilla.com/docs/organization-2)
@@ -34655,7 +34717,7 @@ Updates an existing patient record.
   - `patient_id` is required, and must be the id of an existing patient.
   - Only the attributes you set on the effect are changed. Attributes you leave unset keep their current values, and so does the patient's business line, which the effect has no attribute for.
   - To remove a patient's default location or default provider, set `default_location_id` or `default_provider_id` to `None`.
-  - `addresses`, `external_identifiers`, and `previous_names` replace the stored values when you set them, so pass the complete list you want the patient to have. An external identifier you leave out of the list is deleted, unless it has already expired.
+  - `addresses`, `external_identifiers`, and `previous_names` replace the stored values when you set them, so pass the complete list you want the patient to have. An external identifier you leave out of the list is deleted, unless it has already expired. For how Canvas matches each entry to a stored identifier, see Updating external identifiers.
 See Updating a patient for an example.
 Both methods check that `default_location_id` and `default_provider_id`, when set, refer to an existing practice location and staff member.
 ##  Attributes 
@@ -34730,6 +34792,28 @@ Attribute | Type | Description | Required
 ---|---|---|---  
 `system` | `str` | URL of the system of origin for the external ID (e.g., `http://hl7.org/fhir/sid/us-ssn`) | Yes  
 `value` | `str` | The external ID or membership number/value | Yes  
+###  Updating external identifiers 
+When `update()` sends `external_identifiers`, Canvas looks up each entry among the patient's stored identifiers. A `PatientExternalIdentifier` sets only `system` and `value`, so Canvas fills in the identifier's other fields with defaults:
+  - use: `usual`
+  - identifier type: none
+  - issued date: 1970-01-01
+  - expiration date: 2100-12-31
+Canvas keeps a stored identifier only when its system, value, and all of these fields match the entry. Otherwise Canvas adds a new identifier with the default values. The stored identifier is then left out of the list, so Canvas deletes it, unless it has already expired. An expired identifier stays, next to the new one.
+> **Warning:** Setting `external_identifiers` in an update replaces each identifier that has a non-default use, type, or date. A matching system and value doesn't keep it. Identifiers added through the [FHIR Patient API](/api/patient/) can carry these fields. The replacement has a new id, and the original use, type, and dates are lost. To keep these identifiers, leave `external_identifiers` unset. 
+An update that leaves `external_identifiers` unset doesn't change the patient's identifiers:
+    ```python
+    from canvas_sdk.effects.patient import Patient
+    from canvas_sdk.handlers.base import BaseHandler
+    class UpdateNicknameHandler(BaseHandler):
+        def compute(self):
+            # external_identifiers is unset, so the patient's stored identifiers,
+            # with their use, type, and dates, stay as they are.
+            patient = Patient(
+                patient_id="existing-patient-uuid",
+                nickname="Jo",
+            )
+            return [patient.update()]
+    ```
 ##  PatientAddress 
 The `PatientAddress` dataclass represents a patient's address information.
 ###  Attributes 
@@ -36081,7 +36165,7 @@ Provide **exactly one** destination:
   - `application_id` — the identifier of a Canvas application to open.
 By default the navigation replaces the current tab. Set `target` to `RedirectEffect.TargetType.NEW_TAB` to open a `url` destination in a new tab instead.
 > **Internal navigation must be a root-relative path that starts with`/`** — e.g. `url="/schedule"` (or `/panel`, `/patient/{id}?noteId=...`). A leading-slash path is the _only_ form treated as internal navigation. A bare page name like `schedule` will **not** work: anything that doesn't start with `/` is treated as an external URL and is rejected unless it's a full `https://...` URL (protocol-relative `//...` and backslash `/\...` values are always rejected). The matching `REDIRECT_ALLOWLIST_INTERNAL` entries must likewise be leading-slash paths (e.g. `/schedule`).
-For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). For patients, internal paths are limited to the portal routes.
+For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). To open a patient's Profile tab instead of the chart, use `/patient/{id}/edit` with the same patient id. It sits under the `/patient` root, so an allowlist entry of `/patient` covers it. For patients, internal paths are limited to the portal routes.
 Build a `RedirectEffect` and return its `apply()` from your handler.
 ##  Methods 
 ###  apply() → Effect 
@@ -36112,7 +36196,7 @@ Secret key | Value (one entry per line) | Permits
 ---|---|---  
 `REDIRECT_ALLOWLIST_INTERNAL` | `/patients`  
 `/panel`  
-`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`).  
+`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`, `/patient/{id}/edit`).  
 `REDIRECT_ALLOWLIST_EXTERNAL` | `https://app.example.com` | those origins/prefixes (**include the scheme**), matched **case-insensitively** at an origin/path boundary — so it does **not** match `https://app.example.com.evil.com`, and a differing port (e.g. `https://app.example.com:8443/...`) is not a match.  
 `REDIRECT_ALLOWLIST_APPLICATION` | `my_plugin.applications.app:MyApp` | redirecting to those applications by id (matched exactly; the app must exist and be enabled).  
 Declare the keys in your manifest so the admin can fill them:
@@ -36171,6 +36255,11 @@ Requires `/panel` in the plugin's `REDIRECT_ALLOWLIST_INTERNAL` secret.
                 return []
             # Send the provider back to their work queue to grab the next patient.
             return [RedirectEffect(url="/panel").apply()]
+    ```
+###  Open a patient's Profile tab 
+Requires `/patient` in the plugin's `REDIRECT_ALLOWLIST_INTERNAL` secret. `patient_id` is the patient's id, the same one the chart path uses.
+    ```python
+    return [RedirectEffect(url=f"/patient/{patient_id}/edit").apply()]
     ```
 ###  Open an external URL in a new tab from an action button 
 Requires `https://app.example.com` in the plugin's `REDIRECT_ALLOWLIST_EXTERNAL` secret.
@@ -39253,7 +39342,9 @@ Target object | Context object
 #####  Prescription status events 
 The following events fire when a prescription's status changes during the e-prescribing lifecycle. These events always fire alongside a `PRESCRIPTION_CREATED` or `PRESCRIPTION_UPDATED` event. For example, when a prescription is first created, both `PRESCRIPTION_CREATED` and `PRESCRIPTION_OPENED` will fire. When a prescription's status is updated to "transmitted", both `PRESCRIPTION_UPDATED` and `PRESCRIPTION_TRANSMITTED` will fire.
 These events don't form one sequence that every prescription passes through. Which ones fire depends on how the prescription is sent:
-  - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`.
+  - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`. 
+    - An error that arrives before the pharmacy accepts the prescription moves it to error. If the pharmacy accepts it later, it moves to ultimately accepted, Canvas clears its [`error_message`](/sdk/data-prescription/#prescription), and `PRESCRIPTION_ACCEPTED` fires.
+    - An error that arrives after the pharmacy accepts the prescription doesn't change its status, so `PRESCRIPTION_ERRORED` doesn't fire. These errors come from Surescripts' delivery bookkeeping, such as a pharmacy refusing a second copy of a prescription it already has.
   - `PRESCRIPTION_RECEIVED`, `PRESCRIPTION_SIGNED`, `PRESCRIPTION_INQUEUE`, `PRESCRIPTION_TRANSMITTED`, and `PRESCRIPTION_DELIVERED` fire only for controlled-substance prescriptions, which Canvas sends through DrFirst for electronic prescribing of controlled substances (EPCS). Each time Canvas updates one of these prescriptions from DrFirst, it records only the most recent status DrFirst reports, so a prescription can skip some of these events. Don't rely on them arriving in a fixed order.
 PRESCRIPTION_OPENED  
 ---  
@@ -60379,12 +60470,19 @@ You can respond to one event, or several. To respond to multiple events, set `RE
     ```
 The `compute()` method must return a list of [Effects](/sdk/effects/). That list can be empty, of course. You have access to event information with `self.event`, `self.target`, and`self.context`, as well as configuration information for your plugin with `self.secrets` and for the running instance with `self.environment`. You can use our [Data Module](/sdk/data/) to retrieve additional information at runtime.
 ##  Keep your handler fast 
-Your handler's entry point — `compute()` here, or `handle()` for an [Action Button](/sdk/handlers-action-buttons/) — runs synchronously on a bounded pool of plugin workers that is shared across your whole Canvas instance. Whatever you do inside it occupies one of those workers until it returns. Fast handlers free their worker in milliseconds; slow handlers hold it, and a handler that blocks on a slow or unavailable external dependency holds it for a long time. When enough handlers are blocked at once, the pool is exhausted and the instance can no longer respond to requests — providers experience this as the entire application becoming inaccessible, not just your plugin.
+Your handler's entry point, `compute()` here or `handle()` for an [Action Button](/sdk/handlers-action-buttons/), runs synchronously on a bounded pool of plugin workers. Each container that runs your Canvas instance has its own pool: every web container that answers requests, and the worker container that runs background tasks. An instance with two web containers has two web pools. See Worker pool capacity for the pool size. Whatever you do inside it occupies one of those workers until it returns. Fast handlers free their worker in milliseconds; slow handlers hold it, and a handler that blocks on a slow or unavailable external dependency holds it for a long time. When enough handlers are blocked at once, the pool is exhausted and the instance can no longer respond to requests — providers experience this as the entire application becoming inaccessible, not just your plugin.
 This matters most when your handler responds to a high-frequency event (for example, a note-state-change or task event that fires throughout the day) and does work that can hang:
   - **Calls to external HTTP APIs** , including LLM providers. These are the most common cause of instance-wide slowdowns, because a single provider-side outage turns every one of your handler invocations into a multi-second (or multi-minute) hang at the same time.
   - **Long timeouts combined with retries.** A 300 second timeout retried a few times can pin one worker for over ten minutes per event.
   - **Inefficient database queries.** Unbounded result sets, N+1 query patterns, and missing `select_related`/`prefetch_related` turn a fast-looking handler into a slow one as a patient's or instance's data grows. Filter and paginate with the [Data Module](/sdk/data/), fetch only the fields you need, and follow foreign keys with `select_related`/`prefetch_related` instead of looping.
   - **Heavy synchronous computation** that doesn't yield.
+###  Worker pool capacity 
+Plan load tests and traffic around these values. They are current defaults, and Canvas can change them for an instance, so treat them as a starting point rather than a guarantee:
+  - **Pool size.** Each pool has 9 threads by default. Agent runs can use up to 4 of them at once, so at least 5 are always available to your other handlers. When no agents are running, handlers can use all 9.
+  - **Requests beyond the pool size wait.** When every worker in a pool is busy, the next request waits in line for a free worker. The plugin runner doesn't reject it. Agent runs are the exception: when 4 are already running, Canvas turns a new one away and tries it again later. The run fails if the pool stays full of agent runs for too long.
+  - **Synchronous SimpleAPI requests share the pool.** A [SimpleAPI](/sdk/handlers-simple-api/) request runs on the pool of the web container that received it, alongside your event handlers. A request sent with the `Prefer: respond-async` header, described in [Asynchronous requests](/sdk/handlers-simple-api-http/#asynchronous-requests), runs on the worker container instead. So do effects you chain with [`.set_async()`](/sdk/effects/#async-execution).
+  - **No handler execution timeout.** Canvas doesn't stop a handler that runs long. A synchronous request is limited only by your instance's web request timeout, 120 seconds by default.
+  - **Outbound HTTP calls.** Each request made with the SDK [`Http`](/sdk/utils/#making-requests-with-http) helper times out after at most 30 seconds.
 ###  Move slow work off the synchronous path 
 The platform can run effects asynchronously so they don't block the event that produced them:
   - Chain [`.set_async()`](/sdk/effects/#async-execution) on any effect to have the platform run it as a deferred task, with optional delay and retries. This is the right tool for **fire-and-forget side effects** (kick off a webhook, schedule a downstream write).
@@ -60778,6 +60876,7 @@ Docked panes mount in the EHR shell, so `url` is always one of the paths that sh
 Path | Page  
 ---|---  
 `/patient/<patient id>` | A patient's chart, including its sub-paths. The only path that carries a `patient` in context  
+`/patient/<patient id>/edit` | The patient's Profile tab, a sub-path of the chart: demographics, consents, coverages, and payments. Carries the same `patient` as the chart  
 `/schedule` | The schedule calendar  
 `/patients` | The patient list  
 `/panel` | A patient panel  
@@ -65091,11 +65190,35 @@ The flat `secrets` array is still accepted for backwards compatibility:
     ```json
     "secrets": ["API_TOKEN"]
     ```
-It emits a deprecation warning during `canvas validate-manifest` and is mapped internally to `variables` entries with `sensitive: false`. To preserve sensitive treatment, migrate to the `variables` schema with `sensitive: true` and re-install the plugin.
+Canvas Platform treats each name in the list as a sensitive variable. Its value displays as `SENSITIVE` in the Admin UI, like any other sensitive value. To keep a setting readable, declare it in `variables` without `sensitive: true`, as Migrating from the legacy `secrets` array describes.
 > **Warning:** **Deprecation Notice:** The legacy `secrets` array format is deprecated. Use the `variables` format shown above instead. The legacy format will continue to work but displays a deprecation warning during `canvas validate-manifest`. 
-> ⚠️ **Pre-existing values default to non-sensitive.** Any plugin secret that existed before Canvas 1.305.0 — or any value configured via the legacy `secrets:` array — is stored with `sensitive: false`. It will appear in plain text in the Admin UI until the owning plugin is migrated to the `variables` schema with `sensitive: true` and re-installed.
+> ⚠️ **Values become sensitive on the first Canvas Platform deploy of a legacy manifest.** A value set before Canvas Platform managed the plugin keeps the sensitivity it had on the instance until Platform deploys or configures the plugin. If the plugin's manifest still uses the `secrets` array at that point, its values are hidden in Admin. A value you set with `canvas config set` while the manifest uses `secrets` is stored as sensitive and stays sensitive, even after a rollback. A value that hasn't changed since then follows the manifest: deploying a version that declares it `sensitive: false` shows it in Admin again, so declare every credential `sensitive: true`.
+####  Migrating from the legacy `secrets` array 
+Once Canvas Platform stores a value as sensitive, the value stays sensitive. Changing the manifest alone doesn't make it readable:
+  - `canvas config set` keeps the value sensitive, even after the manifest declares the variable without `sensitive: true`.
+  - `canvas deploy` refuses a revision that declares the variable as not sensitive while a stored value for it is sensitive, and names the variable. Deploying an earlier version that declares it that way is refused too.
+`canvas config unset` deletes the stored value, so the next `canvas config set` stores the value with the sensitivity the plugin declares. To move a plugin from `secrets` to `variables`:
+  1. In `CANVAS_MANIFEST.json`, replace `secrets` with `variables`. Mark each credential `"sensitive": true`, and leave the flag off each setting that should stay readable.
+  2. Push the change to the plugin's `main` branch on Canvas Platform without deploying it:
+         ```console
+         $ canvas deploy my-plugin/acme__my_plugin --push-only
+         ```
+  3. Have the value of each variable that is no longer sensitive ready from your own records. Canvas can't show a sensitive value, and clearing it removes it. Then clear the stored value, on each instance. You can list several variables in one command:
+         ```console
+         $ canvas config unset acme__my_plugin LOG_LEVEL --instance acme-staging
+         ```
+  4. Deploy the pushed `main`:
+         ```console
+         $ canvas deploy my-plugin/acme__my_plugin --no-push --instance acme-staging
+         ```
+  5. Set each cleared value again:
+         ```console
+         $ canvas config set acme__my_plugin LOG_LEVEL=info --instance acme-staging
+         ```
+`canvas config list` then shows the variable without the `(sensitive)` annotation.
+The plugin runs without the cleared values from step 3 until step 5, so run these steps close together. Variables that stay sensitive, such as `API_TOKEN`, keep their values, so skip steps 3 and 5 for them. Leave credentials sensitive.
 ###  Configuring Variables from the CLI 
-Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value keeps the sensitivity the manifest declares for it.
+Set values with [`canvas config set`](/sdk/canvas_cli/#canvas-config-set), passing `KEY=value` pairs. Each value takes the sensitivity declared in the manifest at the head of the plugin's `main` branch on Canvas Platform, whichever branch you deployed from, except that a value already stored as sensitive stays sensitive.
 For a plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform stores the values for each instance and a configure deployment brings them to the running plugin:
     ```console
     $ canvas config set acme__my_plugin API_TOKEN=abc123 LOG_LEVEL=info --instance acme-staging
@@ -65119,7 +65242,7 @@ Run `canvas config list <plugin_name>` to see which variables are configured for
       API_TOKEN  [set]  (sensitive)
       LOG_LEVEL  [not set]
     ```
-To read a value, use the Django Admin UI (access is gated by managing-user permissions).
+To read a non-sensitive value, use the Django Admin UI (access is gated by managing-user permissions). Sensitive values cannot be read back in Admin or the CLI.
 > _The`--variable` flag, `canvas config list` sensitive marking, and Admin UI masking require Canvas CLI 0.146.0 or newer. Upgrade with `pip install --upgrade canvas`._
 ###  Configuring Variables in the Admin UI 
 After install you can also set values through the Admin interface.
@@ -65128,7 +65251,7 @@ Or, go directly to:
     https://<your_canvas_instance>/admin/plugin_io/plugin/<plugin_id>/change/
 On this page, you will find input fields for each variable defined in your manifest. Sensitive values display as `SENSITIVE` and are no longer rendered in the form HTML — submit a new value to overwrite, or leave the field blank to keep the existing value. Non-sensitive values display their current value and can be edited inline.
 ![Setting plugin variables](/assets/images/sdk/secrets/plugins_secrets_settings_with_permissions.png)
-Sensitive variables can be protected by managing user permissions. Only users explicitly assigned as "managing users" for a plugin can view or modify its sensitive variables (as well as other sensitive settings like the plugin package file download link). Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
+Sensitive variables can be protected by managing user permissions. When a plugin has managing users assigned, only those users can see its variables section or overwrite its sensitive variables. The same applies to other sensitive settings, such as the plugin package file download link. Other users can see basic plugin details and enable or disable plugins, but they will not be able to access or change sensitive variable values. If no managing users are assigned, every Admin user can see the variables section. To add or remove managing users for a plugin, use the "Managing users" section on the plugin detail page in the Admin UI. This ensures that sensitive configuration, such as API tokens, remains visible only to authorized personnel.
 ###  Accessing Variables in Your Plugin 
 All variables — sensitive and non-sensitive alike — are exposed to your plugin code through `self.secrets`, a Python dictionary keyed by variable name:
     ```python
@@ -66431,11 +66554,13 @@ Parameter | Type | Description
 ---|---|---  
 `search` (or `query`) | string | Full-text search over first/last name, practice name, job title, business address, phone, and fax.  
 `job_title__icontains` | string | Filter by job-title substring — pass `radiology` to limit results to imaging centers.  
-`business_postal_code__in` | string | Comma-separated ZIP codes to bias toward local results.  
+`business_postal_code__in` | string | Comma-separated ZIP codes. A contact matches when its business ZIP code is in the list.  
+`business_state__in` | string | Comma-separated two-letter state codes, such as `CA,TX`. A contact matches when its business state is in the list, whether the contact stores the code or the full state name. Case and surrounding spaces are ignored.  
 `first_name__icontains`, `last_name__icontains` | string | Filter by contact name.  
 `practice_name__icontains` | string | Filter by practice name.  
 `business_fax__icontains`, `business_fax` | string | Filter by fax number (substring, or exact match).  
 `format` | string | Response format; pass `json`.  
+When you pass both `business_postal_code__in` and `business_state__in`, a contact matches if its ZIP code or its state is in the lists. The other filters and `search` still apply to those matches.
     ```python
     from urllib.parse import urlencode
     from canvas_sdk.utils.http import science_http
@@ -66447,8 +66572,9 @@ Parameter | Type | Description
         "search": "advanced imaging",
         "job_title__icontains": "radiology",
         "format": "json",
-        # Optional location filter:
+        # Optional location filters (a contact matches either one):
         # "business_postal_code__in": "10001,10002",
+        # "business_state__in": "NY,NJ",
     }
     response_json = science_http.get_json(f"/contacts/?{urlencode(params)}").json()
     ```
