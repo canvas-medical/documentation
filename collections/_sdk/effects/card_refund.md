@@ -7,7 +7,7 @@ hidden: false
 
 The `RefundCardPayment` effect refunds a patient's card payment to the card it was charged on, through the payment provider that took it. It refunds the whole payment, or only what the payment paid on one claim, and Canvas posts the refund to the claims and makes a refund receipt, the same as a refund made from a claim's activity log.
 
-A refund follows the same rules as the **Refund to card** window:
+A refund follows the same rules as the **Refund to card** window, which [Revenue \| Refund a Card Payment](https://help.canvasmedical.com/articles/4323079565-refund-a-card-payment) in the Canvas Help Center describes:
 
 - Refund no more than what's left on the claim, or on the payment.
 - Refund a payment that also paid insurance one claim at a time.
@@ -25,11 +25,22 @@ from canvas_sdk.effects.payment import RefundCardPayment, RefundReason
 
 Build a `RefundCardPayment` and return its `apply()` from your handler.
 
-### Who the refund is made by
+### Methods
 
-The effect's actor is recorded as who started the refund. With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
+#### apply() → Effect
 
-When the effect comes from a handler for an event sent while Canvas was saving a change, the refund is made once that change is saved, and not at all if the change fails.
+Refunds the card payment, or what it paid on one claim, to the card it was charged on. Returns a `REVENUE__CARD_PAYMENT__REFUND` effect.
+
+`.apply()` raises a `ValidationError` when:
+
+- `credit_card_charge_id` or `claim_id` isn't a UUID, for example a `dbid`.
+- The `credit_card_charge_id` does not match a card charge.
+- A supplied `claim_id` does not match a claim.
+- `amount` is `0` or less, or has more than two decimal places.
+- `note` is longer than 500 characters.
+- `reason` isn't a `RefundReason`.
+
+Whether the payment can be refunded, and how much, is checked when Canvas processes the refund, so a refusal arrives as an error on the [response event](#reconciling-the-refund) rather than raising from `.apply()`.
 
 ### Attributes
 
@@ -51,7 +62,23 @@ When the effect comes from a handler for an event sent while Canvas was saving a
 | `DUPLICATE` | The payment was taken twice. |
 | `FRAUDULENT` | The payment was fraudulent. |
 
+### Who the refund is made by
+
+The effect's actor is recorded as who started the refund. With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
+
+When the effect comes from a handler for an event sent while Canvas was saving a change, the refund is made once that change is saved, and not at all if the change fails.
+
 ### Example
+
+This handler refunds the card payments on a visit's claim when the appointment is canceled. When `APPOINTMENT_CANCELED` fires, it:
+
+- Finds the claim on the canceled appointment's note, and returns no effects when the visit has no claim.
+- Finds each card payment posted on that claim, listing a payment once even when it has several postings.
+- Returns one `RefundCardPayment` per payment. Each one sets `claim_id`, so only what the payment paid on this claim is refunded. It leaves out `amount`, so everything left on the claim is refunded.
+- Sets `acknowledge_patient_owes`, so a refund that leaves the patient owing on the claim goes through instead of being refused.
+- Builds each `idempotency_key` from the appointment and the payment. If the handler runs again for the same cancellation, Canvas returns the first refund instead of refunding twice. See [Idempotency](#idempotency).
+
+The handler doesn't learn whether each refund succeeded. To follow the outcome, handle the response event as [Reconciling the refund](#reconciling-the-refund) shows.
 
 ```python
 from uuid import NAMESPACE_URL, uuid5
@@ -90,19 +117,6 @@ class RefundCanceledVisitPayments(BaseHandler):
             for charge in charges
         ]
 ```
-
-### Validation
-
-`.apply()` raises a `ValidationError` when:
-
-- `credit_card_charge_id` or `claim_id` isn't a UUID, for example a `dbid`.
-- The `credit_card_charge_id` does not match a card charge.
-- A supplied `claim_id` does not match a claim.
-- `amount` is `0` or less, or has more than two decimal places.
-- `note` is longer than 500 characters.
-- `reason` isn't a `RefundReason`.
-
-Whether the payment can be refunded, and how much, is checked when Canvas processes the refund, so a refusal arrives as an error on the [response event](#reconciling-the-refund) rather than raising from `.apply()`.
 
 ## Idempotency
 

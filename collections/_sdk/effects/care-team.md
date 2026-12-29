@@ -17,7 +17,7 @@ An effect class for performing actions on a patient's care team. Instantiate it 
 
 Adds a staff member to the patient's care team under a role. Returns a `CARE_TEAM__ADD_MEMBER` effect.
 
-Identify the role by its coding: pass the `system` and `code` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole).
+Identify the role by its coding: pass the `system` and `code` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole). To list the roles your instance has, read `CareTeamRole.objects.filter(active=True)`, as [CareTeam](/sdk/data-care-team/#usage) shows.
 
 | Parameter     | Type   | Description                                                                   |
 | ------------- | ------ | ----------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ Canvas applies each effect separately, and an effect that fails doesn't stop the
 
 Canvas applies a care team effect after the handler returns it, so the handler doesn't learn the result. When an effect doesn't meet the conditions for its method, the care team stays as it was, and the error appears in the [plugin logs](/sdk/plugin-logs/). A SimpleAPI handler's response is sent either way.
 
-To confirm a change, read the patient's memberships through [CareTeamMembership](/sdk/data-care-team/#careteammembership). Read each membership's role from its `role` field, such as `membership.role.display`, not from `role_display`.
+To confirm a change, read the patient's memberships through [CareTeamMembership](/sdk/data-care-team/#careteammembership). Read each membership's role from its `role` field, such as `membership.role.display`.
 
 ### Example Usage
 
