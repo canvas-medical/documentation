@@ -2,7 +2,7 @@
 permalink: /product-updates/ai-scribe/
 layout: betas
 title: "Beta | Hyperscribe V2"
-date: 2026-09-20
+date: 2026-12-30
 ---
 
 {% include alert.html type="warning" content="<b>Beta participation:</b> Hyperscribe V2 is currently in a limited beta. Use the interest form at the bottom of this page to express interest and receive updates." %}
@@ -15,42 +15,7 @@ The Hyperscribe panel sits beside the chart while you record. When you finish, H
 
 Nothing is added to the chart until you add it. Commands go through the same path as commands entered manually, so once they're in the note there is no distinction between a Hyperscribe-generated command and one entered by hand.
 
-## Try it
-
-The panel below is the target beta interface using sample data. It walks through a visit from recording to finished note, with an in-app guide showing what to do next. The interface is still changing during the beta, so expect some differences between this preview and what you see in your instance.
-
-<style>
-/* The docs content column is capped at 800px (_scss/_pagelayout.scss), which is not enough
-   room for a two-pane EHR. The frame is given a viewport 1/scale wider than the column and
-   drawn at `scale`, so the app sees about 1140px. `width: calc(100% / var(--embed-scale))`
-   is what keeps it responsive. Change --embed-scale and nothing else. */
-.scribe-embed {
-  --embed-scale: 0.65;
-  --embed-height: 660px;
-  width: 100%;
-  height: var(--embed-height);
-  overflow: hidden;
-  border: 1px solid #ccc;
-  background: #fff;
-}
-.scribe-embed iframe {
-  width: calc(100% / var(--embed-scale));
-  height: calc(var(--embed-height) / var(--embed-scale));
-  transform: scale(var(--embed-scale));
-  transform-origin: 0 0;
-  border: 0;
-  display: block;
-}
-</style>
-
-<div class="scribe-embed">
-  <iframe src="/assets/static/ai-scribe-preview.html"
-          title="Hyperscribe interface preview"
-          allow="clipboard-write"></iframe>
-</div>
-
-<a href="/assets/static/ai-scribe-preview.html" target="_blank" rel="noopener">Open in a new tab</a>
-for the full-size version.
+For step-by-step instructions for your clinicians and staff, see the [Hyperscribe (Beta)](https://help.canvasmedical.com/articles/5086616207-Hyperscribe-%28Beta%29) article in the Canvas Help Center.
 
 ## What it does
 
@@ -72,7 +37,8 @@ for the full-size version.
   For example, paste a referral letter or outside records, or say why the patient is coming in. Hyperscribe
   uses it when it drafts the note and the suggestions. It isn't written to the chart, and
   you can't change it after you finish the recording.
-- **Suggestions.** Suggestions are grouped into History, Exam, and Assessment & Plan.
+- **Suggestions.** Suggestions are grouped into History, Exam, Assessment & Plan, and
+  Other. Other holds suggestions that fit none of the other groups.
   Add them individually, select several, or add everything at once. Dismissed suggestions
   move to a **Dismissed** section and can be restored. Until you commit a command in the
   note, you can undo adding it.
