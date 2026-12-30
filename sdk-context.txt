@@ -9056,12 +9056,13 @@ Reason | Value | Description
 > **Warning:** `DiagnoseCommand` is deprecated, and the Diagnose command is planned for retirement in a future release. Use AssessCommand with `icd10_code` instead: it records a new condition the same way, and reuses the patient's charted condition instead of adding a duplicate. Existing plugins that use `DiagnoseCommand` keep working for now, and Canvas Support can record their Diagnose commands as Assess while you move off Diagnose (see **Recording Diagnose as Assess** below). See [Important Dates](/product-updates/important-dates/). 
 Records an active condition and assesses it for the first time. See Recording a condition for how it compares to Assess, MedicalHistory and AddCondition.
 **Recording Diagnose as Assess** :
-As part of the rollout retiring the Diagnose command, Canvas records a `DiagnoseCommand` a plugin originates as an Assess, as described below. Existing plugins keep working without code changes, and a code the patient already has reuses the charted condition instead of adding a second one. To use this behavior now, ahead of the rollout, [contact Canvas Support](https://canvas-medical.help.usepylon.com/). The Assess command must also be enabled on the instance.
+As part of the rollout retiring the Diagnose command, Canvas records a `DiagnoseCommand` a plugin originates as an Assess, as described below. Existing plugins keep working without code changes, and a code the patient already has reuses the charted condition instead of adding a second one. To use this behavior now, ahead of the rollout, [contact Canvas Support](https://canvas-medical.help.usepylon.com/). The Assess command must also be enabled on the instance and turned on in the instance's command settings. While an administrator has Assess turned off there, Canvas saves a `DiagnoseCommand` as a Diagnose.
 With it on, Canvas saves each `DiagnoseCommand` a plugin originates, alone, in a batch, or from a protocol card, as an Assess:
   - The Assess uses the patient's charted condition with that ICD-10 code, and records a new condition only when the patient has none.
   - `today_assessment` becomes the Assess `narrative`. The other parameters keep their names.
   - An ICD-10 code Canvas doesn't recognize still creates the command, with no condition set, as it does on Diagnose. Editing a saved command to such a code raises an error instead.
   - Your handlers receive Assess events for the command, and SDK queries return it with `schema_key="assess"`.
+  - A [protocol card](/sdk/effect-protocol-cards/#recommendation) recommendation for a `DiagnoseCommand` inserts an Assess with the ICD-10 code filled in. A button labeled `diagnose` in any letter case, such as the default label from `recommend()`, reads **Assess**. Any other button label stays as written.
 Calling `edit()`, `commit()`, `delete()`, `enter_in_error()`, or `upsert_metadata()` on the `DiagnoseCommand` still works, because Canvas follows the type each command was saved as. Commands already in a note keep working when the setting is turned on or off.
 The setting also changes what clinicians see in a note. When Assess is turned on in the instance's command settings, Diagnose leaves the note's command menu, even if Diagnose is turned on there too. A saved automation that adds a Diagnose adds an Assess instead.
 **Command-specific parameters** :
@@ -15454,6 +15455,7 @@ The `CareTeamMembership` model connects patients, staff members and their associ
     >>> print([(ctm.role.display, ctm.staff,) for ctm in patient_1_care_team])
     [('Primary care physician', <Staff: Steven Magee>), ('Nurse practitioner', <Staff: Annalies Hines>), ('Physician assistant', <Staff: Erik McDonald>)]
     ```
+To add a staff member to a patient's care team or deactivate a member from a plugin, return a [CareTeamEffect](/sdk/effect-care-team/#careteameffect).
 ###  External care team members 
 A care team can also include external members — providers who are not [Staff](/sdk/data-staff#staff) on the Canvas instance. An external membership has no `staff`. Instead, its `organizational_entity` links to an [OrganizationalEntity](/sdk/data-organizational-entity/#organizationalentity) that describes the external provider. When that entity is a [ServiceProvider](/sdk/data-serviceprovider/#service-provider), the membership's `service_provider` property resolves directly to it, so you can read the provider's contact details — such as `business_fax` — without leaving the plugin.
     ```python
@@ -15508,13 +15510,10 @@ created | DateTime |
 modified | DateTime |   
 patient | [Patient](/sdk/data-patient/#patient) |   
 staff | [Staff](/sdk/data-staff#staff) |   
-role | CareTeamRole |   
+role | CareTeamRole | The member's role on the care team. Read the role's coding and name from it, such as `membership.role.system`, `membership.role.code`, and `membership.role.display`. A [CareTeamEffect](/sdk/effect-care-team/#careteameffect) takes a role's `system` and `code` as `role_system` and `role_code`.  
 organizational_entity | [OrganizationalEntity](/sdk/data-organizational-entity/#organizationalentity) |   
 status | CareTeamMembershipStatus |   
 lead | Boolean |   
-role_code | String |   
-role_system | String |   
-role_display | String |   
 service_provider | [ServiceProvider](/sdk/data-serviceprovider/#service-provider) | `None` (computed) | The external provider for this membership, resolved through its `organizational_entity`; `None` for internal members.  
 For external (non-staff) members, `staff` is empty and `organizational_entity` links to the external provider.
 ##  Enumeration types 
@@ -15936,6 +15935,7 @@ patient | ClaimPatient |
 coverages | ClaimCoverage[] |   
 submissions | ClaimSubmission[] |   
 postings | [BasePosting](/sdk/data-posting/#baseposting)[] |   
+card_refunds | [CardRefund](/sdk/data-posting/#cardrefund)[] | Card refunds with the `claim` scope for this claim  
 remits | [BaseRemittanceAdvice](/sdk/data-posting/#baseremittanceadvice)[] | Remits that cover the claim  
 full_invoices | [Invoice](/sdk/data-invoice/#invoice)[] | Statements the claim appeared on  
 claim_responses | ClaimResponse[] |   
@@ -24661,6 +24661,41 @@ To see the card charges behind a payment collection, and whether each one went t
         print(charge.state, charge.provider, last_four)
     failed = collection.credit_card_charges.filter(state=CreditCardChargeState.FAILED)
     ```
+##  Card refunds 
+A CardRefund records a refund of a card charge back to the card, sent to the charge's payment provider. Its scope says whether it refunds what the charge paid on one claim or everything left on the charge.
+To list the refunds made on a claim, and the card each one went back to:
+    ```python
+    from canvas_sdk.v1.data import CardRefundStatus, Claim
+    claim = Claim.objects.get(id="b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e")
+    for refund in claim.card_refunds.select_related("credit_card_charge"):
+        charge = refund.credit_card_charge
+        print(refund.amount, refund.reason, refund.status, charge.card_brand, charge.card_last4)
+    succeeded = claim.card_refunds.filter(status=CardRefundStatus.SUCCEEDED)
+    ```
+A whole-payment refund has no claim, so `claim.card_refunds` leaves it out. To get every refund of a charge, whatever its scope, start from the charge. A refund's `claims` lists the claims it took money back from:
+    ```python
+    from canvas_sdk.v1.data import CreditCardCharge
+    charge = CreditCardCharge.objects.get(id="c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f")
+    print(charge.card_brand, charge.card_last4)
+    for refund in charge.refunds.all():
+        print(refund.scope, refund.amount, refund.status, refund.succeeded_at)
+        for claim in refund.claims:
+            print(claim.id)
+    ```
+What `claims` holds depends on whether the refund has posted:
+  - Once it has posted, the claim of each of its postings, each claim once. Claims stay listed after a bank returns the refund and Canvas enters its postings in error.
+  - Before that, the refund's `claim` for a `claim` refund. A `whole_payment` refund lists no claims until it posts, because Canvas doesn't know yet how it splits across claims.
+Once the provider accepts a refund, Canvas posts it as a negative patient payment on each claim it refunds. Those postings and the refund's receipt belong to the refund's own PaymentCollection, whose `total_collected` is negative. Until then, the refund's `payment_collection` is `None`.
+To tell whether a collection is a refund's own, read its `card_refund` and catch `CardRefund.DoesNotExist`, which it raises instead of returning `None`:
+    ```python
+    from canvas_sdk.v1.data import CardRefund, PaymentCollection
+    collection = PaymentCollection.objects.get(id="d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a")
+    try:
+        refund = collection.card_refund
+    except CardRefund.DoesNotExist:
+        refund = None
+    ```
+A bank can still return a refund for up to 30 days after it succeeds. Canvas then sets the refund's `status` to `failed` or `canceled` and enters its postings and receipt in error, but `payment_collection` stays set. To count only refunds that went through, filter on `status`, not on `payment_collection`.
 ##  Remits 
 A remit is a payer's payment and explanation for one or more claims. Canvas stores each one as a BaseRemittanceAdvice, which is either an ElectronicRemittanceAdvice received from a clearinghouse or a ManualRemittanceAdvice posted by hand. Query the subtype to get only one kind, along with its own fields:
     ```python
@@ -24793,21 +24828,22 @@ created | DateTime |
 modified | DateTime |   
 ###  PaymentCollection 
 Captures metadata about the method and details of a collected payment.
-Field Name | Type  
----|---  
-id | UUID  
-dbid | Integer  
-total_collected | Decimal  
-method | PostingMethods  
-check_number | String  
-check_date | Date  
-deposit_date | Date  
-description | String  
-created | DateTime  
-modified | DateTime  
-postings | QuerySet[BasePosting]  
-receipt | [Receipt](/sdk/data-receipt/#receipt)  
-credit_card_charges | QuerySet[CreditCardCharge]  
+Field Name | Type | Description  
+---|---|---  
+id | UUID |   
+dbid | Integer |   
+total_collected | Decimal |   
+method | PostingMethods |   
+check_number | String |   
+check_date | Date |   
+deposit_date | Date |   
+description | String |   
+created | DateTime |   
+modified | DateTime |   
+postings | QuerySet[BasePosting] |   
+receipt | [Receipt](/sdk/data-receipt/#receipt) |   
+credit_card_charges | QuerySet[CreditCardCharge] |   
+card_refund | CardRefund | The refund this collection belongs to. Raises `CardRefund.DoesNotExist` on a collection that isn't a refund's  
 ###  CreditCardCharge 
 A card charge made through a payment provider for a payment collection. Deleted charges aren't returned.
 Field Name | Type | Description  
@@ -24820,8 +24856,36 @@ payment_collection | PaymentCollection |
 payment_method | [PaymentCard](/sdk/data-payment-card/#paymentcard) | The card charged, or `None` when the card has since been removed  
 state | CreditCardChargeState | Defaults to `Pending`  
 provider | String | The payment provider, for example `stripe`  
+card_brand | String | The brand of the card charged, for example `visa`. On a charge made before Canvas saved the card, blank until a refund of the charge is submitted. Such a charge stays blank when it is a Stripe charge from before March 2025 or isn't in the `Charged` state. Always blank on a charge made through a [custom payment processor](/sdk/handlers-payment-processors/)  
+card_last4 | String | The last four digits of the card charged. Blank when `card_brand` is  
 originator | [CanvasUser](/sdk/data-canvasuser/#user) |   
 editors | Integer[] | The `dbid` of each [CanvasUser](/sdk/data-canvasuser/#user) who edited the charge  
+committer | [CanvasUser](/sdk/data-canvasuser/#user) |   
+entered_in_error | [CanvasUser](/sdk/data-canvasuser/#user) |   
+deleted | Boolean |   
+refunds | QuerySet[CardRefund] | Refunds of the charge  
+###  CardRefund 
+A refund of a card charge, sent to the charge's payment provider. Deleted refunds aren't returned.
+Field Name | Type | Description  
+---|---|---  
+id | UUID |   
+dbid | Integer |   
+created | DateTime |   
+modified | DateTime |   
+credit_card_charge | CreditCardCharge | The charge refunded  
+payment_collection | PaymentCollection | The refund's own negative collection, which holds its postings and receipt. `None` until the provider accepts the refund  
+scope | CardRefundScope |   
+claim | [Claim](/sdk/data-claim/#claim) | The claim refunded, or `None` for a `whole_payment` refund  
+claims | QuerySet[[Claim](/sdk/data-claim/#claim)] (computed) | The claims the refund took money back from. Empty for a `whole_payment` refund that hasn't posted  
+amount | Decimal | The amount refunded, as a positive number  
+reason | String | `requested_by_patient`, `duplicate`, or `fraudulent`  
+note | String | Blank when no note was entered  
+status | CardRefundStatus | Defaults to `submitting`  
+provider | String | The payment provider, for example `stripe`  
+failure_reason | String | Why a `failed` or `canceled` refund didn't go through, otherwise blank. A message for staff when the provider declined the refund. The provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund the provider had accepted  
+plugin_name | String | The plugin that made the refund, or `None` when it was made in Canvas  
+succeeded_at | DateTime | When the refund succeeded, or `None`  
+originator | [CanvasUser](/sdk/data-canvasuser/#user) | Who started the refund. Canvas when a plugin refunded with no person behind it  
 committer | [CanvasUser](/sdk/data-canvasuser/#user) |   
 entered_in_error | [CanvasUser](/sdk/data-canvasuser/#user) |   
 deleted | Boolean |   
@@ -24920,7 +24984,22 @@ Value | Label
 Pending | Pending  
 Charged | Charged  
 Successful | Successful  
-Failed | Failed
+Failed | Failed  
+###  CardRefundStatus 
+Where a card refund stands with its payment provider.
+Value | Label | Description  
+---|---|---  
+submitting | Submitting | Sent to the provider, with no answer yet. Nothing has posted  
+pending | Pending | Accepted by the provider and not finished. Its postings exist  
+succeeded | Succeeded | Finished by the provider  
+failed | Failed | Declined or failed at the provider, including a refund the bank returned after it succeeded  
+canceled | Canceled | Canceled at the provider  
+###  CardRefundScope 
+What a card refund covers.
+Value | Label | Description  
+---|---|---  
+claim | Claim | What the charge paid on one claim  
+whole_payment | Whole payment | Everything left on the charge
 ----- END PAGE https://docs.canvasmedical.com/sdk/data-posting/
 
 
@@ -29300,6 +29379,90 @@ When a Perform command is entered in error, this handler removes every billing l
     ```
 For more information about the BillingLineItem data class, check out [this page](/sdk/data-billing-line-item).
 ----- END PAGE https://docs.canvasmedical.com/sdk/effect-billing-line-items/
+
+
+----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-care-team/
+The care team effects change who is on a patient's [care team](/sdk/data-care-team/). A plugin can assign a staff member to a patient under a role, make that member the care team lead, and later deactivate the membership. Canvas records these changes the same way as edits made in the chart's care team editor.
+##  CareTeamEffect 
+An effect class for performing actions on a patient's care team. Instantiate it with a `patient_id`, then call a method to add or deactivate a member.
+###  Methods 
+####  add_member(staff_id: str, role_system: str, role_code: str, lead: bool = False) → Effect 
+Adds a staff member to the patient's care team under a role. Returns a `CARE_TEAM__ADD_MEMBER` effect.
+Identify the role by its coding: pass the `system` and `code` of an active [CareTeamRole](/sdk/data-care-team/#careteamrole). To list the roles your instance has, read `CareTeamRole.objects.filter(active=True)`, as [CareTeam](/sdk/data-care-team/#usage) shows.
+Parameter | Type | Description  
+---|---|---  
+`staff_id` | `str` | The id of the [staff member](/sdk/data-staff/#staff) to add.  
+`role_system` | `str` | The role's coding system, such as `http://snomed.info/sct`.  
+`role_code` | `str` | The role's code in that system, such as `446050000`.  
+`lead` | `bool` | Whether the member becomes the patient's care team lead. Defaults to `False`.  
+The effect applies when:
+  - Exactly one active care team role has the given `role_system` and `role_code`.
+  - The staff member doesn't already have an active membership on the patient's care team.
+  - No other active member of the patient's care team holds the role.
+If any of these isn't met when Canvas applies the effect, the care team doesn't change and the plugin isn't notified. To confirm the change, handle the care team membership events or read the patient's [care team](/sdk/data-care-team/) afterward.
+When the staff member had an earlier membership that is no longer active, Canvas reactivates that membership with the new role instead of creating another one. With `lead=True`, the current lead stops being the lead and the new member takes over.
+A new membership fires [CARE_TEAM_MEMBERSHIP_CREATED](/sdk/events/#care_team_membership_created). A reactivated membership, and a lead that loses the lead flag, fire [CARE_TEAM_MEMBERSHIP_UPDATED](/sdk/events/#care_team_membership_updated).
+####  deactivate_member(staff_id: str) → Effect 
+Deactivates a staff member's active membership on the patient's care team. Returns a `CARE_TEAM__DEACTIVATE_MEMBER` effect.
+Parameter | Type | Description  
+---|---|---  
+`staff_id` | `str` | The id of a [staff member](/sdk/data-staff/#staff) with an active membership on the care team.  
+Canvas sets the membership's `status` to `inactive` and clears its `lead` flag. The membership stays on the patient's record, so a later `add_member` for the same staff member reactivates it. The change fires [CARE_TEAM_MEMBERSHIP_UPDATED](/sdk/events/#care_team_membership_updated).
+###  Attributes 
+Attribute | Type | Description | Required  
+---|---|---|---  
+`patient_id` | `str` | The id of the [patient](/sdk/data-patient/#patient) whose care team changes. | Yes  
+Patient and staff ids are dashless UUID strings, such as `5350cd20de8a470aa570a852859ac87e`.
+###  Validation 
+When a plugin builds the effect, the SDK checks that the patient and the staff member exist. For `add_member`, it also checks that exactly one active role has the given `role_system` and `role_code`. A missing patient or staff member is an error on `patient_id` or `staff_id`. A coding that matches no active role, or more than one, is an error on `role_code`.
+###  Changing a member's role 
+`add_member` doesn't change an active member's role. It also doesn't take a role from the member who holds it. To change roles, return a `deactivate_member` effect, then the `add_member` effects:
+  - To change a member's role, deactivate the member, then add them with the new role. Canvas reactivates their membership with that role.
+  - To give a role to another staff member, deactivate the member who holds it, then add the new staff member with that role. To keep the earlier member on the care team, add them again with another role.
+Deactivating a member clears their `lead` flag, so pass `lead=True` again when you re-add the care team lead.
+Canvas applies each effect separately, and an effect that fails doesn't stop the ones after it. If a later effect fails, the earlier ones stay applied, which can leave a member deactivated and the role unfilled. Confirm the change after the handler runs.
+###  Confirming a change 
+Canvas applies a care team effect after the handler returns it, so the handler doesn't learn the result. When an effect doesn't meet the conditions for its method, the care team stays as it was, and the error appears in the [plugin logs](/sdk/plugin-logs/). A SimpleAPI handler's response is sent either way.
+To confirm a change, read the patient's memberships through [CareTeamMembership](/sdk/data-care-team/#careteammembership). Read each membership's role from its `role` field, such as `membership.role.display`.
+###  Example Usage 
+The first handler adds a staff member to each new patient's care team as the primary care physician and care team lead. It identifies the role by its SNOMED CT coding. The second handler deactivates a staff member's active care team memberships when the staff member is deactivated.
+    ```python
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.effects.care_team import CareTeamEffect
+    from canvas_sdk.events import EventType
+    from canvas_sdk.handlers import BaseHandler
+    from canvas_sdk.v1.data import Staff
+    from canvas_sdk.v1.data.care_team import CareTeamMembershipStatus
+    class AssignPrimaryCarePhysician(BaseHandler):
+        RESPONDS_TO = EventType.Name(EventType.PATIENT_CREATED)
+        def compute(self) -> list[Effect]:
+            """Add a primary care physician as the new patient's care team lead."""
+            staff = Staff.objects.filter(active=True).first()
+            if staff is None:
+                return []
+            effect = CareTeamEffect(patient_id=self.target)
+            return [
+                effect.add_member(
+                    staff_id=staff.id,
+                    role_system="http://snomed.info/sct",
+                    role_code="446050000",
+                    lead=True,
+                )
+            ]
+    class RemoveFromCareTeam(BaseHandler):
+        RESPONDS_TO = EventType.Name(EventType.STAFF_DEACTIVATED)
+        def compute(self) -> list[Effect]:
+            """Deactivate a staff member's active care team memberships when they leave."""
+            staff = Staff.objects.get(id=self.target)
+            memberships = staff.care_team_memberships.filter(
+                status=CareTeamMembershipStatus.ACTIVE
+            )
+            return [
+                CareTeamEffect(patient_id=membership.patient.id).deactivate_member(staff_id=staff.id)
+                for membership in memberships
+            ]
+    ```
+----- END PAGE https://docs.canvasmedical.com/sdk/effect-care-team/
 
 
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-charge-stored-card/
@@ -36339,6 +36502,134 @@ Construction is validated by Pydantic and will raise a `ValidationError` for:
 ----- END PAGE https://docs.canvasmedical.com/sdk/effect-redirect/
 
 
+----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-refund-card-payment/
+The `RefundCardPayment` effect refunds a patient's card payment to the card it was charged on, through the payment provider that took it. It refunds the whole payment, or only what the payment paid on one claim, and Canvas posts the refund to the claims and makes a refund receipt, the same as a refund made from a claim's activity log.
+A refund follows the same rules as the **Refund to card** window, which [Revenue | Refund a Card Payment](https://help.canvasmedical.com/articles/4323079565-refund-a-card-payment) in the Canvas Help Center describes:
+  - Refund no more than what's left on the claim, or on the payment.
+  - Refund a payment that also paid insurance one claim at a time.
+  - Wait for a refund in progress on the same payment to finish before you refund the payment again.
+  - Set `acknowledge_patient_owes` on a refund that leaves the patient owing on a claim.
+  - Card payments taken through a [custom payment processor](/sdk/handlers-payment-processors/), and Stripe payments made before March 2025, can't be refunded from Canvas.
+##  Imports 
+    ```python
+    from canvas_sdk.effects.payment import RefundCardPayment, RefundReason
+    ```
+##  Refunding a card payment 
+Build a `RefundCardPayment` and return its `apply()` from your handler.
+###  Methods 
+####  apply() → Effect 
+Refunds the card payment, or what it paid on one claim, to the card it was charged on. Returns a `REVENUE__CARD_PAYMENT__REFUND` effect.
+`.apply()` raises a `ValidationError` when:
+  - `credit_card_charge_id` or `claim_id` isn't a UUID, for example a `dbid`.
+  - The `credit_card_charge_id` does not match a card charge.
+  - A supplied `claim_id` does not match a claim.
+  - `amount` is `0` or less, or has more than two decimal places.
+  - `note` is longer than 500 characters.
+  - `reason` isn't a `RefundReason`.
+Whether the payment can be refunded, and how much, is checked when Canvas processes the refund, so a refusal arrives as an error on the response event rather than raising from `.apply()`.
+###  Attributes 
+Attribute | Type | Description | Required  
+---|---|---|---  
+credit_card_charge_id | UUID or String | The [CreditCardCharge](/sdk/data-posting/#creditcardcharge) id of the payment to refund. | Yes  
+idempotency_key | UUID or String | A key that makes the refund safe to retry. Reusing it returns the same refund rather than refunding twice. See Idempotency. | Yes  
+claim_id | UUID or String | A [Claim](/sdk/data-claim/#claim) the payment paid. Only what the payment paid on that claim is refunded. When omitted, the whole payment is refunded. | No  
+amount | Decimal | The amount to refund, in dollars, with up to two decimal places. Must be greater than `0`. When omitted, everything left on the claim or payment is refunded. Without a `claim_id`, an `amount` must equal everything left on the payment, so set a `claim_id` to refund part of a payment. | No  
+reason | RefundReason | Why the payment is refunded. Defaults to `RefundReason.REQUESTED_BY_PATIENT`. | No  
+note | String | A note kept with the refund, up to 500 characters. | No  
+acknowledge_patient_owes | Boolean | Confirms a refund that leaves the patient owing on a claim. Defaults to `false`. | No  
+####  RefundReason 
+Value | Description  
+---|---  
+`REQUESTED_BY_PATIENT` | The patient asked for the refund.  
+`DUPLICATE` | The payment was taken twice.  
+`FRAUDULENT` | The payment was fraudulent.  
+###  Who the refund is made by 
+The effect's actor is recorded as who started the refund. With no person behind it, such as a scheduled task or a handler for an event Canvas sent, the refund is made as Canvas and records your plugin's name.
+When the effect comes from a handler for an event sent while Canvas was saving a change, the refund is made once that change is saved, and not at all if the change fails.
+###  Example 
+This handler refunds the card payments on a visit's claim when the appointment is canceled. When `APPOINTMENT_CANCELED` fires, it:
+  - Finds the claim on the canceled appointment's note, and returns no effects when the visit has no claim.
+  - Finds each card payment posted on that claim, listing a payment once even when it has several postings.
+  - Returns one `RefundCardPayment` per payment. Each one sets `claim_id`, so only what the payment paid on this claim is refunded. It leaves out `amount`, so everything left on the claim is refunded.
+  - Sets `acknowledge_patient_owes`, so a refund that leaves the patient owing on the claim goes through instead of being refused.
+  - Builds each `idempotency_key` from the appointment and the payment. If the handler runs again for the same cancellation, Canvas returns the first refund instead of refunding twice. See Idempotency.
+The handler doesn't learn whether each refund succeeded. To follow the outcome, handle the response event as Reconciling the refund shows.
+    ```python
+    from uuid import NAMESPACE_URL, uuid5
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.effects.payment import RefundCardPayment, RefundReason
+    from canvas_sdk.events import EventType
+    from canvas_sdk.handlers import BaseHandler
+    from canvas_sdk.v1.data import Claim, CreditCardCharge
+    class RefundCanceledVisitPayments(BaseHandler):
+        RESPONDS_TO = [EventType.Name(EventType.APPOINTMENT_CANCELED)]
+        def compute(self) -> list[Effect]:
+            appointment_id = self.event.target.id
+            claim = Claim.objects.filter(note__appointment__id=appointment_id).first()
+            if claim is None:
+                return []
+            # Each card payment posted on the visit's claim, once.
+            charges = CreditCardCharge.objects.filter(
+                payment_collection__postings__claim=claim
+            ).distinct()
+            return [
+                RefundCardPayment(
+                    credit_card_charge_id=str(charge.id),
+                    claim_id=str(claim.id),
+                    reason=RefundReason.REQUESTED_BY_PATIENT,
+                    acknowledge_patient_owes=True,
+                    # One refund of each charge for this canceled appointment.
+                    idempotency_key=uuid5(
+                        NAMESPACE_URL, f"canceled-appointment-{appointment_id}-{charge.id}"
+                    ),
+                ).apply()
+                for charge in charges
+            ]
+    ```
+##  Idempotency 
+Every refund requires an `idempotency_key`. The key identifies one refund: reusing it returns the refund made the first time instead of refunding again. Keep the key **stable across retries of the same refund**. Give every other refund its own key, including a second refund of the same payment on the same claim. Generate the key deterministically from what the refund is for, or persist a `uuid4` before emitting the effect. The example builds its key from the canceled appointment and the charge. A key already used on a different payment is refused.
+##  Reconciling the refund 
+Once Canvas has processed the refund, it sends a [`REVENUE__CARD_PAYMENT__REFUND_RESPONSE`](/sdk/events/#revenue__card_payment__refund_response) event carrying the outcome and the `idempotency_key` you supplied. Correlate the response with your refund using that key.
+A refund isn't always finished when the response arrives. Its `status` is one of:
+  - `succeeded`: the money is back on the card.
+  - `pending`: the payment provider accepted the refund and the card network is still working on it. It is already posted to the claims.
+  - `submitting`: Canvas doesn't know the outcome yet, because the payment provider didn't answer or Canvas failed after the provider answered. Canvas keeps checking, nothing is posted until it knows, and `REVENUE__CARD_REFUND__UPDATED` tells you how it ended.
+  - `failed`: the payment provider declined the refund, and `error` says why. Nothing is posted.
+  - `canceled`: the payment provider canceled the refund. Nothing is posted, and `error` is `null`.
+A refund that is pending or submitting finishes later. Handle [`REVENUE__CARD_REFUND__UPDATED`](/sdk/events/#revenue__card_refund__updated) to learn when its status changes. That includes a refund that succeeded and then failed or was canceled when the card's bank returned it, which Canvas reverses on the claims.
+    ```python
+    from canvas_sdk.effects import Effect
+    from canvas_sdk.events import EventType
+    from canvas_sdk.handlers import BaseHandler
+    from logger import log
+    class ReconcileCardRefund(BaseHandler):
+        RESPONDS_TO = [EventType.Name(EventType.REVENUE__CARD_PAYMENT__REFUND_RESPONSE)]
+        def compute(self) -> list[Effect]:
+            context = self.event.context
+            if context["error"]:
+                error = context["error"]
+                log.error(f"Refund {context['idempotency_key']} refused [{error['code']}]: {error['message']}")
+            else:
+                log.info(f"Refund {context['refund_id']} is {context['status']}")
+            return []
+    ```
+###  Error codes 
+On a refusal or decline, `error.code` names what stopped the refund.
+`error.code` | When it occurs  
+---|---  
+`charge_not_found` | The `credit_card_charge_id` did not match a card charge, or the `idempotency_key` was already used on another payment.  
+`invalid_request` | The request was malformed, for example an amount that isn't a number, or a field missing or of the wrong type.  
+`not_refundable` | Canvas can't refund this payment. It was taken through a custom payment processor or before March 2025, its charge didn't go through, it isn't posted on a patient's claim, or it was entered in error. An earlier refund to the card that failed because the bank returned it or the patient disputed the payment also gives this code. `message` says why, and for most causes how to give the money back instead.  
+`claim_not_on_charge` | The payment didn't pay the claim.  
+`amount_exceeds_refundable` | The amount is more than what's left on the claim or payment. Without a `claim_id`, the `amount` also has to equal everything left on the payment.  
+`whole_payment_includes_insurance` | A whole-payment refund was asked for a payment that also paid insurance.  
+`patient_would_owe` | The refund leaves the patient owing on a claim and `acknowledge_patient_owes` wasn't set.  
+`refund_in_progress` | Another refund on the payment hasn't finished.  
+`refund_declined` | The payment provider declined the refund. Nothing is posted. `message` says why in words staff can act on, and how to give the money back instead, such as by check or cash.  
+`refund_failed` | An unexpected failure occurred before Canvas saved the refund, so nothing was refunded. Retry with the same `idempotency_key`; the retry won't refund twice.  
+----- END PAGE https://docs.canvasmedical.com/sdk/effect-refund-card-payment/
+
+
 ----- BEGIN PAGE https://docs.canvasmedical.com/sdk/effect-reload-action-buttons/
 The reload action button effects let a plugin tell Canvas to recompute and re-render its [action buttons](/sdk/handlers-action-buttons/) without the user reloading the page. This is useful after your plugin changes state that a button's `visible()` method, title, or color depends on, so the displayed buttons reflect the new state.
 There are two effects, one for each scope:
@@ -37405,7 +37696,7 @@ Event Type | Disallowed Effect Types
 `PATIENT_PORTAL__GET_LOGIN_EMAIL` | `PATIENT_PORTAL__SEND_INVITE`  
 For example, if you have a plugin that responds to `PATIENT_CHART__CONDITIONS` events, you cannot return `ADD_BANNER_ALERT` or `ADD_OR_UPDATE_PROTOCOL_CARD` effects from that plugin, as this could create an infinite loop where the effect triggers another conditions event.
 ##  Effect Classes 
-[ Appointment Labels Programmatically manage labels on appointments for categorization and automation. ](/sdk/effect-appointment-labels/) [ Appointment Metadata Interact with appointment metadata. ](/sdk/effect-appointment-metadata/) [ Appointment Metadata Create Form Effect for dynamically displaying forms when scheduling an appointment. ](/sdk/appointment-metadata-create-form-effect/) [ Appointments Create, update, and cancel patient appointments. ](/sdk/effect-notes/#appointment-effect) [ Application Notification Badge Display and update a notification badge count on an application icon. ](/sdk/effect-application-notification-badge/) [ Banner Alerts Contextual information in a patient's chart. ](/sdk/effect-banner-alerts/) [ Batch Originate Commands Efficiently insert multiple commands into a note in a single batch operation. ](/sdk/effect-batch-originate/) [ Billing Line Items Add, modify, or remove billing codes on a note. ](/sdk/effect-billing-line-items/) [ C-CDA Export Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient. ](/sdk/effect-create-ccda-export/) [ Charge Stored Card Charge a patient's stored payment card on file. ](/sdk/effect-charge-stored-card/) [ Claims Manage labels, update line items, move to a queue, or post a payment. ](/sdk/effect-claims/) [ Command Metadata Attach custom key-value metadata to command records. ](/sdk/effect-command-metadata/) [ Configure Command Buttons Hide or disable command buttons in specific patient chart locations. ](/sdk/effect-configure-command-buttons/) [ Command Metadata Create form Adds additional fields to commands that are stored as command metadata. ](/sdk/command-metadata-create-form-effect/) [ Command Validation Validate commands and return structured error messages to users. ](/sdk/effect-command-validation/) [ Compound Medications Create or update compound medications. ](/sdk/effect-compound-medication/) [ Coverage Create, update, expire, remove, and reorder a patient's insurance coverages. ](/sdk/effect-coverage/) [ Create Calendar Create a calendar for a provider. ](/sdk/calendar-create-effect/) [ Create Patient Preferred Pharmacies Create preferred pharmacies for a patient. ](/sdk/effect-create-patient-preferred-pharmacies/) [ Custom HTML and Django Templates Render custom HTML using Django templates. ](/sdk/layout-effect/#custom-html-and-django-templates) [ Data Integration Manage documents in the Data Integration queue. ](/sdk/effect-data-integration/) [ Default Homepage Set a provider's default homepage in Canvas. ](/sdk/default-homepage-effect/) [ Event Validation Error Effect for blocking event creation with a validation error message. ](/sdk/effect-event-validation-error/) [ External Events Create or update external clinical events from ADT feeds. ](/sdk/effect-external-event/) [ Fax Fax a note, referral, imaging order, lab order or letter. ](/sdk/effect-fax/) [ HTTP Request Have the platform issue an HTTP request on behalf of a plugin. ](/sdk/effect-http-request/) [ Lab Report Create, update, enter-in-error, and attach results to a lab report. ](/sdk/effect-lab-report/) [ Layout Effects Modify or interact with the layout in Canvas. ](/sdk/layout-effect/) [ Manage Calendar Events Manage calendar events. ](/sdk/calendar-event-management-effects/) [ Messages Interact with messages in Canvas. ](/sdk/effect-messages/) [ Note Custom Content Render custom HTML blocks inside a clinical note. ](/sdk/effect-note-custom-content/) [ Note Footer Configuration Configure a note's footer — for example, hide Canvas's default state-transition buttons. ](/sdk/effect-note-footer-configuration/) [ Note Metadata Attach custom key-value metadata to note records. ](/sdk/effect-note-metadata/) [ Note Restrictions Control access to notes in real time — restrict editing, blur content, and show banners via plugin-driven effects. ](/sdk/effect-note-restrictions/) [ Notes Interact with notes in Canvas. ](/sdk/effect-notes/) [ Observations Create or update clinical observations. ](/sdk/effect-observation/) [ Patient Interact with patient data. ](/sdk/effect-patient/) [ Patient Chart Group Effect for grouping items on a patient chart section. ](/sdk/patient-chart-group-effect/) [ Patient Chart Summary Custom Section Serve content for a custom section in the patient chart summary. ](/sdk/patient-chart-summary-custom-section-effect/) [ Patient Consent Record a patient's decision on a consent and file the signed document. ](/sdk/effect-record-patient-consent/) [ Patient External ID Create a new external identifier for a patient. ](/sdk/effect-create-patient-external-identifier/) [ Patient Facility Address Create, update, or delete patient facility address associations. ](/sdk/effect-patient-facility-address/) [ Patient Group Interact with patient group data. ](/sdk/effect-patient-group/) [ Patient Identification Card Create, update, or delete a patient's identification card images. ](/sdk/effect-patient-identification-card/) [ Patient Metadata Interact with patient metadata. ](/sdk/effect-patient-metadata/) [ Patient Metadata Create Form Effect for dynamically displaying forms in the Patient profile. ](/sdk/patient-metadata-create-form-effect/) [ Patient Portal Customize your Patient Portal. ](/sdk/patient-portal/) [ Patient Timeline Configure a patient's timeline by excluding specific note types. ](/sdk/effect-patient-timeline/) [ Payment Processor Effects returned by custom payment processors. ](/sdk/payment-processor-effect/) [ Phone Dial Configuration Make patient-chart phone numbers clickable for device or plugin dialing. ](/sdk/effect-phone-dial-configuration/) [ Protocol Cards Calls to action in a patient's chart, commonly used for decision support intervention. ](/sdk/effect-protocol-cards/) [ Questionnaires Interact with questionnaires and interviews. ](/sdk/effect-questionnaires/) [ Record Usage Record units of a plugin's work that its catalog listing prices. ](/sdk/effect-record-usage/) [ Redirect Navigate the Canvas frontend to an allowlisted URL, page, or application. ](/sdk/effect-redirect/) [ Refill Request Assign a pending refill request to a staff member, or ignore it. ](/sdk/effect-update-refill-request/) [ Reload Action Buttons Re-evaluate a note's or patient's action buttons in real time. ](/sdk/effect-reload-action-buttons/) [ Send Contact Verification Send an email or SMS verification to a patient contact point. ](/sdk/effect-send-contact-verification/) [ Send Patient Messages Text or email a patient through Canvas's own text and email providers. ](/sdk/effect-patient-messages/) [ ServiceProvider Create, update, and soft-deactivate providers in a customer-managed provider directory. ](/sdk/effect-service-provider/) [ Staff External ID Create, update, or delete an external identifier for a staff member. ](/sdk/effect-staff-external-identifier/) [ Staff Metadata Interact with staff metadata. ](/sdk/effect-staff-metadata/) [ Surescripts Query insurance eligibility, medication history, and benefits through Surescripts. ](/sdk/effect-surescripts/) [ Task Metadata Interact with Task metadata. ](/sdk/effect-task-metadata/) [ Tasks Create or update tasks. ](/sdk/effect-tasks/) [ Commands The building blocks of many end-user workflows in Canvas, including nearly all clinical workflows for documentation. ](/sdk/commands/)
+[ Appointment Labels Programmatically manage labels on appointments for categorization and automation. ](/sdk/effect-appointment-labels/) [ Appointment Metadata Interact with appointment metadata. ](/sdk/effect-appointment-metadata/) [ Appointment Metadata Create Form Effect for dynamically displaying forms when scheduling an appointment. ](/sdk/appointment-metadata-create-form-effect/) [ Appointments Create, update, and cancel patient appointments. ](/sdk/effect-notes/#appointment-effect) [ Application Notification Badge Display and update a notification badge count on an application icon. ](/sdk/effect-application-notification-badge/) [ Banner Alerts Contextual information in a patient's chart. ](/sdk/effect-banner-alerts/) [ Batch Originate Commands Efficiently insert multiple commands into a note in a single batch operation. ](/sdk/effect-batch-originate/) [ Billing Line Items Add, modify, or remove billing codes on a note. ](/sdk/effect-billing-line-items/) [ C-CDA Export Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient. ](/sdk/effect-create-ccda-export/) [ Care Team Add or deactivate members of a patient's care team. ](/sdk/effect-care-team/) [ Charge Stored Card Charge a patient's stored payment card on file. ](/sdk/effect-charge-stored-card/) [ Claims Manage labels, update line items, move to a queue, or post a payment. ](/sdk/effect-claims/) [ Command Metadata Attach custom key-value metadata to command records. ](/sdk/effect-command-metadata/) [ Configure Command Buttons Hide or disable command buttons in specific patient chart locations. ](/sdk/effect-configure-command-buttons/) [ Command Metadata Create form Adds additional fields to commands that are stored as command metadata. ](/sdk/command-metadata-create-form-effect/) [ Command Validation Validate commands and return structured error messages to users. ](/sdk/effect-command-validation/) [ Compound Medications Create or update compound medications. ](/sdk/effect-compound-medication/) [ Coverage Create, update, expire, remove, and reorder a patient's insurance coverages. ](/sdk/effect-coverage/) [ Create Calendar Create a calendar for a provider. ](/sdk/calendar-create-effect/) [ Create Patient Preferred Pharmacies Create preferred pharmacies for a patient. ](/sdk/effect-create-patient-preferred-pharmacies/) [ Custom HTML and Django Templates Render custom HTML using Django templates. ](/sdk/layout-effect/#custom-html-and-django-templates) [ Data Integration Manage documents in the Data Integration queue. ](/sdk/effect-data-integration/) [ Default Homepage Set a provider's default homepage in Canvas. ](/sdk/default-homepage-effect/) [ Event Validation Error Effect for blocking event creation with a validation error message. ](/sdk/effect-event-validation-error/) [ External Events Create or update external clinical events from ADT feeds. ](/sdk/effect-external-event/) [ Fax Fax a note, referral, imaging order, lab order or letter. ](/sdk/effect-fax/) [ HTTP Request Have the platform issue an HTTP request on behalf of a plugin. ](/sdk/effect-http-request/) [ Lab Report Create, update, enter-in-error, and attach results to a lab report. ](/sdk/effect-lab-report/) [ Layout Effects Modify or interact with the layout in Canvas. ](/sdk/layout-effect/) [ Manage Calendar Events Manage calendar events. ](/sdk/calendar-event-management-effects/) [ Messages Interact with messages in Canvas. ](/sdk/effect-messages/) [ Note Custom Content Render custom HTML blocks inside a clinical note. ](/sdk/effect-note-custom-content/) [ Note Footer Configuration Configure a note's footer — for example, hide Canvas's default state-transition buttons. ](/sdk/effect-note-footer-configuration/) [ Note Metadata Attach custom key-value metadata to note records. ](/sdk/effect-note-metadata/) [ Note Restrictions Control access to notes in real time — restrict editing, blur content, and show banners via plugin-driven effects. ](/sdk/effect-note-restrictions/) [ Notes Interact with notes in Canvas. ](/sdk/effect-notes/) [ Observations Create or update clinical observations. ](/sdk/effect-observation/) [ Patient Interact with patient data. ](/sdk/effect-patient/) [ Patient Chart Group Effect for grouping items on a patient chart section. ](/sdk/patient-chart-group-effect/) [ Patient Chart Summary Custom Section Serve content for a custom section in the patient chart summary. ](/sdk/patient-chart-summary-custom-section-effect/) [ Patient Consent Record a patient's decision on a consent and file the signed document. ](/sdk/effect-record-patient-consent/) [ Patient External ID Create a new external identifier for a patient. ](/sdk/effect-create-patient-external-identifier/) [ Patient Facility Address Create, update, or delete patient facility address associations. ](/sdk/effect-patient-facility-address/) [ Patient Group Interact with patient group data. ](/sdk/effect-patient-group/) [ Patient Identification Card Create, update, or delete a patient's identification card images. ](/sdk/effect-patient-identification-card/) [ Patient Metadata Interact with patient metadata. ](/sdk/effect-patient-metadata/) [ Patient Metadata Create Form Effect for dynamically displaying forms in the Patient profile. ](/sdk/patient-metadata-create-form-effect/) [ Patient Portal Customize your Patient Portal. ](/sdk/patient-portal/) [ Patient Timeline Configure a patient's timeline by excluding specific note types. ](/sdk/effect-patient-timeline/) [ Payment Processor Effects returned by custom payment processors. ](/sdk/payment-processor-effect/) [ Phone Dial Configuration Make patient-chart phone numbers clickable for device or plugin dialing. ](/sdk/effect-phone-dial-configuration/) [ Protocol Cards Calls to action in a patient's chart, commonly used for decision support intervention. ](/sdk/effect-protocol-cards/) [ Questionnaires Interact with questionnaires and interviews. ](/sdk/effect-questionnaires/) [ Record Usage Record units of a plugin's work that its catalog listing prices. ](/sdk/effect-record-usage/) [ Redirect Navigate the Canvas frontend to an allowlisted URL, page, or application. ](/sdk/effect-redirect/) [ Refill Request Assign a pending refill request to a staff member, or ignore it. ](/sdk/effect-update-refill-request/) [ Refund Card Payment Refund a card payment, or its part on one claim, to the card it was charged on. ](/sdk/effect-refund-card-payment/) [ Reload Action Buttons Re-evaluate a note's or patient's action buttons in real time. ](/sdk/effect-reload-action-buttons/) [ Send Contact Verification Send an email or SMS verification to a patient contact point. ](/sdk/effect-send-contact-verification/) [ Send Patient Messages Text or email a patient through Canvas's own text and email providers. ](/sdk/effect-patient-messages/) [ ServiceProvider Create, update, and soft-deactivate providers in a customer-managed provider directory. ](/sdk/effect-service-provider/) [ Staff External ID Create, update, or delete an external identifier for a staff member. ](/sdk/effect-staff-external-identifier/) [ Staff Metadata Interact with staff metadata. ](/sdk/effect-staff-metadata/) [ Surescripts Query insurance eligibility, medication history, and benefits through Surescripts. ](/sdk/effect-surescripts/) [ Task Metadata Interact with Task metadata. ](/sdk/effect-task-metadata/) [ Tasks Create or update tasks. ](/sdk/effect-tasks/) [ Commands The building blocks of many end-user workflows in Canvas, including nearly all clinical workflows for documentation. ](/sdk/commands/)
 ##  Effect Types 
 The following effects are available to be applied in Canvas.
 ###  Banner Alerts & Protocol Cards 
@@ -37574,6 +37865,12 @@ EXPIRE_COVERAGE | End a coverage on a given date.
 REMOVE_COVERAGE | Move a coverage to the removed stack.  
 REMOVE_COVERAGE_PHOTO | Remove the front or back card image from a coverage.  
 REORDER_COVERAGE | Change the rank and stack of a patient's coverages.  
+###  Care Team 
+Check out the [Care Team](/sdk/effect-care-team/) documentation.
+Effect | Description  
+---|---  
+CARE_TEAM__ADD_MEMBER | Add a staff member to a patient's care team under a role, optionally as the lead.  
+CARE_TEAM__DEACTIVATE_MEMBER | Deactivate a staff member's membership on a patient's care team.  
 ###  Patient Groups 
 Check out the [Patient Group](/sdk/effect-patient-group/) documentation.
 Effect | Description  
@@ -37705,6 +38002,7 @@ RECORD_USAGE | Record units of a plugin's work that its manifest `catalog.pricin
 ###  Revenue / Payment Processor 
 Effect | Description  
 ---|---  
+REVENUE__CARD_PAYMENT__REFUND | Refund a card payment, or its part on one claim, to the card it was charged on. Check out [Refund Card Payment](/sdk/effect-refund-card-payment/).  
 REVENUE__STORED_CARD__CHARGE | Charge a patient's stored payment card on file. Check out [Charge Stored Card](/sdk/effect-charge-stored-card/).  
 REVENUE__PAYMENT_PROCESSOR__METADATA | Advertises a custom payment processor to Canvas. Use the [PaymentProcessorMetadata](/sdk/payment-processor-effect/#paymentprocessormetadata) class in the effects module.  
 REVENUE__PAYMENT_PROCESSOR__FORM | Returns the HTML form used to collect and tokenize card details. Use the [PaymentProcessorForm](/sdk/payment-processor-effect/#paymentprocessorform) class in the effects module.  
@@ -37883,6 +38181,7 @@ The actor is available in the following contexts:
   - **SSO events** — `SSO__PROCESS_ADDITIONAL_REQUEST_DATA`, `SSO__GET_POST_LOGIN_REDIRECT`
   - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
   - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
+  - **Card refund events** — `REVENUE__CARD_PAYMENT__REFUND_RESPONSE`, carrying the actor of the effect that requested the refund, and `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED`, carrying the user who started the refund
   - **Patient portal events** — all `PATIENT_PORTAL__*` events
     ```python
     from canvas_sdk.effects import Effect
@@ -55213,6 +55512,70 @@ Target object | Context object
     "payment_card_id": str   # echoed, a [PaymentCard](/sdk/data-payment-card/) id under Stripe
     "claim_id": str          # echoed, a [Claim](/sdk/data-claim/) id, null when none
     "amount": str            # echoed, the dollar amount submitted  
+###  Card Refund Events 
+These events report card refunds. `REVENUE__CARD_PAYMENT__REFUND_RESPONSE` answers a [Refund Card Payment](/sdk/effect-refund-card-payment/) effect, and only the refund's outcome; correlate it with your effect using `idempotency_key`. `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED` report every card refund, whether staff made it in Canvas or a plugin made it, so a plugin can follow refunds it didn't make. Nothing a handler returns changes the refund.
+Amounts and ids arrive as strings. The context is already parsed into a dictionary on `self.event.context`.
+REVENUE__CARD_PAYMENT__REFUND_RESPONSE  
+---  
+Occurs when a [RefundCardPayment](/sdk/effect-refund-card-payment/) effect has been processed, whether or not the refund was made. Carries no card details.  
+Target object | Context object  
+    "id": credit_card_charge_id
+    "type": [CreditCardCharge](/sdk/data-posting/#creditcardcharge)
+| 
+    "idempotency_key": str        # echoed, use this to correlate
+    "refund_id": str              # the [CardRefund](/sdk/data-posting/#cardrefund) id, null when refused
+    "credit_card_charge_id": str  # echoed
+    "claim_id": str               # echoed, null for a whole-payment refund
+    "amount": str                 # the amount refunded, or echoed when refused
+    "status": str                 # null when refused, otherwise one of:
+                                  #   submitting
+                                  #   pending
+                                  #   succeeded
+                                  #   failed
+                                  #   canceled
+    "error":                      # null unless refused or declined
+        "code": str               # see [Error codes](/sdk/effect-refund-card-payment/#error-codes)
+        "message": str  
+REVENUE__CARD_REFUND__CREATED  
+---  
+Occurs when a card refund is made, from Canvas or a plugin, once the payment provider has given its first answer, or none.  
+Target object | Context object  
+    "id": refund_id
+    "type": [CardRefund](/sdk/data-posting/#cardrefund)
+| 
+    "refund_id": str
+    "patient_id": str             # the [Patient](/sdk/data-patient/#patient) who paid
+    "credit_card_charge_id": str
+    "amount": str
+    "reason": str                 # requested_by_patient, duplicate or fraudulent
+    "status": str                 # one of:
+                                  #   submitting
+                                  #   pending
+                                  #   succeeded
+                                  #   failed
+                                  #   canceled
+    "succeeded_at": str           # ISO 8601, null until it succeeds
+    "failure_reason": str         # why it failed or was canceled,
+                                  # null otherwise
+    "claim_refunds": [            # what it took from each claim
+        "claim_id": str
+        "amount": str
+    ]
+    "plugin_name": str            # the plugin that made it, null when made in Canvas
+    "originator":                 # null when Canvas made it for a plugin
+        "id": str                 # the [Staff](/sdk/data-staff/#staff) who started it  
+`claim_refunds` lists each claim once the refund is posted, which is when the provider accepts it. Before that, a claim refund lists its claim with the amount asked for, and a whole-payment refund lists none.
+`failure_reason` is a message for staff when the refund never went through, or the provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund that had succeeded.
+REVENUE__CARD_REFUND__UPDATED  
+---  
+Occurs when a card refund's status changes after it was made. The provider finished, declined, or canceled it, or reversed it when the card's bank returned it. Canvas finds the change in its status checks, or when someone selects Check status in the claim's activity log.  
+Target object | Context object  
+    "id": refund_id
+    "type": [CardRefund](/sdk/data-posting/#cardrefund)
+| 
+    # Every field of REVENUE__CARD_REFUND__CREATED, as the refund
+    # now stands, and:
+    "previous_status": str        # the status before this change  
 ###  Patient Chart Configuration 
 PATIENT_CHART__CONDITIONS  
 ---  
@@ -66099,6 +66462,16 @@ Parameter | Type | Description
         f"/icd/condition/?{urlencode({'icd10_code__in': ','.join(codes)})}"
     ).json()
     ```
+A `search` returns the closest matches first. The ontologies service ranks every match before it applies `limit`, so a short page still holds the best matches. Each search result carries a `match_tier` that says how it matched, lowest first:
+`match_tier` | The result matched because  
+---|---  
+`1` | Its ICD-10 code is the code searched for (`E11.9` or `E119` finds `E119`).  
+`2` | Its ICD-10 code starts with the code searched for.  
+`3` | Its ICD-10 text is the search term.  
+`4` | Its ICD-10 text starts with the search term, or has a word starting with each word of the search.  
+`5` | One of its mapped SNOMED terms is the search term or starts with it.  
+`6` | It matched the full-text search some other way.  
+Within a tier, shorter ICD-10 text comes first. A shorthand counts as the term it expands to, so `htn` ranks results the way `hypertension` does. Lookups with `icd10_code` or `icd10_code__in` aren't ranked, and their `match_tier` is `null`.
 Returns a page of matching conditions in `results`, with the total match count in `count`:
     ```json
     {
@@ -66121,7 +66494,7 @@ One code can return several results:
   - One result for each SNOMED mapping.
   - An end-dated result for each earlier period. A release that changes a code's description, or brings back a code an earlier release retired, adds a result and keeps the earlier one.
 A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
-When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
+When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Searches and code lookups return results in a fixed order, so paging through them returns each result once.
 To get every retired code at once instead of checking codes you already have, use `GET /icd/retired/`.
 ####  `GET /icd/retired/`: retired ICD-10 codes 
 List every retired ICD-10 code with the last day it was valid. Use the list to find records that still carry a code a yearly ICD-10-CM update retired.
@@ -66192,7 +66565,7 @@ The response contains a `results` list of matching vaccines:
 These endpoints back the concept autocompletes on several commands. Each returns a `results` list of matching concepts.
 ####  `GET /snomed/family-history/` — family-history conditions 
 **Used by:** [Family History](/sdk/commands/#familyhistory) (`family_history`).
-Search SNOMED family-history conditions.
+Search SNOMED family-history conditions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 Parameter | Type | Description  
 ---|---|---  
 `search` | string | Full-text search over family-history conditions.  
@@ -66242,7 +66615,7 @@ The response contains a `results` list of SNOMED concepts:
     ```
 ####  `GET /snomed/instruction/` — instructions 
 **Used by:** [Instruct](/sdk/commands/#instruct) (`coding`).
-Search SNOMED instructions.
+Search SNOMED instructions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 Parameter | Type | Description  
 ---|---|---  
 `term__icontains` | string | Case-insensitive substring match on the instruction term.  
@@ -66266,7 +66639,7 @@ The response contains a `results` list of SNOMED concepts:
     ```
 ####  `GET /snomed/procedures/` — surgical-history procedures 
 **Used by:** [Surgical History](/sdk/commands/#surgicalhistory) (`past_surgical_history`).
-Search SNOMED procedures.
+Search SNOMED procedures. Results list each concept once, by its shortest matching term, and shortest terms come first.
 Parameter | Type | Description  
 ---|---|---  
 `search` | string | Full-text search over procedures.  
