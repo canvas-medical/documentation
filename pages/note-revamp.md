@@ -15,6 +15,9 @@ For step-by-step instructions for your clinicians and staff, see the [Revamped N
 ## Expected Benefits
 
 **Clinical sections:** The note body is grouped into History, Exam, Assessment & Plan and Internal sections, ordered to match the note's SOAP or APSO format. Each section has its own prompt for adding commands, and a **Sections / All** toggle in the note header switches between the sectioned view and the whole note. In the **Sections** view, selecting a section's command prompt, or switching a note from **All** to **Sections**, makes that note the one that commands added from the chart go into.
+- In the **Sections** view, a section shows its command prompt only while at least one command for it is active in **Settings** > **Command type settings**. A command allowed in the section from another one counts, but automations don't.
+- A section with no active commands is hidden. It still shows when the note already has something in it, such as earlier commands, plugin content or a History table. A search doesn't hide a section.
+- A change to command type settings shows after the page is reloaded.
 
 **Commands in more than one section:** A command type can be allowed in note sections beyond its own, for example Stop Medication in History as well as Plan. Reach out to Canvas support to set this up in **Settings** > **Command type settings**.
 - A section's command prompt offers every command allowed in that section.
