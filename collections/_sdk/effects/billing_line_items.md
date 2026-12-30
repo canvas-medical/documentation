@@ -29,6 +29,26 @@ Adds the billing line item to the note's footer.
 | units | Integer | The number of units to bill for the code. Defaults to `1` if not provided. | No |
 | assessment_ids | list[String] | List of Assessment ids from the note that are relevant to the code, also referred to as "diagnosis pointers". | No |
 | modifiers | list[Coding] | The modifiers to create with the billing code. | No |
+| charge_description_id | UUID or String | The id of the [ChargeDescriptionMaster](/sdk/data-charge-description-master/) row (fee schedule row) to bill. | No |
+
+#### Choosing a fee schedule row
+
+Several fee schedule rows can share a billing code, each with its own price and NDC. Set `charge_description_id` to say which one to bill. The line item takes that row's price and description, and its claim line takes the row's NDC, dosage, and measure.
+
+The row must be for the same code as `cpt`, ignoring modifiers, and active on the note's date of service. If it isn't, the line item is not added and the plugin's logs give the reason. Without a `charge_description_id`, Canvas picks an active row for the code.
+
+```python?partial=true
+from canvas_sdk.effects.billing_line_item import AddBillingLineItem
+from canvas_sdk.v1.data import ChargeDescriptionMaster
+
+row = ChargeDescriptionMaster.objects.get(cpt_code="90715", ndc_code="00006-4047-41")
+
+AddBillingLineItem(
+    note_id=str(note.id),
+    cpt="90715",
+    charge_description_id=row.id,
+).apply()
+```
 
 ### Example
 
@@ -71,7 +91,7 @@ class MyHandler(BaseHandler):
 
 ```
 
-You don't set the line item's description in your plugin. When the line item is created, Canvas matches the `cpt` to a [ChargeDescriptionMaster](/sdk/data-charge-description-master/) charge and populates the description from that charge's `short_name`, truncated to 255 characters. If no charge matches the `cpt`, the description is left empty.
+You don't set the line item's description in your plugin. When the line item is created, Canvas uses the `charge_description_id` row, or matches the `cpt` to a [ChargeDescriptionMaster](/sdk/data-charge-description-master/) charge, and populates the description from that charge's `short_name`, truncated to 255 characters. If no charge matches the `cpt`, the description is left empty.
 
 <!-- source: discussion #1376 -->
 ### Adding billing codes from an external system
