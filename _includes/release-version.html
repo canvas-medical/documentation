@@ -1,0 +1,9 @@
+{%- comment -%}
+  Prints " · Release 1.407.0" for a release note whose slug is a Canvas version
+  (1-407-0), and nothing for a note named by topic or by date (2024-01-10). Canvas Platform shows an
+  instance's release as the same number.
+  Usage: {% include release-version.html slug=page.slug %}
+{%- endcomment -%}
+{%- assign version_parts = include.slug | split: "-" -%}
+{%- assign version_letters = include.slug | remove: "-" | remove: "0" | remove: "1" | remove: "2" | remove: "3" | remove: "4" | remove: "5" | remove: "6" | remove: "7" | remove: "8" | remove: "9" -%}
+{%- if version_parts.size == 3 and version_parts[0].size < 4 and version_letters == "" %} · Release {{ include.slug | replace: "-", "." }}{% endif -%}
