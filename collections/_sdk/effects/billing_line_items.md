@@ -35,7 +35,7 @@ Adds the billing line item to the note's footer.
 
 Several fee schedule rows can share a billing code, each with its own price and NDC. Set `charge_description_id` to say which one to bill. The line item takes that row's price and description, and its claim line takes the row's NDC, dosage, and measure.
 
-The row must be for the same code as `cpt`, ignoring modifiers, and active on the note's date of service. If it isn't, the line item is not added and the plugin's logs give the reason. Without a `charge_description_id`, Canvas uses the active row for the code with the latest effective date, or the oldest of them if several share that date.
+The row must be for the same code as `cpt`, ignoring modifiers, and active on the note's date of service. If it isn't, the line item is not added and the plugin's logs give the reason. An id that isn't a UUID raises a `ValidationError` in the plugin. Without a `charge_description_id`, Canvas uses the active row for the code with the latest effective date, or the oldest of them if several share that date.
 
 ```python?partial=true
 from canvas_sdk.effects.billing_line_item import AddBillingLineItem
