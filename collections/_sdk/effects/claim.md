@@ -1097,6 +1097,7 @@ Updates the claim line item.
 - `ndc_dosage` and `ndc_measure` are checked when the effect is created, so a wrong type, a dosage of 0, or a unit that isn't an `NDCMeasure` value raises a `ValidationError` in the plugin. Units are case-sensitive: `ML` is accepted and `mL` is not.
 - `ndc_code` is checked when Canvas applies the effect. If it is refused, none of the effect's changes are saved, and the plugin's logs give the reason.
 - A value left as `None` is not changed.
+- An `ndc_code` of `""` clears the NDC, dosage, and measure together.
 - The values stay on the claim line item when the note is locked again.
 
 ### Attributes
