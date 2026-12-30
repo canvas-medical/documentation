@@ -1094,9 +1094,9 @@ Updates the claim line item.
 #### NDC values
 
 - `ndc_code` can be hyphenated (4-4-2, 5-3-2, 5-4-1, or 5-4-2 digits) or 11 digits with no hyphens. It is saved as 11 digits. A 10-digit NDC with no hyphens is refused, because nothing says which segment is short.
-- `ndc_measure` is case-sensitive: `ML` is accepted and `mL` is not.
-- An empty string clears the value, and a value left as `None` is not changed.
-- Canvas checks these values when it applies the effect. If any of them is refused, none of the effect's changes are saved, and the plugin's logs name each refused value.
+- `ndc_dosage` and `ndc_measure` are checked when the effect is created, so a wrong type or a dosage of 0 raises a `ValidationError` in the plugin.
+- `ndc_code` is checked when Canvas applies the effect. If it is refused, none of the effect's changes are saved, and the plugin's logs give the reason.
+- A value left as `None` is not changed.
 - The values stay on the claim line item when the note is locked again.
 
 ### Attributes
@@ -1106,9 +1106,21 @@ Updates the claim line item.
 | `claim_line_item_id`     | `UUID` or `str`     | Identifier for the claim line item                                                                                   | Yes      |
 | `charge`                 | `float`             | The charge amount to update on the claim line item                                                                   | No       |
 | `ndc_code`               | `str`               | NDC of the drug product billed, hyphenated or 11 digits                                                              | No       |
-| `ndc_dosage`             | `str`               | Quantity of the drug billed, as a number above 0, such as `2` or `0.5`                                               | No       |
-| `ndc_measure`            | `str`               | Unit of `ndc_dosage`: `ML`, `UN`, `GR`, `F2`, or `ME`                                                                | No       |
+| `ndc_dosage`             | `Decimal`           | Quantity of the drug billed, above 0                                                                                 | No       |
+| `ndc_measure`            | `NDCMeasure`        | Unit of `ndc_dosage`, from the [NDCMeasure](#ndcmeasure) enumeration type                                            | No       |
 | `linked_diagnosis_codes` | `list[UUID or str]` | List of [ClaimLineItemDiagnosisCode](/sdk/data-claim/#claimlineitemdiagnosiscode) IDs to link to the claim line item | No       |
+
+#### NDCMeasure
+
+`from canvas_sdk.effects.claim_line_item import NDCMeasure`
+
+| Enum                 | Value |
+| -------------------- | ----- |
+| `MILLILITER`         | `ML`  |
+| `UNIT`               | `UN`  |
+| `GRAM`               | `GR`  |
+| `INTERNATIONAL_UNIT` | `F2`  |
+| `MILLIGRAM`          | `ME`  |
 
 ### Example Usage
 
@@ -1149,13 +1161,15 @@ class MyHandler(BaseHandler):
 Setting the NDC values.
 
 ```python?partial=true
-from canvas_sdk.effects.claim_line_item import UpdateClaimLineItem
+from decimal import Decimal
+
+from canvas_sdk.effects.claim_line_item import NDCMeasure, UpdateClaimLineItem
 
 UpdateClaimLineItem(
     claim_line_item_id=claim_line_item.id,
     ndc_code="00006-4047-41",
-    ndc_dosage="1.5",
-    ndc_measure="ML",
+    ndc_dosage=Decimal("1.5"),
+    ndc_measure=NDCMeasure.MILLILITER,
 ).apply()
 ```
 
