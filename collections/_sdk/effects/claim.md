@@ -1094,7 +1094,7 @@ Updates the claim line item.
 #### NDC values
 
 - `ndc_code` can be hyphenated (4-4-2, 5-3-2, 5-4-1, or 5-4-2 digits) or 11 digits with no hyphens. It is saved as 11 digits. A 10-digit NDC with no hyphens is refused, because nothing says which segment is short.
-- `ndc_dosage` and `ndc_measure` are checked when the effect is created, so a wrong type or a dosage of 0 raises a `ValidationError` in the plugin.
+- `ndc_dosage` and `ndc_measure` are checked when the effect is created, so a wrong type, a dosage of 0, or a unit that isn't an `NDCMeasure` value raises a `ValidationError` in the plugin. Units are case-sensitive: `ML` is accepted and `mL` is not.
 - `ndc_code` is checked when Canvas applies the effect. If it is refused, none of the effect's changes are saved, and the plugin's logs give the reason.
 - A value left as `None` is not changed.
 - The values stay on the claim line item when the note is locked again.
@@ -1106,8 +1106,8 @@ Updates the claim line item.
 | `claim_line_item_id`     | `UUID` or `str`     | Identifier for the claim line item                                                                                   | Yes      |
 | `charge`                 | `float`             | The charge amount to update on the claim line item                                                                   | No       |
 | `ndc_code`               | `str`               | NDC of the drug product billed, hyphenated or 11 digits                                                              | No       |
-| `ndc_dosage`             | `Decimal`           | Quantity of the drug billed, above 0                                                                                 | No       |
-| `ndc_measure`            | `NDCMeasure`        | Unit of `ndc_dosage`, from the [NDCMeasure](#ndcmeasure) enumeration type                                            | No       |
+| `ndc_dosage`             | `Decimal`           | Quantity of the drug billed, above 0 and with at most 15 digits                                                      | No       |
+| `ndc_measure`            | `NDCMeasure` or `str`| Unit of `ndc_dosage`: an [NDCMeasure](#ndcmeasure) or its value, such as `ML`                                        | No       |
 | `linked_diagnosis_codes` | `list[UUID or str]` | List of [ClaimLineItemDiagnosisCode](/sdk/data-claim/#claimlineitemdiagnosiscode) IDs to link to the claim line item | No       |
 
 #### NDCMeasure
