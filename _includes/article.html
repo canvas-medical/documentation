@@ -10,6 +10,7 @@
     Last updated: {{ page.last_modified_at | date: date_format }}
   </time>
   {% endunless %}
+  {%- if page.collection == "release-notes" %}{% include release-version.html slug=page.slug %}{% endif %}
   {% if page.author %}
   by <span itemprop="author" itemscope itemtype="http://schema.org/Person"><span itemprop="name">{{ page.author }}</span></span>
   {% endif %}
