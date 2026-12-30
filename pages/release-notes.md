@@ -6,6 +6,8 @@ title: "Release Notes"
 # Changelog
 
 Stay up to date with the latest features, fixes, and breaking changes in Canvas.
+
+Releases go out Monday through Thursday and reach development instances before production instances. Release notes are published after a release starts rolling out, so your instance can be running a release before its notes appear here. To see which release an instance is running, check [Canvas Instances](https://help.canvasmedical.com/articles/8405097946-canvas-instances) in Canvas Platform.
 <br>
 <br>
 
