@@ -368,6 +368,15 @@ Check out the [Coverage Effect](/sdk/effect-coverage/) documentation.
 | REMOVE_COVERAGE_PHOTO | Remove the front or back card image from a coverage. |
 | REORDER_COVERAGE | Change the rank and stack of a patient's coverages. |
 
+### Care Team
+
+Check out the [Care Team](/sdk/effect-care-team/) documentation.
+
+| Effect | Description |
+|---|---|
+| CARE_TEAM__ADD_MEMBER | Add a staff member to a patient's care team under a role, optionally as the lead. |
+| CARE_TEAM__DEACTIVATE_MEMBER | Deactivate a staff member's membership on a patient's care team. |
+
 
 ### Patient Groups
 
@@ -564,6 +573,7 @@ Check out the [Record Usage](/sdk/effect-record-usage/) effect class documentati
 
 | Effect | Description |
 |---|---|
+| REVENUE__CARD_PAYMENT__REFUND | Refund a card payment, or its part on one claim, to the card it was charged on. Check out [Refund Card Payment](/sdk/effect-refund-card-payment/). |
 | REVENUE__STORED_CARD__CHARGE | Charge a patient's stored payment card on file. Check out [Charge Stored Card](/sdk/effect-charge-stored-card/). |
 | REVENUE__PAYMENT_PROCESSOR__METADATA | Advertises a custom payment processor to Canvas. Use the [PaymentProcessorMetadata](/sdk/payment-processor-effect/#paymentprocessormetadata) class in the effects module. |
 | REVENUE__PAYMENT_PROCESSOR__FORM | Returns the HTML form used to collect and tokenize card details. Use the [PaymentProcessorForm](/sdk/payment-processor-effect/#paymentprocessorform) class in the effects module. |
