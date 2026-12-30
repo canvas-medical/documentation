@@ -1511,7 +1511,7 @@ The event fires once per claim after the transaction commits, so the context hol
 <table>
   <thead>
     <tr><th colspan="2">PATIENT_RECEIPT_CREATED</th></tr>
-    <tr><td colspan="2">Occurs once Canvas has created the PDF of a new payment receipt. A receipt for a refund, by card or recorded as a negative payment, doesn't send it. Handle it to send the receipt to the patient portal with the <a href="/sdk/effect-share-receipt-to-portal/">Share Receipt to Portal</a> effect.
+    <tr><td colspan="2">Occurs once Canvas has created the PDF of a new payment receipt. A receipt for $0, or for a refund, by card or recorded as a negative payment, doesn't send it. Handle it to send the receipt to the patient portal with the <a href="/sdk/effect-share-receipt-to-portal/">Share Receipt to Portal</a> effect.
 <br/><br/>
 <code>patient_id</code> is <code>null</code> when the receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims.
 <br/><br/>

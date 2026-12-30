@@ -83,6 +83,7 @@ Canvas checks the receipt again when it processes the effect. It doesn't send th
 - The receipt was sent to the portal after `.apply()` ran, such as by a staff member.
 - The receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims, or a receipt whose postings were all voided.
 - The receipt is for a refund: a card refund, or money given back by check or cash and recorded as a negative payment.
+- The receipt is for $0, such as after a full discount.
 - The payment was reversed or refunded: its postings were all entered in error or corrected to nothing, or its card was refunded in full.
 - The patient has no portal login, and no contact with portal access can see their messages.
 
