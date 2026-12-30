@@ -126,7 +126,7 @@ For examples of how to use the BillingLineItem data class with the BillingLineIt
 | description       | String                                                |                                                                                                                                                             |
 | units             | Integer                                               |                                                                                                                                                             |
 | charge_description | [ChargeDescriptionMaster](/sdk/data-charge-description-master/#chargedescriptionmaster) | Fee schedule row the charge is priced from. `None` when the origin supplied only a code.                                                                    |
-| ndc_code          | String                                                | NDC of the drug product given, in the format its vaccine or lot stores. Empty when no product is recorded.                                                  |
+| ndc_code          | String                                                | NDC of the drug product given, in the format its vaccine or lot stores. Empty when no product is recorded, and on a line that bills giving the vaccine, such as `90471`, when another line bills the product. |
 | ndc_dosage        | String                                                | Quantity of the drug billed, from the vaccine given.                                                                                                        |
 | ndc_measure       | String                                                | Unit of `ndc_dosage`: `ML`, `UN`, `GR`, `F2`, or `ME`.                                                                                                      |
 | command_type      | String                                                | Schema key of the command that created the line item, such as `perform`. Can be empty.                                                                      |
@@ -137,7 +137,10 @@ For examples of how to use the BillingLineItem data class with the BillingLineIt
 | claimlineitem_set | [ClaimLineItem](/sdk/data-claim/#claimlineitem)[]     |                                                                                                                                                             |
 
 A claim line takes each NDC value from its billing line item, then from the fee schedule row when that value is
-empty. Changing `cpt` to a different code clears all three.
+empty. The claim line's NDC is converted to 11 digits when it can be. A billing line item NDC that can't be converted
+leaves the claim line's NDC empty for a biller to enter. The fee schedule row's NDC isn't used in its place.
+
+Changing `cpt` to a different code clears all three values. Changing only its modifiers keeps them.
 
 ### BillingLineItemModifier
 
