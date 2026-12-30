@@ -1107,20 +1107,8 @@ Updates the claim line item.
 | `charge`                 | `float`             | The charge amount to update on the claim line item                                                                   | No       |
 | `ndc_code`               | `str`               | NDC of the drug product billed, hyphenated or 11 digits                                                              | No       |
 | `ndc_dosage`             | `Decimal`           | Quantity of the drug billed, above 0 and with at most 15 digits                                                      | No       |
-| `ndc_measure`            | `NDCMeasure` or `str`| Unit of `ndc_dosage`: an [NDCMeasure](#ndcmeasure) or its value, such as `ML`                                        | No       |
+| `ndc_measure`            | `NDCMeasure` or `str`| Unit of `ndc_dosage`: an [NDCMeasure](/sdk/data-vaccine/#ndcmeasure) or its value, such as `ML`                                        | No       |
 | `linked_diagnosis_codes` | `list[UUID or str]` | List of [ClaimLineItemDiagnosisCode](/sdk/data-claim/#claimlineitemdiagnosiscode) IDs to link to the claim line item | No       |
-
-#### NDCMeasure
-
-`from canvas_sdk.effects.claim_line_item import NDCMeasure`
-
-| Enum                 | Value |
-| -------------------- | ----- |
-| `MILLILITER`         | `ML`  |
-| `UNIT`               | `UN`  |
-| `GRAM`               | `GR`  |
-| `INTERNATIONAL_UNIT` | `F2`  |
-| `MILLIGRAM`          | `ME`  |
 
 ### Example Usage
 
@@ -1163,7 +1151,8 @@ Setting the NDC values.
 ```python?partial=true
 from decimal import Decimal
 
-from canvas_sdk.effects.claim_line_item import NDCMeasure, UpdateClaimLineItem
+from canvas_sdk.effects.claim_line_item import UpdateClaimLineItem
+from canvas_sdk.v1.data import NDCMeasure
 
 UpdateClaimLineItem(
     claim_line_item_id=claim_line_item.id,

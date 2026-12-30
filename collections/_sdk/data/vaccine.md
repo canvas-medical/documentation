@@ -102,7 +102,7 @@ print([(lot.lot_number, lot.on_hand_inventory) for lot in in_stock])
 | inventory   | String                                                                                            |
 | ndc_code    | String                                                                                            |
 | ndc_dosage  | String                                                                                            |
-| ndc_measure | String                                                                                            |
+| ndc_measure | [NDCMeasure](#ndcmeasure)                                                                         |
 | mvx_code    | [VaccineManufacturer](#vaccinemanufacturer)                                                       |
 | route       | String                                                                                            |
 | active      | Boolean                                                                                           |
@@ -110,14 +110,7 @@ print([(lot.lot_number, lot.on_hand_inventory) for lot in in_stock])
 | lots        | QuerySet[[VaccineLot](#vaccinelot)]                                                               |
 
 `ndc_dosage` is the quantity of the drug in one dose, as a number such as `2` or `0.5`.
-`ndc_measure` is the unit of that quantity, as one of these codes:
-
-- `ML`: milliliter
-- `UN`: unit
-- `GR`: gram
-- `F2`: international unit
-- `ME`: milligram
-
+`ndc_measure` is the unit of that quantity.
 Both are blank when the vaccine has none recorded.
 
 A vaccine may appear more than once for the same `cvx_code` — instances commonly carry a
@@ -148,6 +141,18 @@ payer-specific entry alongside a general one. Use `payer` to tell them apart.
 used_inventory`.
 
 ## Enumeration types
+
+### NDCMeasure
+
+| Name               | Value | Label                   |
+|--------------------|-------|-------------------------|
+| MILLILITER         | ML    | Milliliter (ML)         |
+| UNIT               | UN    | Unit (UN)               |
+| GRAM               | GR    | Gram (GR)               |
+| INTERNATIONAL_UNIT | F2    | International unit (F2) |
+| MILLIGRAM          | ME    | Milligram (ME)          |
+
+`vaccine.get_ndc_measure_display()` returns the label.
 
 ### VaccineManufacturer
 
