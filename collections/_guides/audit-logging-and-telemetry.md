@@ -188,7 +188,7 @@ successive bodies appended to one file read as a single NDJSON stream. Events fo
 | 3002 | Authentication | Sign-in, sign-out, failed sign-in, account lockout, patient portal sign-in link issued, an administrator starting or ending a session as another user |
 | 3005 | User Access Management | Staff access granted or revoked, including each auth group or direct permission a login gains or loses |
 | 6001 | Web Resources Access | Chart opened, note printed |
-| 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed by Canvas Studio; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
+| 6003 | API Activity | Clinical records and the patient record created, updated, or deleted; coverage, address, patient location, facility address, and care team changes; instance settings changed; family members' plugin requests and the messages plugins send them; requests refused for lack of permission |
 
 `activity_id` values depend on the class. In Authentication, `1` is a sign-in attempt, including
 failed sign-ins, lockouts, issued portal sign-in links, and the start of a session as another
@@ -221,11 +221,18 @@ and deleted groups or permissions all produce these events.
   - `added_group_ids` and `removed_group_ids` hold auth group ids.
   - `added_permissions` and `removed_permissions` hold permissions in `app_label.codename` form.
 
-Canvas Studio sets up integrations on your instance, such as Health Gorilla lab ordering,
-DrFirst e-prescribing, and Documo faxing, by changing the instance's settings. Each save that
-changes a setting produces an API Activity update with `event_name` `settings_change`. `actor`
-is the account Canvas Studio signs in with, and `enrichments.payload.changed_keys` lists the
-names of the settings that changed. A save that changes nothing produces no event.
+Each save that changes your instance's settings produces an API Activity update with
+`event_name` `settings_change`. `enrichments.payload.changed_keys` lists the names of the
+settings that changed, never their values. A save that changes nothing produces no event.
+
+- Single sign-on settings are `SSO_LOGIN_ENABLED`, `SSO_IDP_INFO`, `SSO_PRIVATE_KEY`,
+  `SSO_PUBLIC_CERT`, `IDP_METADATA_XML`, and `SERVICE_PROVIDER_CONFIG`. Multi-factor
+  authentication settings start with `MFA_`.
+- `actor` is the login that saved the change: one of your administrators, Canvas support, or the
+  account Canvas Studio signs in with when it sets up an integration such as Health Gorilla lab
+  ordering, DrFirst e-prescribing, or Documo faxing.
+- When a promotion from Canvas Platform changes settings, `actor` is `null` and
+  `enrichments.payload.platform_actor` is the email of the person who approved it.
 
 When a family member or representative uses a plugin on a chart they were given through
 [family portal access](/sdk/patient-portal/#family-portal-access), each request to the plugin
@@ -244,8 +251,8 @@ not which patient the message is about. Activity on a login's own chart produces
 
 With pseudonymized identifiers, `resources[].uid` values are per-customer HMAC-SHA256
 tokens (64 hex characters) in place of Canvas identifiers, and `enrichments.payload` and
-`enrichments.payload_withheld` are omitted. `changed_fields` is kept, since it holds only
-field names.
+`enrichments.payload_withheld` are omitted. `changed_fields` and `enrichments.payload.changed_keys`
+are kept, since they hold only field and setting names.
 
 #### Example events
 
