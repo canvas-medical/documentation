@@ -780,7 +780,23 @@ The `UpdateUserEffect` updates a portal user's phone number or email. In the fut
 Updates the user's phone number or email.
 
 - `user_dbid` is required, and must be the `dbid` of an existing user; otherwise the effect returns a `User does not exist` error.
+- `user_dbid` must name a patient's own login, not a staff login or a login with no chart of its own.
 - Only the fields you set are changed, and setting one to `None` clears it. With neither set, nothing changes.
+
+Canvas applies the effect after your handler returns, so the handler doesn't learn whether the update succeeded. If Canvas can't apply it, the error appears only in the plugin's logs.
+
+#### Emails and phone numbers already in use
+
+The effect saves the email and phone number you send without checking whether another login, patient or staff, already uses them. Staff who edit the same fields in the Portal section of the patient's chart get `That email is already in use.` or `That phone number is already in use.` instead.
+
+Each of these values needs to be unique. The portal sign-in field accepts an email, a phone number, or a username. So no two logins, patient or staff, should share a value, even when one uses it as an email and the other as a username. A duplicate shows up when the patient creates their account: if they enter the shared email as their username, the portal answers [`Username already exists.`](#create-account-and-username-already-exists)
+
+To avoid duplicates, check for them in your handler before you return the effect, as the example below does:
+
+- Look for another `CanvasUser` whose `email` matches, ignoring case.
+- Look for another `CanvasUser` whose `phone_number` matches. Canvas stores phone numbers as ten digits, but older logins can hold a leading `1` or the number as it was typed.
+
+The SDK's [CanvasUser](/sdk/data-canvasuser/#user) doesn't include usernames, so a plugin can't tell whether a value is already another login's username.
 
 #### Attributes
 
@@ -798,8 +814,23 @@ from canvas_sdk.effects import Effect
 from canvas_sdk.effects.update_user import UpdateUserEffect
 from canvas_sdk.events import EventType
 from canvas_sdk.handlers import BaseHandler
-from canvas_sdk.v1.data import PatientContactPoint
+from canvas_sdk.v1.data import CanvasUser, PatientContactPoint
 from canvas_sdk.v1.data.common import ContactPointSystem
+
+
+def in_use_by_another_login(user: CanvasUser, email: str = "", phone_number: str = "") -> bool:
+    """Whether another login, patient or staff, already uses this email or phone number."""
+    others = CanvasUser.objects.exclude(dbid=user.dbid)
+
+    if email and others.filter(email__iexact=email).exists():
+        return True
+
+    if phone_number:
+        digits = "".join(c for c in phone_number if c.isdigit())[-10:]
+        if others.filter(phone_number__in=[digits, f"1{digits}", phone_number]).exists():
+            return True
+
+    return False
 
 
 class SyncPortalUser(BaseHandler):
@@ -819,10 +850,16 @@ class SyncPortalUser(BaseHandler):
         # Only update when the value actually changed. Emitting an effect that sets the
         # user to what it already is is a no-op — and can retrigger
         # PATIENT_CONTACT_POINT_UPDATED, causing an update loop.
+        # Skip values another login already uses: Canvas saves them anyway, and the
+        # duplicate blocks the patient from using that value as their username.
         if contact_point.system == ContactPointSystem.EMAIL and user.email != contact_point.value:
+            if in_use_by_another_login(user, email=contact_point.value):
+                return []
             return [UpdateUserEffect(user_dbid=user.dbid, email=contact_point.value).apply()]
 
         if contact_point.system == ContactPointSystem.PHONE and user.phone_number != contact_point.value:
+            if in_use_by_another_login(user, phone_number=contact_point.value):
+                return []
             return [UpdateUserEffect(user_dbid=user.dbid, phone_number=contact_point.value).apply()]
 
         return []
@@ -832,7 +869,17 @@ class SyncPortalUser(BaseHandler):
 
 {% include alert.html type="warning" content="<code>SendInviteEffect</code> invites patients only. It doesn't send a family member's portal invite: staff send those from the patient's Portal section (see <a href='#family-portal-access'>Family Portal Access</a>). For the login of a family member with no chart of their own, the effect sends nothing." %}
 
-The `SendInviteEffect` triggers a portal invitation that lets the patient register or activate their portal account. Because the invite is delivered to the patient's email or phone, only send it once that contact point is **verified** (`PatientContactPoint.last_verified` is set — see [Send Contact Verification](/sdk/effect-send-contact-verification/)) and the patient hasn't already registered (`CanvasUser.is_portal_registered`). Verification completes with a save that fires `PATIENT_CONTACT_POINT_UPDATED`, which makes it a natural trigger for the invite. Re-inviting someone who has already activated their account just sends a redundant email/SMS.
+The `SendInviteEffect` sends a portal invitation that lets the patient register or activate their portal account. Canvas sends it to the email and phone number on the patient's login, [`CanvasUser.email` and `CanvasUser.phone_number`](/sdk/data-canvasuser/#user):
+
+- A text goes to the phone number when it's set.
+- An email goes to the email when it's set.
+- When both are set, the patient gets both. The effect has no option to choose a channel.
+
+Canvas doesn't read the patient's [PatientContactPoint](/sdk/data-patient/#patientcontactpoint) records before it sends. It doesn't check whether a contact point is verified (`last_verified`) or has the patient's consent (`has_consent`). Your plugin has to enforce those checks:
+
+- Send the invite only once the contact point is verified. See [Send Contact Verification](/sdk/effect-send-contact-verification/). Verification completes with a save that fires `PATIENT_CONTACT_POINT_UPDATED`, which makes it a natural trigger for the invite.
+- Make sure the login holds the verified value, for example by keeping it in sync with [Update User](#update-user). The invite goes to the login's values, not to the contact point.
+- Skip patients who have already registered (`CanvasUser.is_portal_registered`). Re-inviting them sends a redundant email or text.
 
 On a non-production instance, the invite is only delivered to email addresses and phone numbers on the instance's allow lists. See [Emails and texts on non-production instances](/guides/plugin-development-tips-and-sandbox-limits/#emails-and-texts-on-non-production-instances).
 
@@ -843,7 +890,9 @@ On a non-production instance, the invite is only delivered to email addresses an
 Sends the portal invitation.
 
 - `user_dbid` is required, and must be the `dbid` of an existing user; otherwise the effect returns a `User does not exist` error.
-- The invitation goes to the patient whose own login `user_dbid` names.
+- The invitation goes to the patient whose own login `user_dbid` names. When the login has no chart of its own, nothing is sent and Canvas logs an info line.
+- When neither the text nor the email is delivered, Canvas logs the info line `Invitation failed for patient`.
+- When the invite is delivered, Canvas sets `CanvasUser.last_invite_date_time` and fires [`PORTAL_INVITATION_CREATED`](/sdk/events/#portal-invitations).
 
 #### Attributes
 
@@ -882,9 +931,23 @@ class InviteVerifiedPatient(BaseHandler):
         return [SendInviteEffect(user_dbid=user.dbid).apply()]
 ```
 
-**Sending versus minting a link.** `SendInviteEffect` lets Canvas send the invite over the patient's verified contact point, and it records the send on `CanvasUser.last_invite_date_time`. To deliver the invite or password reset over your own transport instead, mint a link with [`patient_portal_http.get_login_url()`](/sdk/utils/#getting-a-patient-portal-login-link) and send it yourself. Minting a link does not update `last_invite_date_time`; only `SendInviteEffect` does. Canvas has no record that you delivered the link, so the patient's Portal section is unchanged and staff may send a second invite to a patient who already holds a live link. Canvas still records the link itself as a [PortalInvitation](/sdk/data-portal-invitation/), so a plugin can check `is_redeemable` on the patient's invitations before sending another one.
+**Sending versus minting a link.** `SendInviteEffect` lets Canvas send the invite to the email and phone number on the patient's login, and it records the send on `CanvasUser.last_invite_date_time`. To deliver the invite or password reset over your own transport instead, mint a link with [`patient_portal_http.get_login_url()`](/sdk/utils/#getting-a-patient-portal-login-link) and send it yourself. Minting a link does not update `last_invite_date_time`; only `SendInviteEffect` does. Canvas has no record that you delivered the link, so the patient's Portal section is unchanged and staff may send a second invite to a patient who already holds a live link. Canvas still records the link itself as a [PortalInvitation](/sdk/data-portal-invitation/), so a plugin can check `is_redeemable` on the patient's invitations before sending another one.
 
 What the patient does with the link is still visible in that section. Setting up the account sets `is_portal_registered` on the [CanvasUser](/sdk/data-canvasuser) data module, which replaces the pending username with theirs and changes the button to `Reset password`. Each portal session sets `last_login`, which is what replaces "The patient has never logged in to the patient portal." with a last login time. Opening the link starts a session, so `last_login` can be set before the patient sets a password. Use `is_portal_registered`, not `last_login`, to tell whether the patient activated their account. To follow each link as the patient opens and claims it, handle the [portal invitation events](/sdk/events/#portal-invitations).
+
+### Create Account and "Username already exists"
+
+A patient who hasn't registered yet sees the **Create Account** screen when they open their invite link, where they choose a username and password. The portal refuses the username with `Username already exists.` when any other login, staff or patient, already uses that value:
+
+- as its username, ignoring case
+- as its email, ignoring case
+- as its phone number
+
+Two logins that share an email lead to this message when the patient enters that email as their username. [Update User](#update-user) saves such duplicates, so check for them before you update a login. Otherwise the patient has to choose a different username, or staff have to correct the duplicate first.
+
+A refused username doesn't use up the link. Canvas claims the link only after it accepts the username and password, so the patient can try again with the same link until it expires.
+
+A registered patient who opens a link sees the **Reset Password** screen instead. It keeps their current username and doesn't check it against other logins.
 
 ### Customize the Login Email
 
