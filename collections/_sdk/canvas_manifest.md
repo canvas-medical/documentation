@@ -449,6 +449,8 @@ A plugin can't depend on itself or list the same dependency twice, and a depende
 
 Each dependency must already be on Canvas Platform at a version its pin accepts. Its publisher puts each release there, without deploying it to an instance, with [`canvas deploy --push-only`](/sdk/canvas_cli/#canvas-deploy), adding `--snapshot` for a plugin inside a larger repository such as a monorepo.
 
+A plugin stays installed and enabled on an instance while another plugin there depends on it. Before you uninstall a plugin with [`canvas uninstall`](/sdk/canvas_cli/#canvas-uninstall), uninstall the plugins on that instance that depend on it. Before you disable it with [`canvas disable`](/sdk/canvas_cli/#canvas-disable), disable the plugins that depend on it. Enable a plugin's dependencies before you enable it with [`canvas enable`](/sdk/canvas_cli/#canvas-enable). If you change them in another order, Canvas Platform refuses the change. Its message names the plugins in the way and what to do first.
+
 ### Version pins
 
 A dependency's `version` takes one of these forms:
@@ -490,7 +492,11 @@ A bundle lists several plugins that Canvas Platform deploys together under one c
 }
 ```
 
+Only the bundle has a catalog listing, so leave `catalog` out of the manifest of each plugin it names. A plugin can be part of only one of its publisher's bundles.
+
 Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` can't install one.
+
+Uninstalling a bundle with [`canvas uninstall`](/sdk/canvas_cli/#canvas-uninstall) uninstalls the plugins its newest version names that come from the bundle's publisher. It keeps any of them that another installed plugin still depends on.
 
 ## Tags
 
