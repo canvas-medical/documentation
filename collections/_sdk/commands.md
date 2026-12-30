@@ -2178,7 +2178,8 @@ A Coding with the `FDB` system is looked up the same way as an FDB code string.
 **Fullscript products:** To prescribe a Fullscript supplement, pass a Coding with the `FULLSCRIPT` system, the product's Fullscript code as `code`, and the product name as `display`. The [Fullscript example](#prescribe-fullscript-example) shows one. The prescription shows `display` as the medication name.
 
 - `quantity_to_dispense` is the number of packages of the product to purchase, not the number of doses: a 60-day supply of one capsule a day from a 60-capsule bottle is `1`.
-- A Fullscript product has no FDB clinical quantities, so set its unit with `type_to_dispense`. Put the package unit, such as `bottle`, in `description`, and pass empty strings for `representative_ndc` and `ncpdp_quantity_qualifier_code`. Without a `description`, the command has no unit to dispense.
+- A Fullscript product has no FDB clinical quantities, so set its unit with `type_to_dispense`. Put the package unit, such as `bottle`, in `description`, and pass empty strings for `representative_ndc` and `ncpdp_quantity_qualifier_code`. Without a `description`, the command has no unit, and the provider can't sign it.
+- To change the unit with `edit()`, send `fdb_code` again with the new `type_to_dispense`. An edit that sends only `type_to_dispense` is refused, because the draft holds only the unit it was created with.
 - Fullscript supplements are dispensed through Fullscript, not sent to a pharmacy. Don't call `send()` on a Fullscript prescription.
 
 **Command-specific actions**:
