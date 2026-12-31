@@ -192,7 +192,7 @@ if staff.has_permission("api.view_note"):
 
 How `has_permission` decides:
 
-- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission, including `api.deny_admin_access`, although Canvas doesn't apply that permission to superusers.
+- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission.
 - A staff member with no login, or whose login or staff record is deactivated, holds no permissions.
 - A name Canvas doesn't have, such as a misspelled one, returns `False` without an error.
 - Each call runs one query against the current grants, so a change to the staff member's groups applies to the next call.
