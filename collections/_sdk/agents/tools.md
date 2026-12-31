@@ -1011,7 +1011,7 @@ list to opt out of specific tools within a granted category:
 - **`@claims_reads`** (6 tools): `find_claims`, `get_claim`, `summarize_claims`, `find_claim_queues`, `find_claim_labels`, `find_claim_assignees`
 - **`@claims_writes`** (8 tools): `move_claim_to_queue`, `assign_claim`, `unassign_claim`, `add_claim_labels`, `remove_claim_labels`, `add_claim_comment`, `add_claim_banner`, `remove_claim_banner`
 - **`@clinical_alerts`** (3 tools): `add_banner_alert`, `remove_banner_alert`, `add_or_update_protocol_card`
-- **`@clinical_reads`** (29 tools): `find_medications`, `find_conditions`, `find_lab_results`, `find_assessments`, `find_allergies`, `find_immunizations`, `find_vitals`, `find_appointments`, `find_encounters`, `find_notes`, `get_open_note`, `get_note_content`, `find_goals`, `find_imaging_reports`, `find_referrals`, `find_open_loops`, `find_documents`, `find_history`, `find_care_team_members`, `find_medication_statements`, `find_external_events`, `find_prescriptions`, `find_pharmacy_fills`, `find_pharmacy_requests`, `find_questionnaire_responses`, `find_stop_medication_events`, `find_banner_alerts`, `find_protocol_cards`, `get_patient_demographics`
+- **`@clinical_reads`** (30 tools): `find_medications`, `find_conditions`, `find_lab_results`, `find_assessments`, `find_allergies`, `find_immunizations`, `find_vitals`, `find_appointments`, `find_encounters`, `find_notes`, `get_open_note`, `get_note_content`, `search_note_text`, `find_goals`, `find_imaging_reports`, `find_referrals`, `find_open_loops`, `find_documents`, `find_history`, `find_care_team_members`, `find_medication_statements`, `find_external_events`, `find_prescriptions`, `find_pharmacy_fills`, `find_pharmacy_requests`, `find_questionnaire_responses`, `find_stop_medication_events`, `find_banner_alerts`, `find_protocol_cards`, `get_patient_demographics`
 - **`@clinical_writes`** (25 tools): `originate_plan`, `originate_prescribe_medication`, `originate_lab_order`, `originate_diagnose_condition`, `originate_goal`, `originate_assessment`, `originate_follow_up`, `originate_stop_medication`, `originate_review_note`, `originate_medical_history`, `originate_medication_statement`, `originate_allergy`, `originate_family_history`, `originate_surgical_history`, `originate_immunization_statement`, `originate_vitals`, `originate_resolve_condition`, `originate_remove_allergy`, `originate_imaging_order`, `originate_refer`, `originate_questionnaire`, `originate_reason_for_visit`, `originate_hpi`, `edit_staged_command`, `delete_staged_command`
 - **`@config_reads`** (8 tools): `find_note_types`, `find_practice_locations`, `find_lab_partners`, `find_lab_partner_tests`, `find_clinical_codes`, `find_service_providers`, `get_questionnaire`, `find_reason_for_visit_codes`
 - **`@document_reads`** (1 tool): `read_document`
@@ -1242,7 +1242,7 @@ Search the patient's encounters. Returns each encounter with `id`, `state`, `med
 
 **Category:** `@clinical_reads`
 
-Search the patient's notes (encounter documents). Each row has `id`, `title`, `note_type`, `state` (3-letter code from NoteStates — e.g. 'NEW' (Created), 'LKD' (Locked), 'ULK' (Unlocked), 'SGN' (Signed)), `datetime_of_service`, and `provider_name`. Filter by `state` to find open vs locked notes, by `note_type` to scope to a category, or by `since` to look at recent history only. Defaults to most-recent-first.
+Search the patient's notes (encounter documents). Each row has `id`, `title`, `note_type`, `state` (3-letter code from NoteStates — e.g. 'NEW' (Created), 'LKD' (Locked), 'ULK' (Unlocked), 'SGN' (Signed)), `datetime_of_service`, and `provider_name`. Filter by `state` to find open vs locked notes, by `note_type` to scope to a category, or by `since` to look at recent history only. Defaults to most-recent-first. To find a note by what it says ('the note that mentions chest pain'), use search_note_text instead of reading notes one by one.
 
 **Arguments:**
 
@@ -1281,6 +1281,27 @@ Read the contents of a specific note in document order — the free-text narrati
 | `note_id` | string | yes | UUID of the note to read. From a prior find_notes or get_open_note call (the row's `id` field). |
 
 **Returns:** Object with the note's metadata (`id`, `dbid`, `title`, `note_type`, `note_type_name`, `state`, `datetime_of_service`, `provider_name`) plus a `content` array of items in document order. Each item is either `{type: 'text', value: <free-text>}` (the clinician's narrative between commands) or `{type: 'command', uuid, schema_key, state, data}` (a structured chart command — schema_key like 'plan'/'assess'/'labOrder', data containing the command-specific fields). Returns null if no note with that id exists for the current patient.
+
+#### `search_note_text`
+
+**Category:** `@clinical_reads`
+
+Find the patient's notes whose title or free text mentions the given words ('the note that mentions chest pain', 'when did we discuss sleep apnea'). Matches notes holding every word at the start of a word (so 'headache' also finds 'headaches', but 'ear' never finds 'year'; a word of one or two characters matches only itself), in any order and any case, newest first, each with a snippet around the match; deleted notes are left out. Searches only the title and the narrative the clinician typed; structured commands are read with get_note_content. Takes find_notes' state, note_type, note_type_name_contains and since filters. Use the row's `id` with get_note_content to read the whole note.
+
+**Arguments:**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `state` | string (enum) | no | Restrict to notes in a specific lifecycle state. Three-letter NoteStates code — pick from the enum. Filters on the canonical current state, not the note's initial state. Common values: 'NEW' (created/open), 'LKD' (locked), 'ULK' (unlocked), 'SGN' (signed). Deleted notes are never listed. One of: `NEW`, `PSH`, `LKD`, `ULK`, `RLK`, `RST`, `RCL`, `UND`, `DSC`, `SGN`, `SCH`, `BKD`, `CVD`, `CLD`, `NSW`, `RVT`, `CNF`. |
+| `note_type` | string (enum) | no | Restrict to notes whose category matches. Broad bucket from NoteTypeCategories (the canonical category enum). Common values: 'encounter' (catch-all for in-person / telehealth / phone / video / home / lab visits), 'inpatient', 'review' (chart review), 'message', 'letter', 'appointment'. For a more specific match like 'Telehealth' vs 'Office visit' (both encounter), use `note_type_name_contains`. One of: `message`, `letter`, `inpatient`, `review`, `encounter`, `appointment`, `task`, `data`, `ccda`, `schedule_event`. |
+| `note_type_name_contains` | string | no | Case-insensitive substring match on the note type's display name (e.g., 'Telehealth', 'Office visit', 'Chart review', 'Home visit'). More granular than `note_type` — use to disambiguate within a category. |
+| `since` | string (date) | no | ISO 8601 date. Only return notes with datetime_of_service >= this value. |
+| `text` | string | yes | Words to find, such as 'chest pain'. A note matches when it contains every word. At most 12 distinct words. |
+| `limit` | integer | no | Maximum notes to return. Defaults to 10. |
+| `before` | string | no | Only notes dated before this ISO 8601 date or date and time. Pass a truncated result's oldest_checked here, and its oldest_checked_dbid as before_dbid, to search further back. |
+| `before_dbid` | integer | no | With before, also keep notes dated exactly before whose dbid is below this one. Pass a truncated result's oldest_checked_dbid. |
+
+**Returns:** Array of objects matching find_notes' row shape (`id`, `dbid`, `title`, `note_type`, `note_type_name`, `state`, `datetime_of_service`, `provider_name`) plus `snippet`, the note's text around the match. Empty when no checked note mentions every word. At most the newest 200 notes that might match are checked; when older ones were left unchecked, a last element follows the rows with `truncated` true, `oldest_checked`, the ISO 8601 date of the oldest note checked, and `oldest_checked_dbid`, that note's dbid. An empty or short result is then not evidence that no note mentions the words: call again with before set to `oldest_checked` and before_dbid to `oldest_checked_dbid`, or add a word.
 
 #### `find_goals`
 
@@ -2181,7 +2202,7 @@ Stage a draft Diagnose command on the patient's current open note for the clinic
 | `icd10_code` | string | yes | ICD-10 code for the condition (e.g. 'E11.9'). |
 | `today_assessment` | string | no | Today's assessment narrative for this diagnosis. |
 | `background` | string | no | Optional background/context for the diagnosis. |
-| `approximate_date_of_onset` | string (date) | no | ISO 8601 date of approximate onset. Optional. |
+| `approximate_date_of_onset` | string | no | Approximate onset: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. Optional. |
 
 **Returns:** `{ok: true, note_id: <uuid>, command_id: <uuid>, command: '<command_key>', committed: false}`. Never commits — the clinician reviews the draft in the chart and decides whether to commit. `command_id` names the draft for `edit_staged_command` or `delete_staged_command`.
 
@@ -2236,7 +2257,7 @@ Stage a draft Follow-Up command on the patient's current open note to schedule a
 
 | Name | Type | Required | Description |
 |---|---|---|---|
-| `requested_date` | string (date) | no | ISO 8601 target date for the follow-up. |
+| `requested_date` | string | no | Target date for the follow-up: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
 | `comment` | string | no | Free-text reason for the follow-up (visible to scheduling). E.g., 'recheck BP after med adjustment'. |
 
 **Returns:** `{ok: true, note_id: <uuid>, command_id: <uuid>, command: '<command_key>', committed: false}`. Never commits — the clinician reviews the draft in the chart and decides whether to commit. `command_id` names the draft for `edit_staged_command` or `delete_staged_command`.
@@ -2448,8 +2469,8 @@ Stage a draft Medical History command recording a past or ongoing condition on t
 |---|---|---|---|
 | `icd10_code` | string | yes | ICD-10 code from find_clinical_codes (kind 'medical_history'). |
 | `display` | string | no | The `display` that came with the code. |
-| `approximate_start_date` | string (date) | no | ISO 8601 date it began, if known. |
-| `approximate_end_date` | string (date) | no | ISO 8601 date it ended, if it has. |
+| `approximate_start_date` | string | no | When it began, if known: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
+| `approximate_end_date` | string | no | When it ended, if it has: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
 | `show_on_condition_list` | boolean | no | Whether it appears on the conditions list. Defaults to true. |
 | `comments` | string | no | Optional comment, up to 1000 chars. |
 
@@ -2489,7 +2510,7 @@ Stage a draft Allergy command on the patient's open note. NEVER commits. Look th
 | `concept_type` | integer | yes | The `concept_type` that came with it. |
 | `severity` | string (enum) | no | Severity, if known. One of: `mild`, `moderate`, `severe`. |
 | `narrative` | string | no | The reaction, in words, up to 512 chars. |
-| `approximate_date` | string (date) | no | ISO 8601 date of onset, if known. |
+| `approximate_date` | string | no | When it began, if known: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
 
 **Returns:** `{ok: true, note_id: <uuid>, command_id: <uuid>, command: '<command_key>', committed: false}`. Never commits — the clinician reviews the draft in the chart and decides whether to commit. `command_id` names the draft for `edit_staged_command` or `delete_staged_command`.
 
@@ -2526,7 +2547,7 @@ Stage a draft Past Surgical History command on the patient's open note. NEVER co
 |---|---|---|---|
 | `snomed_code` | string | yes | SNOMED code from find_clinical_codes (kind 'surgical_history'). |
 | `display` | string | no | The `display` that came with it. |
-| `approximate_date` | string (date) | no | ISO 8601 date of the surgery, if known. |
+| `approximate_date` | string | no | When the surgery was, if known: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
 | `comment` | string | no | Optional comment, up to 1000 chars. |
 
 **Returns:** `{ok: true, note_id: <uuid>, command_id: <uuid>, command: '<command_key>', committed: false}`. Never commits — the clinician reviews the draft in the chart and decides whether to commit. `command_id` names the draft for `edit_staged_command` or `delete_staged_command`.
@@ -2546,7 +2567,7 @@ Stage a draft Immunization Statement recording a vaccine given elsewhere on the 
 | `cvx_code` | string | yes | CVX code from find_clinical_codes (kind 'immunization'). |
 | `cpt_code` | string | yes | The `cpt_code` that came with it. |
 | `display` | string | no | The `display` that came with it. |
-| `approximate_date` | string (date) | no | ISO 8601 date it was given, if known. |
+| `approximate_date` | string | no | When it was given, if known: YYYY-MM-DD, or MM/YYYY or YYYY when only the month or year is known. |
 | `comments` | string | no | Optional comment, up to 255 chars. |
 
 **Returns:** `{ok: true, note_id: <uuid>, command_id: <uuid>, command: '<command_key>', committed: false}`. Never commits — the clinician reviews the draft in the chart and decides whether to commit. `command_id` names the draft for `edit_staged_command` or `delete_staged_command`.
@@ -2842,7 +2863,7 @@ Book an appointment for this run's patient at a time find_appointment_slots offe
 
 **Hidden from a user's run without:** `api.add_appointment`.
 
-Move one of this run's patient's appointments, from find_appointments, to a new time find_appointment_slots offered (pass reschedule_appointment_id there so the current time shows as open). Canvas cancels the appointment and books a new one with a new id, which find_appointments returns once applied. Takes effect when applied: confirm with the person first. A patient already checked in cannot be rescheduled.
+Move one of this run's patient's appointments, from find_appointments, to a new time find_appointment_slots offered (pass reschedule_appointment_id there so the current time shows as open). Canvas cancels the appointment and books a new one with a new id, which find_appointments returns once applied. Takes effect when applied: confirm with the person first. Only a booked, reverted or scheduling appointment can be rescheduled, so a canceled, no-show or checked-in one cannot, and only by its current id: once an appointment is rescheduled, its old id is refused.
 
 **Arguments:**
 
