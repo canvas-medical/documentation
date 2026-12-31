@@ -381,6 +381,7 @@ Search the medication catalog by full-text query or exact RxNorm RXCUI. Query pa
 |----------------|-----------------|--------------------------------------------------------------------------|
 | `search`       | string          | Full-text search over the medication name, description, and synonyms.    |
 | `rxnorm_rxcui` | string or int   | Match a specific RxNorm RXCUI.                                           |
+| `limit`        | int             | Optional. Maximum number of results. Defaults to 100.                    |
 
 ```python
 from urllib.parse import urlencode
@@ -396,6 +397,16 @@ response_json = ontologies_http.get_json(
     f"/fdb/grouped-medication/?{urlencode({'rxnorm_rxcui': 313782})}"
 ).json()
 ```
+
+A `search` returns the closest name matches first. The ontologies service orders every match before it applies `limit`, so a short page still holds the best matches. Results come in this order:
+
+1. Medications whose name starts with the first word of the search and has a word that starts with each of the other words. For `atorvastatin`, this is the generic atorvastatin products. A search for `atorva 20` finds the 20 mg atorvastatin tablets this way.
+2. Medications whose name has a word that starts with each word of the search, but starts with something else. For `atorvastatin`, this is combination products such as amlodipine-atorvastatin.
+3. Medications that match through another name the medication catalog lists for them, such as a brand name. For `atorvastatin`, this is the Lipitor products.
+
+Hyphens, slashes, and percent signs separate words in the search, and the name is compared after the same cleanup as the search. So `hydrocodone-acetaminophen` matches the name `hydrocodone 5 mg-acetaminophen 325 mg tablet`, and `levetiracetam 1000` matches `levetiracetam 1,000 mg tablet`.
+
+Within each group, shorter names come first, then names in alphabetical order. The `search_rank` in each result doesn't set this order. Without `search`, results come shortest name first.
 
 The response contains a `results` list; each entry looks like:
 
