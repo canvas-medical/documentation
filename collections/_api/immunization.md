@@ -69,6 +69,11 @@ sections:
           - name: vaccineCode
             type: json
             description: Coding for the administered vaccine.
+            create_description: >-
+              Coding for the administered vaccine. Send a CVX coding, a CPT coding, or both. When both are sent, they must refer to the same vaccine.<br><br>
+              When you send only one, Canvas adds the other code if Canvas's vaccine reference data maps your code to exactly one code in the other system. If it maps to more than one, such as a CVX code that has a separate CPT code for each dose, Canvas saves the immunization with only the code you sent.
+            read_and_search_description: >-
+              Coding for the administered vaccine. Contains a CVX coding, a CPT coding, or both, depending on the codes saved with the record.
             required_in: create, update
             attributes:
               - name: coding
