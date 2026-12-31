@@ -192,8 +192,9 @@ if staff.has_permission("api.view_note"):
 
 How `has_permission` decides:
 
-- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission.
+- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission, including `api.deny_admin_access`, although Canvas doesn't apply that permission to superusers.
 - A staff member with no login, or whose login or staff record is deactivated, holds no permissions.
+- A name Canvas doesn't have, such as a misspelled one, returns `False` without an error.
 - Each call runs one query against the current grants, so a change to the staff member's groups applies to the next call.
 
 Each permission a staff member holds is a [StaffPermission](#staffpermission) record. To list a staff member's permissions, or to find the staff who hold a permission:
@@ -219,6 +220,8 @@ def test_staff_can_view_notes() -> None:
 
     assert staff.has_permission("api.view_note")
 ```
+
+`StaffPermissionFactory` doesn't check that the staff member is active, as Canvas does, so a test with a deactivated staff member still finds the permission.
 
 ## Attributes
 
@@ -454,11 +457,11 @@ The join between a [RoleGroup](#rolegroup) and an [AuthGroup](#authgroup). Reach
 
 A permission a staff member holds, one record per staff member and permission, however many auth groups grant it.
 
-| Field Name | Type            | Description                                                         |
-| ---------- | --------------- | ------------------------------------------------------------------- |
-| dbid       | Integer         |                                                                     |
-| staff      | [Staff](#staff) |                                                                     |
-| permission | String          | The permission as `app_label.codename`, for example `api.view_note` |
+| Field Name | Type            | Description                                                                                  |
+| ---------- | --------------- | -------------------------------------------------------------------------------------------- |
+| dbid       | Integer         | A key only. Look records up by `staff` and `permission`, because a lookup by `dbid` is slow. |
+| staff      | [Staff](#staff) |                                                                                              |
+| permission | String          | The permission as `app_label.codename`, for example `api.view_note`                          |
 
 ### StaffExternalIdentifier
 
