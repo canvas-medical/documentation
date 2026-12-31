@@ -201,13 +201,14 @@ sections:
                   description: The annotation - text content. 
           - name: reaction
             description: >-
-              Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.
+              Adverse Reaction Events linked to exposure to substance. Only one reaction is supported.<br><br>Canvas stores the reaction's `severity` but not its `manifestation`. To record the reaction's symptoms, enter them as text in `note`.
             type: array[json]
             attributes:
                 - name: manifestation
                   type: array[json]
                   required_in: create, update
-                  description: Clinical symptoms/signs associated with the Event.
+                  description: >-
+                    Clinical symptoms/signs associated with the Event.<br><br>The API accepts a manifestation coded in any system, such as SNOMED CT, but Canvas does not store it. Read and search responses always return `data-absent-reason` `unknown` as the manifestation. To record the reaction's symptoms, enter them as text in `note`.
                   attributes:
                     - name: coding
                       description: Code defined by a terminology system.

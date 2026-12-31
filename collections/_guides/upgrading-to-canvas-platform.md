@@ -128,7 +128,16 @@ No. Your plugins' variables and secrets carry over as they are.
 
 ### Does anything change for our custom data?
 
-No. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+Your data doesn't. Your plugins keep reading and writing the same custom data, and Canvas handles the namespace access keys as part of the upgrade.
+
+The manifest of a plugin that uses custom data needs one change before its first `canvas deploy`. Canvas Platform supplies `namespace_read_access_key` and `namespace_read_write_access_key`, and refuses a push whose manifest declares them. For each such plugin:
+
+1. Remove `namespace_read_access_key` and `namespace_read_write_access_key` from the manifest's `variables` and `secrets` lists.
+2. Keep the `custom_data` block as it is.
+3. Commit the change.
+4. Run `canvas deploy`, adding `--snapshot` for a plugin in a monorepo.
+
+See [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 
 ### How much work is this for our team?
 

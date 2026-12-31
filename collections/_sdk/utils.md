@@ -381,6 +381,7 @@ Search the medication catalog by full-text query or exact RxNorm RXCUI. Query pa
 |----------------|-----------------|--------------------------------------------------------------------------|
 | `search`       | string          | Full-text search over the medication name, description, and synonyms.    |
 | `rxnorm_rxcui` | string or int   | Match a specific RxNorm RXCUI.                                           |
+| `limit`        | int             | Optional. Maximum number of results. Defaults to 100.                    |
 
 ```python
 from urllib.parse import urlencode
@@ -396,6 +397,16 @@ response_json = ontologies_http.get_json(
     f"/fdb/grouped-medication/?{urlencode({'rxnorm_rxcui': 313782})}"
 ).json()
 ```
+
+A `search` returns the closest name matches first. The ontologies service orders every match before it applies `limit`, so a short page still holds the best matches. Results come in this order:
+
+1. Medications whose name starts with the first word of the search and has a word that starts with each of the other words. For `atorvastatin`, this is the generic atorvastatin products. A search for `atorva 20` finds the 20 mg atorvastatin tablets this way.
+2. Medications whose name has a word that starts with each word of the search, but starts with something else. For `atorvastatin`, this is combination products such as amlodipine-atorvastatin.
+3. Medications that match through another name the medication catalog lists for them, such as a brand name. For `atorvastatin`, this is the Lipitor products.
+
+Hyphens, slashes, and percent signs separate words in the search, and the name is compared after the same cleanup as the search. So `hydrocodone-acetaminophen` matches the name `hydrocodone 5 mg-acetaminophen 325 mg tablet`, and `levetiracetam 1000` matches `levetiracetam 1,000 mg tablet`.
+
+Within each group, shorter names come first, then names in alphabetical order. The `search_rank` in each result doesn't set this order. Without `search`, results come shortest name first.
 
 The response contains a `results` list; each entry looks like:
 
@@ -598,6 +609,54 @@ The response is a dictionary keyed by NDC; each value is the full medication obj
 
 **Codes that resolve vs. free text.** A `med_medication_id` returned above resolves cleanly when passed as an `fdb_code` to a command. Some FDB entries — for example the `THSC …`-prefixed results the FHIR `/Medication` search can return — are not in this catalog and will render with a **blank medication name** if used. To record a historical or non-catalog medication as free text instead, pass a `Coding` with `system=CodeSystems.UNSTRUCTURED` (its `display` is used as-is) — see [MedicationStatement](/sdk/commands/#medicationstatement).
 
+#### `GET /fdb/routed-medication/` — search dose-agnostic medications
+
+A routed medication is a drug name and route with no strength or dose form, such as "warfarin oral". Search routed medications when you know what a patient takes but not the dose, for example to screen a medication reported on an intake form for drug–drug and drug–allergy interactions. The search returns only active routed medications, shortest description first. Query parameters:
+
+| Parameter | Type   | Description                                              |
+|-----------|--------|----------------------------------------------------------|
+| `search`  | string | Full-text search over the routed medication description. |
+| `code`    | string | Optional. A `med_routed_medication_id` to look up.       |
+| `limit`   | int    | Optional. Maximum number of results.                     |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'search': 'warfarin'})}"
+).json()
+```
+
+The response contains a `results` list:
+
+```json
+{
+  "results": [
+    {
+      "med_routed_medication_id": 3949,
+      "med_routed_medication_description": "warfarin oral"
+    }
+  ]
+}
+```
+
+To check that an id names an active routed medication, for example before you chart a code received from another system, pass it as `code`. The `results` list then holds that one routed medication, or is empty when the id doesn't match an active routed medication:
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/routed-medication/?{urlencode({'code': '3949'})}"
+).json()
+is_known = any(
+    row["med_routed_medication_id"] == 3949 for row in response_json["results"]
+)
+```
+
+A `med_routed_medication_id` is not a `med_medication_id`, so don't pass it as an `fdb_code` to a command. To screen a routed medication, send its id with the `FDB_ROUTED_MED` coding type, as [Screening for drug–allergy interactions](#screening-for-drugallergy-interactions) and [Screening for drug–drug interactions](#screening-for-drugdrug-interactions) describe.
+
 ### Searching for allergens
 
 Plugin authors can search the allergen catalog — the same catalog behind the chart's allergen autocomplete — by full-text or by RxNorm code.
@@ -716,7 +775,7 @@ Beyond medications and allergens, the ontologies service resolves coded concepts
 
 #### `GET /icd/condition/` — ICD-10 conditions
 
-**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands. _(Prescribe/Refill `icd10_codes` come from the patient's active conditions, not this search.)_
+**Used by:** [Diagnose](/sdk/commands/#diagnose) (`icd10_code`), [Assess](/sdk/commands/#assess) (`icd10_code`), [Medical History](/sdk/commands/#medicalhistory) (`past_medical_history`), [Prescribe](/sdk/commands/#prescribe), [Refill](/sdk/commands/#refill), and [Adjust Prescription](/sdk/commands/#adjustprescription) (`icd10_codes` the patient doesn't have charted as an active condition), and the `diagnosis_codes` fields on [Refer](/sdk/commands/#refer), [Imaging Order](/sdk/commands/#imagingorder), and other diagnosis-code commands.
 
 Search ICD-10 conditions by text, or resolve a specific code. This backs the condition/diagnosis autocompletes on commands such as [Diagnose](/sdk/commands/#diagnose), [Assess](/sdk/commands/#assess), and [Medical History](/sdk/commands/#medicalhistory). Query parameters:
 
@@ -750,6 +809,19 @@ response_json = ontologies_http.get_json(
 ).json()
 ```
 
+A `search` returns the closest matches first. The ontologies service ranks every match before it applies `limit`, so a short page still holds the best matches. Each search result carries a `match_tier` that says how it matched, lowest first:
+
+| `match_tier` | The result matched because                                                              |
+|--------------|-----------------------------------------------------------------------------------------|
+| `1`          | Its ICD-10 code is the code searched for (`E11.9` or `E119` finds `E119`).                |
+| `2`          | Its ICD-10 code starts with the code searched for.                                       |
+| `3`          | Its ICD-10 text is the search term.                                                      |
+| `4`          | Its ICD-10 text starts with the search term, or has a word starting with each word of the search. |
+| `5`          | One of its mapped SNOMED terms is the search term or starts with it.                     |
+| `6`          | It matched the full-text search some other way.                                          |
+
+Within a tier, shorter ICD-10 text comes first. A shorthand counts as the term it expands to, so `htn` ranks results the way `hypertension` does. Lookups with `icd10_code` or `icd10_code__in` aren't ranked, and their `match_tier` is `null`.
+
 Returns a page of matching conditions in `results`, with the total match count in `count`:
 
 ```json
@@ -778,7 +850,56 @@ One code can return several results:
 
 A code is retired only when every result for it has an end date. To find charted conditions that still carry a retired code, look up their codes with `icd10_code__in` and leave out `date`, which would drop retired codes from the results. A code that doesn't exist returns no result.
 
-When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Code lookups with `icd10_code` or `icd10_code__in` return results in a fixed order, so paging through them returns each result once.
+When `next` isn't `null`, more results remain. Request the next `page` with the same parameters until `next` is `null`. Searches and code lookups return results in a fixed order, so paging through them returns each result once.
+
+To get every retired code at once instead of checking codes you already have, use [`GET /icd/retired/`](#get-icdretired-retired-icd-10-codes).
+
+#### `GET /icd/retired/`: retired ICD-10 codes
+
+List every retired ICD-10 code with the last day it was valid. Use the list to find records that still carry a code a yearly ICD-10-CM update retired.
+
+A code is listed when every result [`GET /icd/condition/`](#get-icdcondition--icd-10-conditions) returns for it has an end date. A code that an earlier release retired and a later release brought back has a current result, so it isn't listed. Query parameters:
+
+| Parameter | Type | Description                                                  |
+|-----------|------|--------------------------------------------------------------|
+| `limit`   | int  | Optional. Number of codes per page. Defaults to 1000.        |
+| `page`    | int  | Optional. Page number to return, starting at 1.              |
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+# map each retired code to its last valid day
+last_valid_day = {}
+page = 1
+while True:
+    response_json = ontologies_http.get_json(
+        f"/icd/retired/?{urlencode({'limit': 5000, 'page': page})}"
+    ).json()
+    for result in response_json["results"]:
+        last_valid_day[result["icd10_code"]] = result["end_effective_date"]
+    if response_json["next"] is None:
+        break
+    page += 1
+```
+
+Returns a page of retired codes in `results`, sorted by code, with the total number of retired codes in `count`:
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "icd10_code": "E784",
+      "end_effective_date": "2018-09-30"
+    }
+  ]
+}
+```
+
+Each result lists one code once, without dots. Its `end_effective_date` is the last day the code was valid (`YYYY-MM-DD`): the latest end date among the code's results from `GET /icd/condition/`. Because the list is sorted by code, paging through it returns each code once.
 
 #### `GET /cpt/immunization/` — search immunizations
 
@@ -823,7 +944,7 @@ These endpoints back the concept autocompletes on several commands. Each returns
 
 **Used by:** [Family History](/sdk/commands/#familyhistory) (`family_history`).
 
-Search SNOMED family-history conditions.
+Search SNOMED family-history conditions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter | Type   | Description                                        |
 |-----------|--------|----------------------------------------------------|
@@ -890,7 +1011,7 @@ The response contains a `results` list of SNOMED concepts:
 
 **Used by:** [Instruct](/sdk/commands/#instruct) (`coding`).
 
-Search SNOMED instructions.
+Search SNOMED instructions. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter         | Type   | Description                                                 |
 |-------------------|--------|-------------------------------------------------------------|
@@ -922,7 +1043,7 @@ The response contains a `results` list of SNOMED concepts:
 
 **Used by:** [Surgical History](/sdk/commands/#surgicalhistory) (`past_surgical_history`).
 
-Search SNOMED procedures.
+Search SNOMED procedures. Results list each concept once, by its shortest matching term, and shortest terms come first.
 
 | Parameter | Type   | Description                            |
 |-----------|--------|----------------------------------------|
@@ -947,6 +1068,81 @@ The response contains a `results` list of SNOMED concepts:
       "concept_id": "80146002",
       "term": "Appendectomy"
     }
+  ]
+}
+```
+
+### Searching patient education monographs
+
+FDB patient education monographs are the drug leaflets that the [Educational Material](/sdk/data-educational-material/#educationalmaterial) command offers for medications. A record whose `article_id` is `fdb:<monograph id>` holds one of these monographs.
+
+#### `GET /fdb/patient-education-monograph/`
+
+Search monographs by drug title or brand name.
+
+| Parameter | Type   | Description                                                            |
+|-----------|--------|------------------------------------------------------------------------|
+| `_text`   | string | Case-insensitive substring match on the monograph title or brand names. A term shorter than three characters returns an empty list. |
+| `limit`   | int    | Optional. Maximum number of results, an integer from 1 to 50. Defaults to 20. Any other value returns a 400 status. |
+
+Monographs whose title starts with the term come first. Monographs whose title contains the term elsewhere follow, then those that match only on a brand name. Each group is sorted alphabetically by title, and `limit` applies after this ordering.
+
+```python
+from urllib.parse import urlencode
+from canvas_sdk.utils.http import ontologies_http
+
+response_json = ontologies_http.get_json(
+    f"/fdb/patient-education-monograph/?{urlencode({'_text': 'zoloft'})}"
+).json()
+```
+
+The response is a list of monographs, not a `results` object:
+
+```json
+[
+  {
+    "id": 8095,
+    "title": "SERTRALINE - ORAL",
+    "brand_names": "Zoloft"
+  }
+]
+```
+
+#### `GET /fdb/patient-education-monograph/{monograph_id}/`
+
+Fetch one monograph, parsed into titled sections. An unknown `monograph_id` returns a 404 status.
+
+```python
+from canvas_sdk.utils.http import ontologies_http
+
+response = ontologies_http.get_json("/fdb/patient-education-monograph/7061/")
+
+if response.status_code == 200:
+    monograph = response.json()
+```
+
+```json
+{
+  "id": 7061,
+  "title": "METFORMIN - ORAL",
+  "pronunciation": "(met-FOR-min)",
+  "brand_names": "Glucophage",
+  "disclaimer": "IMPORTANT: HOW TO USE THIS INFORMATION: ...",
+  "sections": [
+    {
+      "heading": "USES",
+      "paragraphs": [
+        "Metformin is used with a proper diet and exercise program to control high blood sugar in people with type 2 diabetes."
+      ]
+    },
+    {
+      "heading": "STORAGE",
+      "paragraphs": ["Store at room temperature away from light and moisture."]
+    }
+  ],
+  "footer": [
+    "Information last revised August 2026.",
+    "Copyright(c) 2026 First Databank, Inc."
   ]
 }
 ```
@@ -1010,7 +1206,7 @@ def screen_medication_against_allergies(patient: Patient, considered_med: Medica
     return ontologies_http.get_json(f"/fdb/medication-allergy/?{params}").json()
 ```
 
-The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An empty list `[]` means no interactions (all clear):
+The response is a list of interaction objects — one per matched allergy, distinguishing a direct match from a cross-sensitive one (e.g. a penicillin allergy against a cephalosporin). An `RXNORM` code can map to several FDB medications, and each one that matches an allergy gets its own object. An empty list `[]` means no interactions (all clear):
 
 ```json
 [
@@ -1027,6 +1223,15 @@ The response is a list of interaction objects — one per matched allergy, disti
 ]
 ```
 
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications), give it in `consideredMedication` as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If the codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `drug` then holds only the routed medication's id and description:
+
+```json
+"drug": {
+  "med_routed_medication_id": 3949,
+  "med_routed_medication_description": "warfarin oral"
+}
+```
+
 ### Screening for drug–drug interactions
 
 **Used by:** the [Prescribe](/sdk/commands/#prescribe) safety screening; also callable directly from a plugin (it is not tied to a command field).
@@ -1039,6 +1244,8 @@ The sibling `GET /fdb/medication-list-interaction/` endpoint checks a single can
 |------------------------|-------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `consideredMedication` | JSON string | The candidate drug's FDB codings as a flat list of `[code, "FDB"]` pairs, e.g. `[["217012", "FDB"]]`.                              |
 | `medicationList`       | JSON string | The patient's existing meds as a list of per-drug coding lists — **one inner list per drug**, e.g. `[[["155744", "FDB"]], [["261266", "FDB"]]]`. |
+
+To screen a [routed medication](#get-fdbrouted-medication--search-dose-agnostic-medications) in either parameter, give it as a `[med_routed_medication_id, "FDB_ROUTED_MED"]` pair, for example `[["3949", "FDB_ROUTED_MED"]]`. If a drug's codings also include an `FDB` or `RXNORM` code, the check uses that code instead. In the response, `existing_medication` or `considered_medication` then holds the routed medication id, and `existing_medication_description` holds its description, such as `warfarin oral`.
 
 > **Group `medicationList` one inner list per drug.** If you flatten it to one entry per coding row, a multi-coding drug can appear to interact with itself and produce false positives.
 
@@ -1343,11 +1550,14 @@ Query parameters (all optional; combine as needed):
 |----------------------------------------------------|--------|-------------------------------------------------------------------------------------------------|
 | `search` (or `query`)                              | string | Full-text search over first/last name, practice name, job title, business address, phone, and fax. |
 | `job_title__icontains`                             | string | Filter by job-title substring — pass `radiology` to limit results to imaging centers.           |
-| `business_postal_code__in`                         | string | Comma-separated ZIP codes to bias toward local results.                                         |
+| `business_postal_code__in`                         | string | Comma-separated ZIP codes. A contact matches when its business ZIP code is in the list.         |
+| `business_state__in`                               | string | Comma-separated two-letter state codes, such as `CA,TX`. A contact matches when its business state is in the list, whether the contact stores the code or the full state name. Case and surrounding spaces are ignored. |
 | `first_name__icontains`, `last_name__icontains`    | string | Filter by contact name.                                                                         |
 | `practice_name__icontains`                         | string | Filter by practice name.                                                                        |
 | `business_fax__icontains`, `business_fax`          | string | Filter by fax number (substring, or exact match).                                               |
 | `format`                                           | string | Response format; pass `json`.                                                                   |
+
+When you pass both `business_postal_code__in` and `business_state__in`, a contact matches if its ZIP code or its state is in the lists. The other filters and `search` still apply to those matches.
 
 ```python
 from urllib.parse import urlencode
@@ -1362,8 +1572,9 @@ params = {
     "search": "advanced imaging",
     "job_title__icontains": "radiology",
     "format": "json",
-    # Optional location filter:
+    # Optional location filters (a contact matches either one):
     # "business_postal_code__in": "10001,10002",
+    # "business_state__in": "NY,NJ",
 }
 response_json = science_http.get_json(f"/contacts/?{urlencode(params)}").json()
 ```

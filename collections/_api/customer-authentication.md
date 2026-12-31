@@ -10,6 +10,7 @@ layout: apipage
 - Canvas supports most OAuth flows, but this document will focus on two of the most used:
   - **Client Credentials**: Mostly used for Machine-to-Machine authentication (e.g., CLIs, Daemons).
   - **Authorization Code**: Usually used for web/native applications since it requires a user to log in to the system.
+- Canvas answers a request for the password grant (`grant_type=password`), and a refresh token that grant issued, with an OAuth error. Use the authorization code flow for a token that acts as a user.
 
 ## Registering a third-party application on Canvas
 
@@ -26,6 +27,7 @@ layout: apipage
 
 
   - You'll need to set a name for the app, set the `Client type` to `Confidential`, choose one of the `Authorization grant types`, and set the `Redirect URIs` if needed. Leave the `Algorithm` at `No OIDC support` for now.
+  - Choose the application's `Allowed scopes`: the only [scopes](#scopes) its tokens can carry. A new application starts with no allowed scopes, and every token request for it gets an `invalid_scope` error until you choose them. Choose the fewest the application needs. You can change them later on the application's edit page.
   - Here's how it should look if you created a new "Test Application" with the `client-credentials` grant type:
 <img src="/assets/images/6190a01-Screenshot_2021-10-26_at_16.26.59.png" alt="Application Example" style="width: 50%;" />
 
@@ -45,8 +47,6 @@ curl --request POST '{YOUR_CANVAS_EHR_INSTANCE}/auth/token/' \
 ```
 
 and you'll get back a JSON which will contain an `access_token` that'll be valid for 10 hours.
-
-The `/api` endpoints check no scopes, and a client credentials token acts there with every permission of the application's owner. For that reason, a client credentials token must carry the `system/*.*` scope to call `/api`. Canvas refuses a token with narrower scopes there with `403 Forbidden`. The [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin endpoints check scopes, so they accept narrower tokens.
 
 ## Authorization Code
 
@@ -80,20 +80,22 @@ Open the following URL in the user's browser:
   echo -n '{"patient":"PATIENT_KEY_HERE"}' | base64
   # Result: eyJwYXRpZW50IjoiUEFUSUVOVF9LRVlfSEVSRSJ9
 
-  # Or with an empty patient (if no specific patient context is needed,
+  # Or with no patient (if no specific patient context is needed,
   # or the token must call staff APIs such as the Note API)
-  echo -n '{"patient":""}' | base64
-  # Result: eyJwYXRpZW50IjoiIn0=
+  echo -n '{}' | base64
+  # Result: e30=
   ```
 
 - **URL-encode special characters in scopes:** Scopes like `user/*.read` contain `/` which must be encoded as `%2F` in the URL. For example: `scope=user%2F*.read%20user%2F*.write`
 
 - **Authorization codes expire quickly:** The code returned in the redirect is valid for approximately 60 seconds. Exchange it for tokens immediately.
 
+- **PKCE (required for public clients):** An application whose `Client type` is `Public` has no secret, so it must send a [PKCE](https://www.rfc-editor.org/rfc/rfc7636) challenge with `code_challenge_method=S256`, as SMART App Launch 2.0 requires. Canvas refuses a public client's authorize request with no `code_challenge`, or with any other method, including `plain` and an omitted `code_challenge_method`. Send the matching `code_verifier` in Step 2. See the [Note management OAuth guide](/guides/note-management-oauth/) for an example.
+
 **Example authorize URL:**
 
 ```text
-{YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=eyJwYXRpZW50IjoiIn0=
+{YOUR_CANVAS_EHR_INSTANCE}/auth/authorize/?response_type=code&client_id={CLIENT_ID}&scope=user%2F*.read%20user%2F*.write&redirect_uri=https://your-app.com/callback&launch=e30=
 ```
 
 After the user clicks **Authorize**, they are redirected to your `redirect_uri` with a `code` parameter:
@@ -138,8 +140,7 @@ curl --request POST '{YOUR_CANVAS_EHR_INSTANCE}/auth/token/' \
   "expires_in": 36000,
   "token_type": "Bearer",
   "scope": "user/*.read user/*.write",
-  "refresh_token": "A_REFRESH_TOKEN",
-  "patient": ""
+  "refresh_token": "A_REFRESH_TOKEN"
 }
 ```
 
@@ -243,9 +244,9 @@ A token carries a patient context in these cases:
 - It's a [patient scoped token](#patient-scoped-tokens).
 - It comes from an authorization code flow whose `launch` context names a patient.
 
-These tokens work with the FHIR API, but Canvas refuses them on staff APIs. Staff APIs include the `/api` endpoints, the [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin install and management endpoints. Canvas also refuses tokens on staff APIs when the user they act as isn't a staff member, such as a patient.
+These tokens work with the FHIR API, but Canvas refuses them on staff APIs. Staff APIs include the [Note API](/api/note/), the [Letter API](/api/letter/), and the plugin install and management endpoints. Canvas also refuses tokens on staff APIs when the user they act as isn't a staff member, such as a patient.
 
-A refused token gets `403 Forbidden` on `/api`. On the Note and Letter APIs and the plugin endpoints, it gets `401 Unauthorized`. To call these APIs, request a separate token. Use the client credentials flow, or the authorization code flow with a `launch` context that names no patient.
+A refused token gets `401 Unauthorized`. To call these APIs, request a separate token. Use the client credentials flow, or the authorization code flow with a `launch` context that names no patient.
 
 FHIR operations, such as [Create Lab Report](/api/diagnosticreport-operations/) and [Add Claim Activity Log Item](/api/claim-operations/), also need a token without a patient context, including when an app is launched from a patient's chart.
 
@@ -253,10 +254,10 @@ FHIR operations, such as [Create Lab Report](/api/diagnosticreport-operations/) 
 
 Scopes control which parts of the API the token can access.
 
-- **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes.
+- **Client Credentials Flow:** Scopes are optional. If omitted, the token is issued with the OAuth application's configured allowed scopes. An application with no allowed scopes gets an `invalid_scope` error.
 - **Authorization Code Flow:** Scopes are required and must be passed in the authorize URL.
 
-Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's allowed scopes first.
+Every scope you request must be one of the application's allowed scopes, whatever the grant type. Canvas rejects a request that includes any other scope with an `invalid_scope` error. To use a scope the application doesn't have, add it to the application's `Allowed scopes` first. To change them, go to `{YOUR_CANVAS_EHR_INSTANCE}/auth/applications/`, select the application, and select **Edit**.
 
 A patient who signs in through the authorization code flow can approve only `patient/` resource scopes, plus the launch and OpenID scopes. If the request includes a `user/` or `system/` scope, Canvas denies it and redirects with `error=access_denied`.
 

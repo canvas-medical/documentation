@@ -8,13 +8,15 @@ title: "Canvas CLI"
 
 ### Installation using `pip`
 
-To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11, 3.12, or 3.13 is required.
+To install the Canvas CLI using `pip`, execute `pip install canvas`. Python 3.11–3.15 (`>=3.11, <3.16`) is required.
+
+On Python 3.15, installing `canvas` also requires a C++ compiler. The `snowflake-connector-python` package that `canvas` depends on publishes no Python 3.15 wheels, so the installer builds it from source.
 
 To upgrade the Canvas CLI if you installed using `pip`, execute `pip install --upgrade canvas`.
 
 ### Installation using `uv`
 
-To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version.
+To install the Canvas CLI using `uv`, execute `uv tool install canvas`. `uv` will find or procure an acceptable Python version. If it uses Python 3.15, the install needs a C++ compiler, as described in [Installation using `pip`](#installation-using-pip).
 
 To upgrade the Canvas CLI if you installed using `uv`, execute `uv tool upgrade canvas`.
 
@@ -116,6 +118,8 @@ You can define your default host with `is_default=true`. If no default is explic
 - When the target is `localhost` or another host that is not a Canvas instance, the command goes straight to that host with its `credentials.ini` client, signed in or not, without asking Canvas Platform. The target is every host you name with `--host` or `--instance`, or, with neither option, the default host in `credentials.ini`. For example, with a `[localhost]` default, `canvas enable acme__intake` enables the plugin on `localhost`, even when Canvas Platform has it installed on `acme`.
 - On a machine that is not signed in, the command goes straight to the instance with its `credentials.ini` client.
 - Signed in with `canvas login` or a [service account token](#service-accounts-for-cicd), the CLI asks Canvas Platform for the plugin, whatever its name. If Canvas Platform manages it, the command goes through Canvas Platform, and each `--instance` must be one Canvas Platform manages in your list of instances. Any other plugin aimed at a Canvas instance, or named with no `--instance`, no `--host` and no default host in `credentials.ini`, is refused, and so is an `--instance` outside your list. The refusal comes with the way to sign out: `canvas logout`, or unsetting `CANVAS_PLATFORM_TOKEN` when a service account token is in use.
+
+When more than one organization publishes a plugin with the same name, `--instance` chooses the one installed on that instance. Without `--instance`, Canvas Platform chooses the one your organization publishes. The `config` commands list, set and unset the variables of the plugin Canvas Platform chose. When Canvas Platform can't choose, the command stops and names the publishers. Pass `--instance` with an instance that plugin is installed on to choose it. Every `--instance` in one command must resolve to the same publisher, so to work with two publishers' plugins of that name, run the command once per publisher.
 
 To work with a plugin Canvas Platform does not manage on a Canvas instance, sign out first. `credentials.ini` keeps working for those plugins until December 14, 2026.
 
@@ -260,13 +264,14 @@ $ canvas init [OPTIONS] [PLUGIN_TYPE]
 
 ### `canvas deploy`
 
-Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy released versions of one or more plugins in one deployment instead, without a plugin folder or a push.
+Publish a plugin's code to Canvas Platform and deploy it to one or more instances. With `--plugin`, deploy one or more plugins already on Canvas Platform in one deployment instead, without a plugin folder or a push. They deploy at released versions, or with `--ref` at a branch or tag they share.
 
 **Usage**:
 
 ```console
 $ canvas deploy [OPTIONS] PLUGIN_DIR
 $ canvas deploy --plugin [PUBLISHER/]NAME@VERSION [--plugin ...] [OPTIONS]
+$ canvas deploy --plugin [PUBLISHER/]NAME [--plugin ...] --ref REF [OPTIONS]
 ```
 
 **Arguments**:
@@ -275,9 +280,9 @@ $ canvas deploy --plugin [PUBLISHER/]NAME@VERSION [--plugin ...] [OPTIONS]
 
 **Options**:
 
-- `--plugin TEXT`: A released plugin to deploy, written `[<publisher>/]<name>@<version>`, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. Takes no `PLUGIN_DIR`, `--ref`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together).
+- `--plugin TEXT`: A plugin already on Canvas Platform to deploy, written `[<publisher>/]<name>@<version>` for a released version, such as `canvas-medical/scribe_core@2.0.0`. The version is one exact version in its normal form. Without a publisher, Canvas Platform finds the plugin by name. Repeatable; every `--plugin` goes out in one deployment. With `--ref`, write each one as `[<publisher>/]<name>`, with no version, and every `--plugin` deploys at that ref. Takes no `PLUGIN_DIR`, `--no-push`, `--push-only`, `--snapshot`, or `--branch`. See [Deploying released plugins together](#deploying-released-plugins-together) and [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref).
 - `--instance TEXT`: Instance slug to deploy to, repeatable. Without it, `deploy` targets the only instance you can deploy to, and otherwise lists the choices.
-- `--ref TEXT`: Deploy a pushed branch, tag or commit as-is, without pushing. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
+- `--ref TEXT`: Deploy a pushed branch, tag or full commit SHA as-is, without pushing. With `--plugin`, every named plugin deploys at this ref, and with more than one `--plugin` the ref is a branch or tag they share. Canvas Platform deploys a commit that isn't on `main`, such as one pushed with `--branch`, only to your organization's [test instances](/guides/designating-test-instances/). When any instance you name isn't one of them, nothing is deployed, and `deploy` exits non-zero with a message that names your organization's test instances, or says it has none.
 - `--no-push`: Deploy the pushed `main` as-is, without pushing.
 - `--push-only`: Push HEAD to `main`, or to the `--branch` branch, without deploying it to any instance, so the plugin's code and its [catalog listing](/sdk/canvas_manifest/#catalog) are updated on Canvas Platform. Takes no `--instance`, `--ref` or `--no-push`.
 - `--branch TEXT`: Push HEAD to this branch on Canvas Platform instead of `main` and deploy that commit. Canvas Platform deploys a commit that isn't on `main` only to your organization's [test instances](/guides/designating-test-instances/). Refuses `main` and the plugin's default branch. Works with `--push-only` and `--snapshot`, and takes no `--ref` or `--no-push`.
@@ -309,7 +314,7 @@ With `--push-only`, `deploy` stops after the push and prints the command that in
 ```console
 $ canvas deploy paperwork-eviscerator/acme__paperwork_eviscerator --push-only
 Pushed acme__paperwork_eviscerator 5d768a166204 to main on Canvas Platform.
-To install this commit on an instance: canvas deploy paperwork-eviscerator/acme__paperwork_eviscerator --ref 5d768a166204
+To install this commit on an instance: canvas deploy paperwork-eviscerator/acme__paperwork_eviscerator --ref 5d768a1662049c3e1f0b7a2d84e6c5b3f9a01d27
 ```
 
 **Deploying a branch to a test instance**
@@ -330,6 +335,14 @@ Canvas Studio keeps a plugin's work in progress on its `canvas-studio` branch on
 
 - **Gated release:** Studio's changes reach you as a pull request in your organization's repository, and your snapshot deploys on `main` are brought back into the project. See [Working with a monorepo](/guides/working-with-a-monorepo/#with-canvas-studio-and-gated-release).
 - **Direct release:** Studio pushes plugin code to `main` when a Studio user publishes. To work on in-progress changes with Studio users, push to `canvas-studio` with `--branch canvas-studio`, which deploys only to your organization's [test instances](/guides/designating-test-instances/). A `canvas clone` checkout starts on `main`, and `deploy` pushes without force, so the push is rejected while `canvas-studio` holds commits that HEAD lacks. Run `git fetch` and `git checkout canvas-studio` first, then commit your changes and deploy.
+
+To try a project's current work on another of your organization's test instances, deploy the branch without fetching or checking it out:
+
+```console
+$ canvas deploy paperwork-eviscerator/acme__paperwork_eviscerator --ref canvas-studio --instance acme-staging
+```
+
+Canvas Platform looks up `canvas-studio` in the plugin's repository, and nothing is pushed. See [Deploy a branch that's already on Canvas Platform](/guides/designating-test-instances/#deploy-a-branch-thats-already-on-canvas-platform).
 
 **Choosing the publisher**
 
@@ -386,6 +399,22 @@ Use it when plugins have to change at the same time. For example, when two plugi
 
 When a deployment would leave the plugins on an instance pinning different versions of a dependency, Canvas Platform refuses it and names the plugins. If each plugin in the way has a release that fits, the refusal ends with the `canvas deploy --plugin ...` command that deploys them together, and `deploy` prints it as an error. For a deploy of one plugin at a terminal, `deploy` then asks `Deploy them together? [y/N]`. Answer `y` to send the same deployment again, with the plugin at the commit or version you named it at and the plugins in the way added at those releases. Under `--yes`, without a terminal, for a deploy that names several `--plugin`, or if you answer `n`, nothing is deployed; run the printed command to deploy them together.
 
+#### Deploying several plugins at one ref
+
+`canvas deploy --plugin` with `--ref` deploys several plugins at a branch or tag they share, such as `main`, in one deployment. Each plugin has its own repository on Canvas Platform, and a snapshot is a new commit there, so a commit SHA, including your monorepo's, names at most one plugin's commit. Use it when CI pushes many plugins, such as the plugins in a monorepo, and you want them in one deployment. Push each plugin with `--push-only`, then deploy them together:
+
+```console
+$ canvas deploy plugins/acme__intake --snapshot --push-only
+$ canvas deploy plugins/acme__billing --snapshot --push-only
+$ canvas deploy --plugin acme__intake --plugin acme__billing --ref main --instance acme-staging
+```
+
+With `--ref`, name each plugin as `[<publisher>/]<name>`, such as `canvas-medical/scribe_core`, with no version. Canvas Platform deploys each plugin's commit at that ref. A `--plugin` that names a version is refused before anything is sent; leave out `--ref` to deploy released versions instead.
+
+Canvas Platform checks every plugin before it deploys any of them. When it can't deploy one, it refuses the whole deployment and nothing is deployed. A plugin with no branch or tag of that name is one example. Once it accepts the deployment, each plugin deploys on its own. A plugin that fails on an instance cancels the plugins on that instance that depend on it, and the other plugins stay deployed. `deploy` exits non-zero when any plugin fails.
+
+To change variables in the same deployment, store them first with [`canvas config set --no-deploy`](#canvas-config-set). For each plugin already installed on the instance, the deploy carries the stored values forward for the keys its revision declares.
+
 **Plugin repository layout**
 
 Canvas Platform hosts one git repository per plugin, rooted at the directory that contains the package:
@@ -417,6 +446,8 @@ $ canvas deploy plugins/acme__intake --snapshot --instance acme-staging
 With `--snapshot`, `deploy`:
 
 1. Refuses uncommitted changes in the package rather than committing them, even with `--yes`. It also refuses a package holding a git submodule, a symbolic link, or a file stored through a git filter such as Git LFS or git-crypt, which would not reach an instance as their content.
+   - It refuses a package holding a Python file that git ignores, as described in **Plugin repository layout** above, since that file is not committed. A file committed with `git add -f` is tracked, so it passes.
+   - Other ignored files, such as JavaScript, CSS or templates, are left out of the snapshot without a warning. To ship files a build step writes, see [Ship generated files and shared code](/guides/working-with-a-monorepo/#ship-generated-files-and-shared-code).
 2. Builds one new commit on top of Canvas Platform's `main` whose package folder is the package as committed at HEAD. Files on `main` beside the package folder are kept. If the package is unchanged, nothing is pushed and the commit already on `main` is deployed.
 3. Pushes that commit from a temporary repository, so the larger repository's `origin`, git config and index are never changed. It then deploys the commit, or stops there with `--push-only`.
 
@@ -522,7 +553,7 @@ $ canvas install [OPTIONS] PLUGIN_NAME
 
 `canvas install` runs the same checks as [`canvas validate`](#canvas-validate) before it uploads anything:
 - Manifest validation (schema, tags, handler resolution)
-- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes)
+- [Static lint](#static-lint) (scans your source for sandbox-forbidden constructs and Custom Data mistakes, and every packaged file for credentials)
 - Sandbox-load validation (imports every handler in the sandbox)
 
 If the static lint reports an error, or a handler fails to load (for example, because of a disallowed import like `subprocess`), the install stops before the plugin is built or uploaded. Run `canvas validate` first for detailed per-handler results.
@@ -667,12 +698,12 @@ $ canvas validate [OPTIONS] PLUGIN_NAME
 This command runs full pre-flight validation combining:
 
 1. **Manifest validation** — Schema checks, tag validation, handler resolution, and unreferenced handler warnings (everything `validate-manifest` does).
-2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower.
+2. **Static lint** — Scans the plugin's source before any code runs for sandbox-forbidden constructs, Custom Data mistakes, and code that runs but makes the plugin less secure, less reliable, or slower. It also scans every packaged file for credentials.
 3. **Sandbox-load validation** — Imports every handler the way the plugin runner will, catching violations that would otherwise surface only at runtime on the instance.
 
 #### Static lint
 
-Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin — skipping directories like `tests`, `build`, and `dist` *within* the plugin — for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
+Before it loads any handlers, `canvas validate` scans every `.py` file in the plugin, skipping directories like `tests`, `build`, and `dist` *within* the plugin, for patterns that compile cleanly but fail, or silently misbehave, once your code runs on the instance. The credential rules read every packaged file instead (see **Credentials** below). Each finding is reported with a rule code in brackets. Warnings are printed but do not block validation; any error fails the command and exits with code 1.
 
 ```console
 $ canvas validate my_plugin
@@ -720,6 +751,15 @@ These issues must be fixed before the plugin can be installed:
 | `query-in-loop` | A database query inside a `for` loop or comprehension whose items come from a queryset (a `.objects` chain, or a local variable assigned from one) or from an HTTP response's `.json()`. It flags a `<Model>.objects` read and, in a loop over a queryset, a read through a relation of the loop variable, such as `patient.conditions.filter(...)`. Writes such as `create()`, `update()`, and `delete()` aren't flagged, and neither are `all()`, `count()`, and `exists()` on a relation the loop's queryset names in `prefetch_related(...)`. A `Prefetch(...)` with `to_attr=` stores its rows on that attribute, so reads through the relation itself are still flagged. Fetch the rows before the loop, with `prefetch_related(...)` or one `filter(<field>__in=[...])` read into a dict, and look them up inside it. On a relation that's already prefetched, other reads such as `first()` or `filter()` still run a query per item: read `.all()` and pick from it in Python instead. |
 
 The rule checks one function at a time. It doesn't follow a query into a helper function that the loop calls, and it doesn't check a loop over a function parameter.
+
+**Credentials (errors and warnings).** These rules read every text file in the plugin package, not just `.py` files: the files listed under [What gets packaged](#canvas-install), including files under `tests/`. `canvas validate` and `canvas install` read these files. `canvas deploy` reads the files it pushes instead: tracked files and new files git does not ignore, hidden ones included, in the package with `--snapshot` or in the whole repository otherwise. Keep each credential in a [plugin variable](/sdk/secrets/) marked `sensitive` and read it with `self.secrets[...]`. When a finding reports a real credential, move it to a variable and rotate it. An API key finding shows the key's first four characters and its length, so you can tell which key it is. The other credential findings show no part of the value.
+
+| Rule code | Flags |
+| --- | --- |
+| `hardcoded-credential` (error) | An API key or token: an Anthropic key (`sk-ant-api`, `sk-ant-admin`), a Slack bot or user token (`xoxb-`, `xoxp-`), a Stripe live secret or restricted key (`sk_live_`, `rk_live_`), a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), or an OpenAI project key (`sk-proj-`). In a Markdown or reStructuredText file (`.md`, `.rst`), where examples live, it's a warning instead. |
+| `hardcoded-credential` (error) | A service-account private key: a JSON `private_key` field holding a key body, the shape of a downloaded Google service-account file. Store the service-account JSON in a sensitive plugin variable and sign with [`jwt`](/sdk/sandboxing-and-allowed-imports/): `jwt.encode(claims, key, algorithm="RS256")`. In a `.md` or `.rst` file it's a warning instead. |
+| `hardcoded-credential` (warning) | Any other private key header, such as `-----BEGIN PRIVATE KEY-----` or `-----BEGIN RSA PRIVATE KEY-----`, in any packaged file. A mutual-TLS client key stays a warning because plugins can load one only from a file today. |
+| `possible-credential` (warning) | A quoted value of 20 or more characters assigned with `=` or `:` to a name containing `api_key`, `apikey`, `secret`, `token`, `password`, `passwd`, or `private_key`, when the value mixes lowercase letters, uppercase letters, and digits or is a run of 32 or more lowercase hex characters. URLs aren't flagged, and neither are `.md` and `.rst` files or files under a `test` or `tests` folder. |
 
 #### Sandbox-load validation
 
@@ -888,7 +928,7 @@ $ canvas logs [OPTIONS]
 
 ### `canvas config list`
 
-List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a value, use the Django Admin UI (gated by managing-user permissions).
+List a plugin's variables and whether each one is set. Each variable is rendered as `[set]` or `[not set]`, with a `(sensitive)` annotation for sensitive variables. Values themselves are never displayed — to read a non-sensitive value, use the Django Admin UI (gated by managing-user permissions).
 
 For a plugin Canvas Platform manages, the CLI reads the variables from Canvas Platform for each `--instance`. Without `--instance`, it uses the only instance the plugin is installed on; when the plugin is installed on more than one instance, name one with `--instance`. For any other plugin, once you're signed out (see [Which plugins go through Canvas Platform](#which-plugins-go-through-canvas-platform)), the CLI reads the variables from the instance directly with `credentials.ini` (deprecated; see [Instance API credentials](#instance-api-credentials-credentialsini-deprecated)).
 
@@ -925,6 +965,8 @@ When you pass more than one `--instance`, the CLI prints each instance's slug ab
 Set (or update) one or more plugin variables. Pass one or more `KEY=value` pairs as positional arguments.
 
 For a plugin Canvas Platform manages, the values are stored in Canvas Platform and a configure deployment brings them to the running plugin on each `--instance`. Without `--instance`, the only instance the plugin is installed on that you can configure is targeted. Values are kept per instance, and a later `canvas deploy` carries them forward for the keys that revision declares; see [Waiting for the outcome](#canvas-deploy).
+
+With `--no-deploy`, the values are stored in Canvas Platform and no configure deployment starts, so they reach the running plugin on its next deploy. Use it to change variables for several plugins and bring the changes out in one deployment, as in [Deploying several plugins at one ref](#deploying-several-plugins-at-one-ref). `--no-deploy` works only for a plugin Canvas Platform manages.
 
 For a plugin Canvas Platform does not manage, once you're signed out (see [Which plugins go through Canvas Platform](#which-plugins-go-through-canvas-platform)), the values are written to the instance directly with `credentials.ini` (deprecated; see [Instance API credentials](#instance-api-credentials-credentialsini-deprecated)).
 
@@ -965,9 +1007,10 @@ $ canvas config set acme__my_plugin $'REDIRECT_ALLOWLIST_INTERNAL=/panel\n/patie
 - `--secret KEY=VALUE`: Set a sensitive value for a key no revision of the manifest declares, repeatable
 - `--variable KEY=VALUE`: Set a non-sensitive value for a key no revision of the manifest declares, repeatable
 - `--host TEXT`: Canvas instance to connect to, for a plugin Canvas Platform does not manage
+- `--no-deploy`: Store the values in Canvas Platform without starting a configure deployment. They apply on the plugin's next deploy. Only for a plugin Canvas Platform manages
 - `--help`: Show this message and exit.
 
-> Whether each value is treated as sensitive is determined by the plugin's `CANVAS_MANIFEST.json` (`variables: [{name, sensitive}]`) — `canvas config set` does not change the sensitive flag of a declared variable.
+> Each value takes the sensitivity the plugin's `CANVAS_MANIFEST.json` declares for it (`variables: [{name, sensitive}]`), and a name in the legacy `secrets` list is sensitive. A value already stored as sensitive stays sensitive. To make one readable, see [Migrating from the legacy `secrets` array](/sdk/secrets/#migrating-from-the-legacy-secrets-array).
 
 ### `canvas config unset`
 

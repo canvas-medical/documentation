@@ -368,6 +368,15 @@ Check out the [Coverage Effect](/sdk/effect-coverage/) documentation.
 | REMOVE_COVERAGE_PHOTO | Remove the front or back card image from a coverage. |
 | REORDER_COVERAGE | Change the rank and stack of a patient's coverages. |
 
+### Care Team
+
+Check out the [Care Team](/sdk/effect-care-team/) documentation.
+
+| Effect | Description |
+|---|---|
+| CARE_TEAM__ADD_MEMBER | Add a staff member to a patient's care team under a role, optionally as the lead. |
+| CARE_TEAM__DEACTIVATE_MEMBER | Deactivate a staff member's membership on a patient's care team. |
+
 
 ### Patient Groups
 
@@ -401,6 +410,17 @@ Check out the [Message Effects](/sdk/effect-messages/) documentation.
 | CREATE_AND_SEND_MESSAGE | Create and send a message in one step. |
 | EDIT_MESSAGE | Edit a message. |
 | [ASSIGN_MESSAGE_TEAM](/sdk/effect-messages/#assigning-a-message-to-a-team) | Assign a message to a team, change its team, or unassign it. |
+
+
+### Patient Messages
+
+Check out the [Send Patient Messages](/sdk/effect-patient-messages/) documentation.
+
+| Effect | Description |
+|---|---|
+| [SEND_PATIENT_TEXT](/sdk/effect-patient-messages/#sendpatienttext) | Text a patient through Canvas. |
+| [SEND_PATIENT_EMAIL](/sdk/effect-patient-messages/#sendpatientemail) | Email a patient through Canvas. |
+| [SEND_PATIENT_NOTIFICATION](/sdk/effect-patient-messages/#sendpatientnotification) | Text, email, or both, on each channel the patient can receive. |
 
 
 ### Observations
@@ -553,7 +573,9 @@ Check out the [Record Usage](/sdk/effect-record-usage/) effect class documentati
 
 | Effect | Description |
 |---|---|
+| REVENUE__CARD_PAYMENT__REFUND | Refund a card payment, or its part on one claim, to the card it was charged on. Check out [Refund Card Payment](/sdk/effect-refund-card-payment/). |
 | REVENUE__STORED_CARD__CHARGE | Charge a patient's stored payment card on file. Check out [Charge Stored Card](/sdk/effect-charge-stored-card/). |
+| REVENUE__RECEIPT__SHARE_TO_PORTAL | Send a payment receipt to the patient's portal Messaging thread. Check out [Share Receipt to Portal](/sdk/effect-share-receipt-to-portal/). |
 | REVENUE__PAYMENT_PROCESSOR__METADATA | Advertises a custom payment processor to Canvas. Use the [PaymentProcessorMetadata](/sdk/payment-processor-effect/#paymentprocessormetadata) class in the effects module. |
 | REVENUE__PAYMENT_PROCESSOR__FORM | Returns the HTML form used to collect and tokenize card details. Use the [PaymentProcessorForm](/sdk/payment-processor-effect/#paymentprocessorform) class in the effects module. |
 | REVENUE__PAYMENT_PROCESSOR__CREDIT_CARD_TRANSACTION | Returns the result of charging a card. Use the [CardTransaction](/sdk/payment-processor-effect/#cardtransaction) class in the effects module. |

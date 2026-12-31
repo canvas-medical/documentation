@@ -47,7 +47,7 @@ initializes the namespace, and stores both on that plugin so you can retrieve th
 A plugin deployed with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy) that joins a namespace another plugin
 owns declares only its `custom_data` block. Canvas Platform supplies the access key once the organization that
 runs the instance consents, and refuses a manifest that declares `namespace_read_access_key` or
-`namespace_read_write_access_key` in `variables`. See
+`namespace_read_write_access_key` in `variables` or `secrets`. See
 [Custom data on Canvas Platform](/sdk/custom-data-sharing-data/#custom-data-on-canvas-platform).
 
 A plugin installed with the deprecated `canvas install` that joins a namespace another plugin owns declares the

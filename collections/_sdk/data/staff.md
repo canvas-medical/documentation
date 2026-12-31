@@ -190,7 +190,7 @@ staff_to_update = Staff.objects.filter(identity_verifications__name_mismatch=Tru
 
 ## Reading the auth groups a role assigns
 
-A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a new staff member to when they are created with that role. Those auth groups set the staff member's initial permissions. Changing a role's groups later doesn't change the groups of staff who already hold the role.
+A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a staff member to when they're given that role. When the role is taken away, Canvas removes those auth groups unless another of the staff member's roles also assigns them. Auth groups given to a staff member directly, outside any role, stay when their roles change, unless the change also removes that group. Changes to a role's groups apply to the staff who already hold it. Canvas gives an auth group added to the role to every holder. It takes an auth group removed from the role from each holder whose other roles don't assign it.
 
 Each of a staff member's [StaffRole](#staffrole) records links to the `Role` it holds through `role`. To list the auth groups behind each of a staff member's roles:
 
@@ -214,13 +214,59 @@ group = AuthGroup.objects.get(name="Nurses")
 roles = {role_group.role.name for role_group in group.role_groups.select_related("role")}
 ```
 
+## Checking a staff member's permissions
+
+A Canvas permission is named `app_label.codename`, for example `api.view_note`. To check whether a staff member holds one, call `has_permission` with the full name. It returns `True` or `False`:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+if staff.has_permission("api.view_note"):
+    ...
+```
+
+How `has_permission` decides:
+
+- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission.
+- A staff member with no login, or whose login or staff record is deactivated, holds no permissions.
+- A name Canvas doesn't have, such as a misspelled one, returns `False` without an error.
+- Each call runs one query against the current grants, so a change to the staff member's groups applies to the next call.
+
+Each permission a staff member holds is a [StaffPermission](#staffpermission) record. To list a staff member's permissions, or to find the staff who hold a permission:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+permissions = set(staff.permissions.values_list("permission", flat=True))
+
+note_viewers = Staff.objects.filter(permissions__permission="api.view_note")
+```
+
+In plugin tests, grant a permission with `StaffPermissionFactory`:
+
+```python
+from canvas_sdk.test_utils.factories import StaffFactory, StaffPermissionFactory
+
+
+def test_staff_can_view_notes() -> None:
+    staff = StaffFactory.create()
+    StaffPermissionFactory.create(staff=staff, permission="api.view_note")
+
+    assert staff.has_permission("api.view_note")
+```
+
+`StaffPermissionFactory` doesn't check that the staff member is active, as Canvas does, so a test with a deactivated staff member still finds the permission.
+
 ## Attributes
 
 ### Staff
 
 | Field Name                   | Type                                                                                            | Description                                                                                                                                         |
 |------------------------------|-------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| id                           | UUID                                                                                            |                                                                                                                                                     |
+| id                           | UUID                                                                                            | A 32-character dashless UUID. It's the same value as the `id` of the staff member's FHIR [Practitioner](/api/practitioner/) resource.               |
 | dbid                         | Integer                                                                                         |                                                                                                                                                     |
 | created                      | DateTime                                                                                        |                                                                                                                                                     |
 | modified                     | DateTime                                                                                        |                                                                                                                                                     |
@@ -275,6 +321,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 | addresses                    | [StaffAddress](#staffaddress)[]                                                                 |                                                                                                                                                     |
 | photos                       | [StaffPhoto](#staffphoto)[]                                                                     |                                                                                                                                                     |
 | roles                        | [StaffRole](#staffrole)[]                                                                       |                                                                                                                                                     |
+| permissions                  | [StaffPermission](#staffpermission)[]                                                           | The permissions the staff member holds                                                                                                              |
 | licenses                     | [StaffLicense](#stafflicense)[]                                                                 |                                                                                                                                                     |
 | lab_account_numbers          | [StaffLabAccountNumber](/sdk/data-lab-partner-and-test/#stafflabaccountnumber)[]                | The staff lab account numbers linked to this staff member. Doesn't include those set to apply to all staff at a location                         |
 | letters                      | [Letter](/sdk/data-letter/#letter)[]                                                            |                                                                                                                                                     |
@@ -415,7 +462,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 
 ### RoleGroup
 
-The auth groups a [Role](#role) assigns to staff created with it.
+The auth groups a [Role](#role) assigns to every staff member who holds it.
 
 | Field Name | Type                                |
 | ---------- | ----------------------------------- |
@@ -443,6 +490,16 @@ The join between a [RoleGroup](#rolegroup) and an [AuthGroup](#authgroup). Reach
 | dbid       | Integer                 |
 | role_group | [RoleGroup](#rolegroup) |
 | group      | [AuthGroup](#authgroup) |
+
+### StaffPermission
+
+A permission a staff member holds, one record per staff member and permission, however many auth groups grant it.
+
+| Field Name | Type            | Description                                                                                  |
+| ---------- | --------------- | -------------------------------------------------------------------------------------------- |
+| dbid       | Integer         | A key only. Look records up by `staff` and `permission`, because a lookup by `dbid` is slow. |
+| staff      | [Staff](#staff) |                                                                                              |
+| permission | String          | The permission as `app_label.codename`, for example `api.view_note`                          |
 
 ### StaffExternalIdentifier
 

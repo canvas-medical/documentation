@@ -5,9 +5,11 @@ excerpt: "Navigate the Canvas frontend to an allowlisted URL, page, or applicati
 hidden: false
 ---
 
-The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend performs a full-page navigation. In the patient portal, portal pages change in place instead (see [Redirects in the patient portal](#redirects-in-the-patient-portal)). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
+The `RedirectEffect` tells the Canvas frontend to navigate the browser to a destination. The plugin returns the effect from a handler and the frontend navigates: routes the EHR's own router handles change in place, and everything else loads as a new page (see [How a same-tab redirect navigates](#how-a-same-tab-redirect-navigates)). In the patient portal, portal pages change in place instead (see [Redirects in the patient portal](#redirects-in-the-patient-portal)). The headline use case is sending a user onward after a note is signed — for example, navigating back to a work queue to pick up the next patient.
 
 A redirect is delivered only to the **acting user** who triggered the handler — and only to that user's browser. Because of that, it takes effect only when the handler runs in the context of a real user with an active browser session. Return it from user-initiated handlers — a note state-change (sign/lock) handler, an action-button handler, an application handler, or an authenticated [SimpleAPI](/sdk/handlers-simple-api/) call. If a handler has no user actor — for example a `CronTask`, other background processing, or any event whose actor defaults to canvas-bot — there is no browser to navigate and the redirect is silently ignored. See [Event Actor](/sdk/events/#event-actor) for which events carry an actor.
+
+The redirect is broadcast to the acting user, not to a single tab. Every Canvas EHR tab or window that user has open receives it and navigates, in any browser or on any device they are signed in on, not only the tab where the button was clicked or the note was signed.
 
 Provide **exactly one** destination:
 
@@ -18,7 +20,7 @@ By default the navigation replaces the current tab. Set `target` to `RedirectEff
 
 > **Internal navigation must be a root-relative path that starts with `/`** — e.g. `url="/schedule"` (or `/panel`, `/patient/{id}?noteId=...`). A leading-slash path is the *only* form treated as internal navigation. A bare page name like `schedule` will **not** work: anything that doesn't start with `/` is treated as an external URL and is rejected unless it's a full `https://...` URL (protocol-relative `//...` and backslash `/\...` values are always rejected). The matching `REDIRECT_ALLOWLIST_INTERNAL` entries must likewise be leading-slash paths (e.g. `/schedule`).
 
-For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). For patients, internal paths are limited to the [portal routes](#redirects-in-the-patient-portal).
+For staff, an internal `url` can be any Canvas path, including its query string. The paths staff use most, such as the patient chart, schedule, patient list, and revenue pages, are listed in [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees). To open a patient's Profile tab instead of the chart, use `/patient/{id}/edit` with the same patient id. It sits under the `/patient` root, so an allowlist entry of `/patient` covers it. For patients, internal paths are limited to the [portal routes](#redirects-in-the-patient-portal).
 
 Build a `RedirectEffect` and return its `apply()` from your handler.
 
@@ -46,8 +48,16 @@ A `StrEnum` of the supported navigation targets. You can also pass the string va
 
 | Member                               | Value         | Behavior                                                            |
 |--------------------------------------|---------------|---------------------------------------------------------------------|
-| `RedirectEffect.TargetType.SAME_TAB` | `"same_tab"`  | Replaces the current EHR view (full-page navigation). The default.  |
+| `RedirectEffect.TargetType.SAME_TAB` | `"same_tab"`  | Replaces the current EHR view. In-app routes change in place; other destinations load as a new page (see below). The default. |
 | `RedirectEffect.TargetType.NEW_TAB`  | `"new_tab"`   | Opens the destination in a new browser tab.                         |
+
+### How a same-tab redirect navigates
+
+A same-tab redirect to a path the EHR's client-side router owns changes the view in place, without reloading the page. Those are the paths in the [Pages a pane sees](/sdk/handlers-embedded-applications/#pages-a-pane-sees) table, anything under them, and `/`. Docked panes stay open.
+
+Any other destination is a full page load. This covers other Canvas paths, such as `/admin`, `/app/...`, and `/plugin-io/...`, and every external `https://...` URL.
+
+Because in-app routes don't reload the page, a redirect is not a way to make the chart refetch its data. A same-tab redirect to the patient's own chart (`/patient/{id}`) does not show changes the handler just made. A full `https://...` URL to the same page does reload it, but in every tab the user has open (see above). The SDK has no effect that refreshes chart or profile data in place. The only reload effects refresh [action buttons](/sdk/effect-reload-action-buttons/).
 
 ## Security & Allowlist
 
@@ -59,7 +69,7 @@ The allowlist is configured **per instance by an administrator** via three plugi
 
 | Secret key                       | Value (one entry per line)          | Permits                                                                                          |
 |----------------------------------|-------------------------------------|--------------------------------------------------------------------------------------------------|
-| `REDIRECT_ALLOWLIST_INTERNAL`    | `/patients`<br>`/panel`<br>`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`). |
+| `REDIRECT_ALLOWLIST_INTERNAL`    | `/patients`<br>`/panel`<br>`/patient` | those path roots and anything the plugin composes under them, matched at a path boundary (`/patient/{id}?noteId=...`, `/patient/{id}/edit`). |
 | `REDIRECT_ALLOWLIST_EXTERNAL`    | `https://app.example.com`           | those origins/prefixes (**include the scheme**), matched **case-insensitively** at an origin/path boundary — so it does **not** match `https://app.example.com.evil.com`, and a differing port (e.g. `https://app.example.com:8443/...`) is not a match. |
 | `REDIRECT_ALLOWLIST_APPLICATION` | `my_plugin.applications.app:MyApp`  | redirecting to those applications by id (matched exactly; the app must exist and be enabled).     |
 
@@ -142,6 +152,14 @@ class RedirectAfterSign(BaseHandler):
 
         # Send the provider back to their work queue to grab the next patient.
         return [RedirectEffect(url="/panel").apply()]
+```
+
+### Open a patient's Profile tab
+
+Requires `/patient` in the plugin's `REDIRECT_ALLOWLIST_INTERNAL` secret. `patient_id` is the patient's id, the same one the chart path uses.
+
+```python?partial=True
+return [RedirectEffect(url=f"/patient/{patient_id}/edit").apply()]
 ```
 
 ### Open an external URL in a new tab from an action button

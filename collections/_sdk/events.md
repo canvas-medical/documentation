@@ -69,7 +69,9 @@ The actor is available in the following contexts:
 - **SSO events** — `SSO__PROCESS_ADDITIONAL_REQUEST_DATA`, `SSO__GET_POST_LOGIN_REDIRECT`
 - **Payment processor events** — all `REVENUE__PAYMENT_PROCESSOR__*` events
 - **Stored card charge events** — `REVENUE__STORED_CARD__CHARGE_RESPONSE`, carrying the actor of the effect that requested the charge
+- **Card refund events** — `REVENUE__CARD_PAYMENT__REFUND_RESPONSE`, carrying the actor of the effect that requested the refund, and `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED`, carrying the user who started the refund
 - **Patient portal events** — all `PATIENT_PORTAL__*` events
+- **Receipt events**: `PATIENT_RECEIPT_CREATED`, carrying the user who took or made the payment
 
 ```python
 from canvas_sdk.effects import Effect
@@ -183,6 +185,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_created"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_CREATED</th></tr>
@@ -202,6 +205,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_updated"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_UPDATED</th></tr>
@@ -221,6 +225,7 @@ These events fire as a result of records being created, updated, or deleted.
   </tbody>
 </table>
 
+<a id="care_team_membership_deleted"></a>
 <table>
   <thead>
     <tr><th colspan="2">CARE_TEAM_MEMBERSHIP_DELETED</th></tr>
@@ -1020,6 +1025,8 @@ To keep an external system in sync with appointment changes made in the Canvas U
   </tbody>
 </table>
 
+<a id="appointment__form__updated"></a>
+
 <table>
   <thead>
     <tr><th colspan="2">APPOINTMENT__FORM__UPDATED</th></tr>
@@ -1034,11 +1041,22 @@ To keep an external system in sync with appointment changes made in the Canvas U
       <td><pre>"id": appointment_id
 "type": <a href='/sdk/data-appointment/#appointment'>Appointment</a></pre></td>
        <td><pre>"patient_id": int
-"selected_values": dict
+"selected_values": {
+  "provider": list[str],
+  "location": str,
+  "visit_type": str,
+  "reason_for_visit": str,
+  "duration": str,
+  "additional_fields": [
+    {"key": str, "values": str}
+  ]
+}
 "category": <a href='/sdk/data-note/#notetypecategories'>NoteTypeCategories</a></pre></td>
     </tr>
   </tbody>
 </table>
+
+`additional_fields` holds one entry for each field that a plugin adds with the [`APPOINTMENT__FORM__GET_ADDITIONAL_FIELDS`](#appointments) event. `key` is the field's `FormField` key, and `values` is what the user entered or selected, or `""` when the field is empty. To block the booking based on those values, return an [`EventValidationError`](/sdk/effect-event-validation-error/) effect, as the [additional fields guide shows](/guides/appointments-additional_fields/#5-validate-field-values-before-booking).
 
 #### Command Metadata
 
@@ -1489,6 +1507,54 @@ The event fires once per claim after the transaction commits, so the context hol
         "allocated_cents": str
     }
 ]</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="patient_receipt_created"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">PATIENT_RECEIPT_CREATED</th></tr>
+    <tr><td colspan="2">Occurs once Canvas has created the PDF of a new payment receipt. A receipt for $0, or for a refund, by card or recorded as a negative payment, doesn't send it. Handle it to send the receipt to the patient portal with the <a href="/sdk/effect-share-receipt-to-portal/">Share Receipt to Portal</a> effect.
+<br/><br/>
+<code>patient_id</code> is <code>null</code> when the receipt isn't for a single patient, such as a claim payment that covers more than one patient's claims.
+<br/><br/>
+<code>source</code> names the workflow that took the payment:
+<ul>
+<li><code>profile_collection</code>: a staff member collected the payment from the patient's profile</li>
+<li><code>claims_queue</code>: a staff member posted the patient payment from the claims queue</li>
+<li><code>portal</code>: the payment was made in the patient portal</li>
+<li><code>data_integration</code>: the payment came in through a data integration</li>
+<li><code>plugin_card_charge</code>: a plugin's <a href="/sdk/effect-charge-stored-card/">Charge Stored Card</a> effect</li>
+<li><code>plugin_claim_payment</code>: a plugin's <a href="/sdk/effect-claims/#post-payment"><code>ClaimEffect.post_payment</code></a></li>
+</ul>
+<code>originator</code> names who triggered it, by <code>type</code> and <code>id</code>:
+<ul>
+<li><code>staff</code>: the <a href="/sdk/data-staff/#staff">Staff</a> id</li>
+<li><code>patient</code>: the <a href="/sdk/data-patient/#patient">Patient</a> id, for a patient paying on their own chart in the portal</li>
+<li><code>representative</code>: the <code>dbid</code> of the <a href="/sdk/data-canvasuser/#user">CanvasUser</a> login, for anyone paying in the portal on a chart that isn't their own. This holds even when they have a chart of their own.</li>
+<li><code>plugin</code>: the plugin's name</li>
+<li><code>integration</code>: <code>null</code></li>
+</ul>
+The event's <a href="#event-actor">actor</a> is the user who took or made the payment, also when a plugin collected the payment for them.
+<br/><br/>
+Canvas drops everything a plugin returns for this event when that includes a <a href="/sdk/effect-charge-stored-card/">Charge Stored Card</a> effect or a <a href="/sdk/effect-claims/#post-payment"><code>ClaimEffect.post_payment</code></a>, since either creates a receipt and would send the event again.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": <a href='/sdk/data-receipt/#receipt'>receipt_id</a>
+"type": <a href='/sdk/data-receipt/#receipt'>Receipt</a></pre></td>
+      <td><pre>"receipt_id": <a href='/sdk/data-receipt/#receipt'>receipt_id</a>
+"patient_id": <a href='/sdk/data-patient/#patient'>pt_id</a> | null
+"payment_collection_id": <a href='/sdk/data-posting/#paymentcollection'>pc_id</a>
+"source": str
+"originator":
+  "type": str
+  "id": str | int | null</pre></td>
     </tr>
   </tbody>
 </table>
@@ -2802,6 +2868,8 @@ The following events fire when a prescription's status changes during the e-pres
 These events don't form one sequence that every prescription passes through. Which ones fire depends on how the prescription is sent:
 
 - Non-controlled prescriptions move from open to pending to ultimately accepted, or to error, firing `PRESCRIPTION_OPENED`, `PRESCRIPTION_PENDING`, and then `PRESCRIPTION_ACCEPTED` or `PRESCRIPTION_ERRORED`.
+  - An error that arrives before the pharmacy accepts the prescription moves it to error. If the pharmacy accepts it later, it moves to ultimately accepted, Canvas clears its [`error_message`](/sdk/data-prescription/#prescription), and `PRESCRIPTION_ACCEPTED` fires.
+  - An error that arrives after the pharmacy accepts the prescription doesn't change its status, so `PRESCRIPTION_ERRORED` doesn't fire. These errors come from Surescripts' delivery bookkeeping, such as a pharmacy refusing a second copy of a prescription it already has.
 - `PRESCRIPTION_RECEIVED`, `PRESCRIPTION_SIGNED`, `PRESCRIPTION_INQUEUE`, `PRESCRIPTION_TRANSMITTED`, and `PRESCRIPTION_DELIVERED` fire only for controlled-substance prescriptions, which Canvas sends through DrFirst for electronic prescribing of controlled substances (EPCS). Each time Canvas updates one of these prescriptions from DrFirst, it records only the most recent status DrFirst reports, so a prescription can skip some of these events. Don't rely on them arriving in a fixed order.
 
 <table>
@@ -4150,7 +4218,7 @@ These events follow a patient portal invite or password reset link through its l
 <table>
   <thead>
     <tr><th colspan="2">STAFF_UPDATED</th></tr>
-    <tr><td colspan="2">Occurs when a staff is updated.</td></tr>
+    <tr><td colspan="2">Occurs when a field on a staff member's <a href='/sdk/data-staff/#staff'>Staff</a> record changes, and when one of their <a href='/sdk/data-staff/#stafflicense'>licenses</a> is added, changed, or removed. A save that changes no field on the record doesn't emit it. Adding or removing a role doesn't emit it, and neither does changing an address or contact point. To read a staff member's current roles, query <a href='/sdk/data-staff/#staffrole'><code>Staff.roles</code></a>.</td></tr>
   </thead>
   <tbody>
     <tr>
@@ -16072,6 +16140,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16102,6 +16171,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16132,6 +16202,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16183,6 +16254,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16213,6 +16285,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16243,6 +16316,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16273,6 +16347,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16303,6 +16378,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16333,6 +16409,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16363,6 +16440,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16393,6 +16471,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16423,6 +16502,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16453,6 +16533,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -16483,6 +16564,7 @@ Refer to the [base context documentation](#context-overview) for additional deta
     "date": str
     "input": str
   "show_on_condition_list": bool
+  "category_domain": str
   "comments": str
 "note":
   "uuid": note_id
@@ -19614,6 +19696,15 @@ shape only; dynamic per-field entries appear alongside.
     </tr>
   </tbody>
 </table>
+
+The `PRESCRIBE__INDICATIONS__*` events fire each time a user changes the search term in the **Indications** field, with that term in `search_term`. Canvas runs the search on the server for every term, so a `POST_SEARCH` handler sees the results for the current term. The results list:
+
+- First, the patient's active [conditions](/sdk/data-condition/#condition) that match the term. Each has the condition's `dbid` as its `value` and, when the condition has one, its ICD-10 code in `annotations`.
+- Then, when the term isn't empty, ICD-10 conditions, each with its ICD-10 code as its `value`. An ICD-10 result whose code an active condition already has is returned as that condition instead.
+
+A user can pick up to two indications. When the prescription is committed, each ICD-10 pick names the patient's charted condition with that code, an active one first, and makes a resolved condition active again. If the patient has no charted condition with that code, the commit records a new active encounter diagnosis, kept off the problem list.
+
+The **Indications** field of [Refill](/sdk/commands/#refill) works the same way and fires the [`REFILL__INDICATIONS__*`](#refill-prescription-command) events. [Adjust Prescription](/sdk/commands/#adjustprescription) has no **Indications** field, because its form shows **Change medication to** in that place. Its new indications come only from a plugin's [`icd10_codes`](/sdk/commands/#prescribe), and committing it records them the same way.
 
 <table>
   <thead>
@@ -30178,6 +30269,108 @@ Apart from `success` and `error`, every value arrives as a string or `null`, inc
 "payment_card_id": str   # echoed, a <a href='/sdk/data-payment-card/'>PaymentCard</a> id under Stripe
 "claim_id": str          # echoed, a <a href='/sdk/data-claim/'>Claim</a> id, null when none
 "amount": str            # echoed, the dollar amount submitted</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+### Card Refund Events
+
+These events report card refunds. `REVENUE__CARD_PAYMENT__REFUND_RESPONSE` answers a <a href="{% link _sdk/effects/card_refund.md %}">Refund Card Payment</a> effect, and only the refund's outcome; correlate it with your effect using `idempotency_key`. `REVENUE__CARD_REFUND__CREATED` and `REVENUE__CARD_REFUND__UPDATED` report every card refund, whether staff made it in Canvas or a plugin made it, so a plugin can follow refunds it didn't make. Nothing a handler returns changes the refund.
+
+Amounts and ids arrive as strings. The context is already parsed into a dictionary on `self.event.context`.
+
+<a id="revenue__card_payment__refund_response"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_PAYMENT__REFUND_RESPONSE</th></tr>
+    <tr><td colspan="2">Occurs when a <a href="{% link _sdk/effects/card_refund.md %}">RefundCardPayment</a> effect has been processed, whether or not the refund was made. Carries no card details.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": credit_card_charge_id
+"type": <a href='/sdk/data-posting/#creditcardcharge'>CreditCardCharge</a></pre></td>
+      <td><pre>"idempotency_key": str        # echoed, use this to correlate
+"refund_id": str              # the <a href='/sdk/data-posting/#cardrefund'>CardRefund</a> id, null when refused
+"credit_card_charge_id": str  # echoed
+"claim_id": str               # echoed, null for a whole-payment refund
+"amount": str                 # the amount refunded, or echoed when refused
+"status": str                 # null when refused, otherwise one of:
+                              #   submitting
+                              #   pending
+                              #   succeeded
+                              #   failed
+                              #   canceled
+"error":                      # null unless refused or declined
+    "code": str               # see <a href="{% link _sdk/effects/card_refund.md %}#error-codes">Error codes</a>
+    "message": str</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+<a id="revenue__card_refund__created"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_REFUND__CREATED</th></tr>
+    <tr><td colspan="2">Occurs when a card refund is made, from Canvas or a plugin, once the payment provider has given its first answer, or none.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refund_id
+"type": <a href='/sdk/data-posting/#cardrefund'>CardRefund</a></pre></td>
+      <td><pre>"refund_id": str
+"patient_id": str             # the <a href='/sdk/data-patient/#patient'>Patient</a> who paid
+"credit_card_charge_id": str
+"amount": str
+"reason": str                 # requested_by_patient, duplicate or fraudulent
+"status": str                 # one of:
+                              #   submitting
+                              #   pending
+                              #   succeeded
+                              #   failed
+                              #   canceled
+"succeeded_at": str           # ISO 8601, null until it succeeds
+"failure_reason": str         # why it failed or was canceled,
+                              # null otherwise
+"claim_refunds": [            # what it took from each claim
+    "claim_id": str
+    "amount": str
+]
+"plugin_name": str            # the plugin that made it, null when made in Canvas
+"originator":                 # null when Canvas made it for a plugin
+    "id": str                 # the <a href='/sdk/data-staff/#staff'>Staff</a> who started it</pre></td>
+    </tr>
+  </tbody>
+</table>
+
+`claim_refunds` lists each claim once the refund is posted, which is when the provider accepts it. Before that, a claim refund lists its claim with the amount asked for, and a whole-payment refund lists none.
+
+`failure_reason` is a message for staff when the refund never went through, or the provider's code, such as `lost_or_stolen_card`, when the card's bank returned a refund that had succeeded.
+
+<a id="revenue__card_refund__updated"></a>
+<table>
+  <thead>
+    <tr><th colspan="2">REVENUE__CARD_REFUND__UPDATED</th></tr>
+    <tr><td colspan="2">Occurs when a card refund's status changes after it was made. The provider finished, declined, or canceled it, or reversed it when the card's bank returned it. Canvas finds the change in its status checks, or when someone selects Check status in the claim's activity log.</td></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Target object</td>
+      <td>Context object</td>
+    </tr>
+    <tr>
+      <td><pre>"id": refund_id
+"type": <a href='/sdk/data-posting/#cardrefund'>CardRefund</a></pre></td>
+      <td><pre># Every field of REVENUE__CARD_REFUND__CREATED, as the refund
+# now stands, and:
+"previous_status": str        # the status before this change</pre></td>
     </tr>
   </tbody>
 </table>

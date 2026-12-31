@@ -13,7 +13,7 @@ Plugins can react to clinical and administrative events on notes and automate st
 
 ## Carrying commands forward to a new note
 
-When a command is created or deleted, the event context already carries the data you need — you usually do not have to query the database. For example, to restore a Diagnose command after it is deleted (and re-apply the same code the user had selected), listen for `DIAGNOSE_COMMAND__POST_DELETE` and read the code straight from the context.
+When a command is created or deleted, the event context already carries the data you need — you usually do not have to query the database. For example, to restore a deleted Diagnose command with the code the user had selected, listen for `DIAGNOSE_COMMAND__POST_DELETE` and read the code from the context. Restore it as an [Assess](/sdk/commands/#assess) with that `icd10_code`, because [`DiagnoseCommand` is deprecated](/sdk/commands/#diagnose). An Assess records the condition the same way and reuses a condition already on the patient's chart.
 
 On a Diagnose delete, `self.context['fields']` looks like this:
 
@@ -38,10 +38,10 @@ On a Diagnose delete, `self.context['fields']` looks like this:
 }
 ```
 
-The selected ICD-10 code is at `self.context['fields']['diagnose']['value']`. That makes the handler simple:
+The selected ICD-10 code is at `self.context['fields']['diagnose']['value']`. The handler originates an Assess with it:
 
 ```python
-from canvas_sdk.commands.commands.diagnose import DiagnoseCommand
+from canvas_sdk.commands import AssessCommand
 from canvas_sdk.effects import Effect
 from canvas_sdk.events import EventType
 from canvas_sdk.protocols import BaseProtocol
@@ -49,7 +49,7 @@ from logger import log
 
 
 class HandleDiagnoseCommandDelete(BaseProtocol):
-    """Adds a Diagnose command back if it is deleted."""
+    """Adds a deleted Diagnose back as an Assess with the same code."""
 
     RESPONDS_TO = [
         EventType.Name(EventType.DIAGNOSE_COMMAND__POST_DELETE),
@@ -59,19 +59,19 @@ class HandleDiagnoseCommandDelete(BaseProtocol):
         note_id = self.context.get("note", {}).get("uuid")
         patient_id = self.context.get("patient", {}).get("id")
 
-        diagnose_command = DiagnoseCommand(note_uuid=note_id)
+        assess_command = AssessCommand(note_uuid=note_id)
 
         try:
             icd10_code = self.context.get("fields", {}).get("diagnose", {}).get("value")
             if icd10_code:
-                log.info(f"restoring diagnose command with code: {icd10_code}")
-                diagnose_command.icd10_code = icd10_code
+                log.info(f"restoring diagnosis as an assess with code: {icd10_code}")
+                assess_command.icd10_code = icd10_code
             else:
                 log.info(f"no code found for patient: {patient_id}, restoring command without code")
         except Exception as e:
             log.info(f"Failed to find icd10 code for patient: {patient_id}, error: {e}")
 
-        return [diagnose_command.originate()]
+        return [assess_command.originate()]
 ```
 
 The general pattern for a "carry forward" plugin is to read a `Command.data` attribute (or, as above, the context fields) and originate a duplicate command with the same data. You do not always want to carry every command forward verbatim — sometimes you want to advance it to the next stage instead (for example, carrying a prior Diagnose forward as an Assess of that condition rather than duplicating the diagnosis). For a fuller worked example, see the Medical Software Foundation [carry-forward extension](https://github.com/Medical-Software-Foundation/canvas/tree/action-button-examples-for-developer-support/extensions/carry-forward).

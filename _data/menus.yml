@@ -939,6 +939,9 @@ effects_module:
   - title: "C-CDA Export"
     url: /sdk/effect-create-ccda-export/
     description: Create a C-CDA (Consolidated Clinical Document Architecture) document for a patient.
+  - title: "Care Team"
+    url: /sdk/effect-care-team/
+    description: Add or deactivate members of a patient's care team.
   - title: "Charge Stored Card"
     url: /sdk/effect-charge-stored-card/
     description: Charge a patient's stored payment card on file.
@@ -1077,15 +1080,24 @@ effects_module:
   - title: "Refill Request"
     url: /sdk/effect-update-refill-request/
     description: Assign a pending refill request to a staff member, or ignore it.
+  - title: "Refund Card Payment"
+    url: /sdk/effect-refund-card-payment/
+    description: Refund a card payment, or its part on one claim, to the card it was charged on.
   - title: "Reload Action Buttons"
     url: /sdk/effect-reload-action-buttons/
     description: Re-evaluate a note's or patient's action buttons in real time.
   - title: "Send Contact Verification"
     url: /sdk/effect-send-contact-verification/
     description: Send an email or SMS verification to a patient contact point.
+  - title: "Send Patient Messages"
+    url: /sdk/effect-patient-messages/
+    description: Text or email a patient through Canvas's own text and email providers.
   - title: "ServiceProvider"
     url: /sdk/effect-service-provider/
     description: Create, update, and soft-deactivate providers in a customer-managed provider directory.
+  - title: "Share Receipt to Portal"
+    url: /sdk/effect-share-receipt-to-portal/
+    description: Send a payment receipt to the patient's portal Messaging thread.
   - title: "Staff External ID"
     url: /sdk/effect-staff-external-identifier/
     description: Create, update, or delete an external identifier for a staff member.

@@ -10,6 +10,8 @@ layout: betas
 
 The revamped note is a redesigned note body that organizes commands into clinical sections and lets providers arrange the Assessment & Plan the way they think about it, with each order, prescription and plan sitting under the condition it treats. Notes keep all of their existing commands and data; the beta changes how the note is laid out, organized and printed.
 
+For step-by-step instructions for your clinicians and staff, see the [Revamped Note (Beta)](https://help.canvasmedical.com/articles/3964302343) article in the Canvas Help Center.
+
 ## Expected Benefits
 
 **Clinical sections:** The note body is grouped into History, Exam, Assessment & Plan and Internal sections, ordered to match the note's SOAP or APSO format. Each section has its own prompt for adding commands, and a **Sections / All** toggle in the note header switches between the sectioned view and the whole note. In the **Sections** view, selecting a section's command prompt, or switching a note from **All** to **Sections**, makes that note the one that commands added from the chart go into.
@@ -21,7 +23,8 @@ The revamped note is a redesigned note body that organizes commands into clinica
 - A command is edged in the color of the section it was added to, and prints under that section.
 
 **Commands nested under their Assessment:** Plan and Procedure commands, along with Prescribe, Refill, Adjust Prescription, Change Medication, Lab Order, Imaging Order, Order DME, Refer, Educational Material and Structured Assessment, appear nested under the Assess Condition command they are linked to.
-- Drag a command onto an Assessment to link it, or drag it out to unlink it.
+- Drag a command that's still being edited onto an Assessment to link it, or drag it out to unlink it.
+- A command that's committed or in review can't be linked or unlinked. Dropped onto an Assessment, it moves to that spot without nesting. Nested under one, it stays there, though it can still be reordered among the other commands nested under it.
 - Linking a prescription or order adds the assessed condition to its Indications.
 - Entering an Assess Condition command in error moves a Structured Assessment linked to it back to the top level.
 - Changes show up live for everyone who has the note open.
@@ -30,9 +33,10 @@ The revamped note is a redesigned note body that organizes commands into clinica
 
 **Cleaner commands:** Each command is an outlined card edged in its section's color, with sentence-case labels and fields that show their underline when you hover over or select them.
 - A choice with up to five options shows every option as a chip, so one click picks it. Arrow keys move between the chips.
-- **Delete** for an uncommitted command is in the command's ⋮ menu.
+- To delete a command that hasn't been committed, select the **x** beside its ⋮ menu, whether the command is open or collapsed.
+- A required field that's still empty shows its label in red, as in the classic note. This includes fields a plugin adds to a command.
 
-**Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note.
+**Collapsible commands:** Commands that haven't been committed yet can be collapsed to keep a long note readable, and they stay collapsed when you come back to the note. A collapse is saved in the browser you used, not with your account, and it's dropped after 30 days without another change.
 - A collapsed command is a read-only summary of up to two lines that shows only the fields that have a value. A summary that runs longer ends in an ellipsis.
 - Interaction warnings and failed interaction checks stay in the summary; a clean "no interactions found" result is left out.
 - Select anywhere on a collapsed command to open it. The command's title also opens and collapses it from the keyboard with Enter or Space.
@@ -40,6 +44,19 @@ The revamped note is a redesigned note body that organizes commands into clinica
 - A committed Assess Condition command opens collapsed, with its nested commands hidden.
 - While any command nested under a collapsed Assess Condition command is still uncommitted, all of its nested commands stay in view. Once every one is committed or entered in error, they hide under the collapsed Assess again.
 - Dragging a collapsed Assess Condition command moves its nested commands with it.
+- Select **Expand all** in the note header, next to **Search note**, to open every command in the note at once. It also opens the commands nested under an Assess Condition command. Once every command is open, the button reads **Collapse all** and returns them to their summaries. The button is unavailable on a note with no commands.
+- The button shows how many commands it changes. The count ends in **+**, such as **12+**, while some commands in the note haven't loaded yet.
+- In the **Sections** view, commands that show as rows in a History table aren't counted. **Expand all** and **Collapse all** leave them as they are.
+- **Expand all** and **Collapse all** save each uncommitted command's state, as collapsing it yourself does. It stays that way when you come back to the note. Committed commands keep their state only while the note is open, and open collapsed again the next time it loads.
+- A command added after you select **Expand all** or **Collapse all** opens as a new command does. A command you commit, such as by recording it or entering it in error, collapses.
+
+**Collapsible History tables:** In the **Sections** view, the History section shows some commands as table rows. Its tables include **Manage Conditions**, **Past Surgical History** and **Allergies**. The section's command prompt sits below its cards and above its tables. A command you add from the prompt shows as a card right above it, unless it becomes a table row.
+- Select a table's title to collapse it to its header, and select it again to expand it. Each table collapses on its own. A collapsed table still shows its title, its entry count and **RECORD**, and **RECORD** still records every row in it.
+- An empty cell for a required field shows its placeholder in red until it has a value or you select it. Column headers and the row for the next entry stay gray.
+- Every table is expanded when the note opens. Collapsing a table isn't saved for the next time.
+- A search shows a collapsed table's matching rows, and the table is collapsed again when the search is cleared. If you collapse or expand the table during the search, it keeps that state after the search is cleared.
+- A collapsed table expands when a row is added to it, such as a command picked from the section's prompt. It also expands when **RECORD** can't record one of its rows, so the reason shows under the row.
+- When **RECORD** can't record a row, the message under the row names each field to fix, led by the field's label. For example, an Add Condition row for a condition already on the chart shows **Condition: This condition is already on the patient's chart. Use Assess to update it, including reactivating a resolved condition.** The row stays in the table, and the table's other rows are still recorded.
 
 **Search the note:** Type in the **Search note** box in the note header to narrow the note to the commands that match, with the matching text highlighted.
 - A command matches on its name or on the content the note shows for it, such as a field's text, a selected option's label or a questionnaire answer. Matching ignores case and starts at two characters.

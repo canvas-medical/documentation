@@ -9,7 +9,7 @@ permalink: "/"
     <div class="heroContainerLeft">
         <h1>Unprecedented Access to Customize Your EMR</h1>
         <h2>Explore our reference materials, guides, and examples to build and integrate with the Canvas platform.</h2>
-        <a href="https://www.canvasmedical.com/emrs/developer-sandbox" class="heroButton">Create a Sandbox Account</a>
+        <a href="https://www.canvasmedical.com/?signup=open&amp;utm_source=docs&amp;utm_medium=referral" class="heroButton">Create a Sandbox Account</a>
     </div>
     <div class="heroContainerRight">
         <img src="/assets/images/terminal.png" alt="Terminal showing pip install canvas command" class="terminalImage">
@@ -191,7 +191,7 @@ permalink: "/"
         <span>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M3.33325 14.1666L8.33325 9.16663L3.33325 4.16663M9.99992 15.8333H16.6666" stroke="#555" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span> Get started with a <a href="https://www.canvasmedical.com/emrs/developer-sandbox">sandbox account.</a>
+        </span> Get started with a <a href="https://www.canvasmedical.com/?signup=open&amp;utm_source=docs&amp;utm_medium=referral">sandbox account.</a>
       </li>
       <li>
         <span>
