@@ -118,6 +118,7 @@ At this time, Canvas has factory support for the following models:
 * PracticeLocation
 * ProtocolCurrent
 * Staff
+* StaffIdentityVerification
 * StaffPermission
 * User
 
