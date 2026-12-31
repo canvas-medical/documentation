@@ -155,6 +155,8 @@ url = staff.signature_url
 
 When a staff member verifies their identity with ID.me, Canvas records the verification as a [`StaffIdentityVerification`](#staffidentityverification). Use these records to find out whether a prescriber has verified their identity, and when.
 
+For how prescribers verify in Canvas, see [Verifying Your Identity with ID.me](https://help.canvasmedical.com/articles/2418476962-verifying-your-identity-with-id-me) in the Canvas Help Center. For how administrators prepare staff records and follow each prescriber's status, see [Verifying Prescriber Identity with ID.me](https://help.canvasmedical.com/articles/7242198818-verifying-prescriber-identity-with-id-me-administrators).
+
 A staff member can verify more than once, so a staff member with at least one verification is verified. The `identity_verifications` accessor lists the newest `verified_at` first, so `first()` returns the latest verification, or `None` if the staff member has never verified:
 
 ```python
