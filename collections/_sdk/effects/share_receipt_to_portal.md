@@ -17,7 +17,7 @@ Canvas sends a receipt to the portal once, and records the send as made by your 
 
 ## Imports
 
-```python?partial=true
+```python
 from canvas_sdk.effects.payment import ShareReceiptToPortal
 ```
 
@@ -45,7 +45,7 @@ Sends the receipt to the patient portal.
 
 This handler sends each receipt for a payment collected from a patient's profile, as soon as Canvas has created the receipt's PDF:
 
-```python?partial=true
+```python
 from canvas_sdk.effects import Effect
 from canvas_sdk.effects.payment import ShareReceiptToPortal
 from canvas_sdk.events import EventType
