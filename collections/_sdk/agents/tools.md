@@ -197,7 +197,12 @@ reads that return a fixed-shape object, custom workflows that span
 multiple Effects, integrations with non-Canvas APIs — drop down to
 the raw decorator and hand-build the executor:
 
-```python?partial=true
+```python
+from canvas_sdk.agents import ToolRegistry
+
+tools = ToolRegistry()
+
+
 @tools.tool(
     name="get_visit_pattern",
     description="Return a summary of the patient's visit frequency.",
@@ -381,8 +386,10 @@ a subset of the agent's granted tools, and its own turn limit, and
 return what they found. `run_subagent` runs one; `run_subagents` runs
 several at once and returns `{spec.name: final_text}`:
 
-```python?partial=true
-from canvas_sdk.agents import SubAgentSpec, run_subagents
+```python
+from canvas_sdk.agents import SubAgentSpec, ToolRegistry, run_subagents
+
+tools = ToolRegistry()
 
 SPECS = [
     SubAgentSpec(
@@ -458,7 +465,7 @@ cost against depth:
 Without `effort`, each call uses the model's default. The gateway
 refuses an effort for a model that doesn't support it.
 
-```python?partial=true
+```python
 from pydantic import Field
 
 from canvas_sdk.agents import Effort, SubAgentSpec, run_subagents
@@ -523,7 +530,12 @@ cannot be split, such as one patient's full set of outside records, can
 register a larger limit with `max_result_chars`, on `@tools.tool` or
 `filter_search_tool`, up to 200,000:
 
-```python?partial=true
+```python
+from canvas_sdk.agents import ToolRegistry
+
+tools = ToolRegistry()
+
+
 @tools.tool(
     name="get_outside_records",
     description="Every outside record on file for the patient, with its codes.",
@@ -552,7 +564,12 @@ person waiting on a run sees a label as each tool starts and finishes (see
 Give a tool its label with `progress_label`, on `@tools.tool` or
 `filter_search_tool`, naming what it does and never its arguments:
 
-```python?partial=true
+```python
+from canvas_sdk.agents import ToolRegistry
+
+tools = ToolRegistry()
+
+
 @tools.tool(
     name="get_outside_records",
     description="Every outside record on file for the patient, with its codes.",

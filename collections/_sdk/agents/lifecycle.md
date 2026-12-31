@@ -283,7 +283,12 @@ permissions.
 Declare what your own tool needs the same way, so it is hidden from
 requesters who could not use it:
 
-```python?partial=true
+```python
+from canvas_sdk.agents import ToolRegistry
+
+tools = ToolRegistry()
+
+
 @tools.tool(
     name="close_task",
     description="...",
@@ -336,8 +341,10 @@ it; a run a patient or Canvas Bot started has none.
 A tool that needs a capability declares it, and the platform hides it
 from runs without it:
 
-```python?partial=true
-from canvas_sdk.agents import Capability
+```python
+from canvas_sdk.agents import Capability, ToolRegistry
+
+tools = ToolRegistry()
 
 
 @tools.tool(
@@ -443,7 +450,7 @@ change, not just the tool: every granted tool that stages an effect type
 a listed tool stages proposes too, and the platform keeps that effect
 type only inside a proposal, dropping it if the agent returns it bare.
 
-```python?partial=true
+```python
 from http import HTTPStatus
 from uuid import UUID
 
@@ -949,7 +956,10 @@ platform will dispatch.
 
 ## `LLMGateway` shape
 
-```python?partial=true
+```python
+from canvas_sdk.agents import GatewayClient
+
+
 class LLMGateway:
     model: str  # the run's default model, "claude-sonnet-4-6"
 
