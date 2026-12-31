@@ -962,7 +962,7 @@ Search monographs by drug title or brand name.
 | Parameter | Type   | Description                                                            |
 |-----------|--------|------------------------------------------------------------------------|
 | `_text`   | string | Case-insensitive substring match on the monograph title or brand names. A term shorter than three characters returns an empty list. |
-| `limit`   | int    | Optional. Maximum number of results, an integer from 1 to 50. Defaults to 20. |
+| `limit`   | int    | Optional. Maximum number of results, an integer from 1 to 50. Defaults to 20. Any other value returns a 400 status. |
 
 Monographs whose title starts with the term come first. Monographs whose title contains the term elsewhere follow, then those that match only on a brand name. Each group is sorted alphabetically by title, and `limit` applies after this ordering.
 
