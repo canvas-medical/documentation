@@ -127,27 +127,21 @@ instance, plugin, agent, and run. Each call counts toward the run's
 > them from Anthropic.
 
 The gateway meters every call against your organization's inference
-account and enforces its budget and model allowlist. `gateway.model`
+account. `gateway.model`
 defaults to `claude-sonnet-4-6`; pass any model your organization has
 enabled. A failed call raises `GatewayError`, which `canvas_sdk.agents`
 exports, in place of the Anthropic SDK's error types. It carries the
 gateway's `status_code` (`None` when no answer came), an `error_type`
 such as `rate_limit_error`, `timeout`, or `connection_error`, and the
 error's `message`. Its `is_outage` is true when the same call may
-succeed later: no answer, a 429, or a server error. A refusal carries one of these:
-
-| Status | Cause |
-|---|---|
-| 401 `authentication_error` | The key is missing, revoked, or not enabled for inference |
-| 402 `billing_error` | The organization's budget or a key's monthly limit is reached |
-| 404 `not_found_error` | The model is not available to the organization |
-| 400 `invalid_request_error` | A feature the gateway does not serve (code execution, containers, skills, the Files API, the MCP connector, the priority service tier) or a malformed request |
+succeed later: no answer, a 429, or a server error. Any other failed
+call is a refusal, such as a request the gateway can't serve.
 
 Let these errors propagate out of `run()`. The platform retries a run
 when the gateway is unreachable, rate-limited (429), or returns a
 server error, up to twice (30 and then 60 seconds later) before
-recording it as failed, and records a refusal (any status above) as a
-failed run without retrying it. If your plugin's `INFERENCE_GATEWAY_URL`
+recording it as failed, and records a refusal as a failed run without
+retrying it. If your plugin's `INFERENCE_GATEWAY_URL`
 or `INFERENCE_GATEWAY_KEY` isn't set, the run fails before your agent is
 instantiated.
 

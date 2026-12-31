@@ -77,7 +77,6 @@ Coming soon:
 - **LLM call attribution**: the gateway's usage ledger records the
   instance, plugin, agent, and `run_id` behind each call, so the
   `run_id` also joins a run to its LLM calls.
-- **Per-LLM-call latency**: wall-clock and time-to-first-token.
 
 The skeleton is the safety net. Even if your plugin captured zero
 domain audit data, the platform's records answer: how many times did
@@ -203,11 +202,7 @@ data accumulates indefinitely, your storage bill follows, and
 de-identification and deletion requests become expensive to honor
 on data you didn't need to keep.
 
-> **Coming soon**: per-table retention policy declared in
-> `CANVAS_MANIFEST.json`. The platform will run a daily prune job that
-> drops rows older than the declared cutoff.
-
-Until then, plan your own retention. Two pragmatic approaches:
+Plan your own retention. Two pragmatic approaches:
 
 1. **Compact aggressively.** Store enough to answer "what happened
    on this run" for, say, 30 days; compact older runs into per-day
@@ -225,12 +220,8 @@ because nobody decided otherwise.
 
 ## Evals and replay
 
-> **Coming soon**: SDK helpers for running an agent against captured
-> inputs (the same `trigger_payload` plus the chart state at that
-> moment) to evaluate prompt changes against historical runs.
-
-The minimum you need today for replay is: the agent's
-`trigger_payload`, the patient's chart state at run time (which
+To evaluate prompt changes against historical runs, you need the
+agent's `trigger_payload`, the patient's chart state at run time (which
 Canvas already retains), and either the prompt + tool definitions
 the agent used or — better — a deterministic pin on the agent class
 + tool registry so you can rebuild them.
