@@ -309,8 +309,9 @@ included. An effect that breaks one fails the whole run with
 - **One patient per run.** A run about a patient may change only that
   patient. An effect on any other patient fails the run, even when the
   requester can see that patient. A run about a claim is held to the
-  claim's patient the same way. A run with no patient, such as one on a
-  `STAFF`, `KEY`, or `AGENT` scope, isn't limited this way.
+  claim's patient the same way. The run's scope doesn't change this:
+  only a run whose `RunAgentEffect` names no patient and no claim isn't
+  limited this way.
 - **No delayed effects.** An effect that asks to apply later
   (`delay_seconds`) is refused, so a run's changes apply with the run or
   not at all.

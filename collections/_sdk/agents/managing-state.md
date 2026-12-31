@@ -179,10 +179,10 @@ A chat in the chart has three parts:
 - a route the chat pane polls until the reply is saved.
 
 The clinician's question goes to the run as `trigger_payload`, and the
-reply comes back through the saved conversation. This version of the
-model and agent also stores the latest reply and the run that wrote it.
-The poll route uses them to tell whether the reply answers this
-question:
+reply comes back through a second model that stores each run's reply,
+one row per run. The poll route looks up the reply by the run's id, so
+a reply is still there when a later question has already been
+answered:
 
 ```python?partial=true
 from django.db.models import DO_NOTHING, ForeignKey, JSONField, TextField, UniqueConstraint
@@ -204,7 +204,7 @@ class StaffProxy(Staff, ModelExtension):
 
 
 class Conversation(CustomModel):
-    """One row per patient and clinician: the history, and the latest reply."""
+    """One row per patient and clinician: the history."""
 
     class Meta:
         constraints = [UniqueConstraint(fields=["patient", "staff"], name="conversation_patient_staff")]
@@ -212,8 +212,16 @@ class Conversation(CustomModel):
     patient = ForeignKey(PatientProxy, to_field="dbid", on_delete=DO_NOTHING)
     staff = ForeignKey(StaffProxy, to_field="dbid", on_delete=DO_NOTHING)
     messages = JSONField(default=list)
-    last_run_id = TextField(default="")
-    last_reply = TextField(default="")
+
+
+class ChatReply(CustomModel):
+    """One row per run: the reply it wrote."""
+
+    class Meta:
+        constraints = [UniqueConstraint(fields=["run_id"], name="chat_reply_run")]
+
+    run_id = TextField()
+    reply = TextField(default="")
 
 
 class ChatAgent(AgentPlugin):
@@ -236,16 +244,15 @@ class ChatAgent(AgentPlugin):
         Conversation.objects.update_or_create(
             patient=PatientProxy.objects.get(id=self.subject.patient_id),
             staff=StaffProxy.objects.get(id=self.requester.staff_id),
-            defaults={
-                "messages": state.data["messages"],
-                "last_run_id": str(self.run_id),
-                "last_reply": state.data["reply"],
-            },
+            defaults={"messages": state.data["messages"]},
+        )
+        ChatReply.objects.update_or_create(
+            run_id=str(self.run_id), defaults={"reply": state.data["reply"]}
         )
 ```
 
 The routes authenticate the signed-in staff member with
-`StaffSessionAuthMixin`. `POST /chat` checks the patient and returns the
+`StaffSessionAuthMixin`. `POST /chat/messages` checks the patient and returns the
 `RunAgentEffect` with a `202 Accepted` and the run's id. Before it
 queues the run, the platform checks again that the staff member can see
 the patient. `GET /chat/runs/<run_id>` reads the platform's record of the
@@ -260,7 +267,7 @@ from canvas_sdk.effects.agent import RunAgentEffect
 from canvas_sdk.effects.simple_api import JSONResponse
 from canvas_sdk.handlers.simple_api import SimpleAPI, StaffSessionAuthMixin, api
 from canvas_sdk.v1.data import AgentRun, AgentRunStatus, Patient
-from my_plugin.agents.chat import Conversation
+from my_plugin.agents.chat import ChatReply
 
 PLUGIN_NAME = "my_plugin"
 CHAT_AGENT = "my_plugin.agents.chat:ChatAgent"
@@ -281,7 +288,7 @@ def error(message, status_code):
 class ChatAPI(StaffSessionAuthMixin, SimpleAPI):
     PREFIX = "/chat"
 
-    @api.post("")
+    @api.post("/messages")
     def ask(self):
         body = self.request.json()
         if not isinstance(body, dict):
@@ -317,29 +324,36 @@ class ChatAPI(StaffSessionAuthMixin, SimpleAPI):
             return error("no such run", HTTPStatus.NOT_FOUND)
         answer = {"status": record.status, "done": record.status in FINISHED}
         if record.status == AgentRunStatus.SUCCEEDED:
-            conversation = Conversation.objects.filter(
-                patient__id=record.patient.id, staff__id=staff_id, last_run_id=str(run_id)
-            ).first()
-            answer["reply"] = conversation.last_reply if conversation else ""
+            reply = ChatReply.objects.filter(run_id=str(run_id)).first()
+            answer["reply"] = reply.reply if reply else ""
         elif record.status in FINISHED:
             answer["error_kind"] = record.error_kind
         return [JSONResponse(answer)]
 ```
 
-The chat pane posts the question, then polls the run until it is done:
+The chat pane posts the question, then polls the run until it is done.
+It stops with the error when either route rejects the request. The
+platform records the run once it queues it, which can be just after the
+POST returns, so the pane retries a `404` a few times before it gives
+up:
 
 ```javascript
 async function ask(patientId, message) {
   const base = "/plugin-io/api/my_plugin/chat";
-  const started = await fetch(base, {
+  const started = await fetch(`${base}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ patient_id: patientId, message }),
   });
-  const { run_id } = await started.json();
+  const { run_id, error } = await started.json();
+  if (!started.ok) throw new Error(error);
+  let notFoundRetries = 5;
   while (true) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    const run = await (await fetch(`${base}/runs/${run_id}`)).json();
+    const response = await fetch(`${base}/runs/${run_id}`);
+    const run = await response.json();
+    if (response.status === 404 && notFoundRetries-- > 0) continue;
+    if (!response.ok) throw new Error(run.error);
     if (run.done) return run;  // run.reply on success, run.error_kind otherwise
   }
 }
