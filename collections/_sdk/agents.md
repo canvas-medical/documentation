@@ -106,8 +106,15 @@ Before each run, the platform builds the `LLMGateway` it passes to
 `run()` from your plugin's `INFERENCE_GATEWAY_URL` and
 `INFERENCE_GATEWAY_KEY`. `gateway.client()` returns a `GatewayClient`
 for the gateway. It offers `messages.create` and `messages.stream`,
-which take the same arguments as the Anthropic SDK's. Stream a call
-with `messages.stream`, not `create(stream=True)`:
+which take the Anthropic SDK's arguments, with these exceptions:
+
+- `extra_headers` and `extra_query` raise `ValueError`, since the
+  gateway sets the headers and address of each call itself.
+- The gateway refuses, with a 400, a request that uses code execution,
+  containers, the MCP connector, an uploaded file (`file_id`), or the
+  priority service tier.
+
+Stream a call with `messages.stream`, not `create(stream=True)`:
 
 ```python?partial=true
 client = gateway.client()
@@ -121,10 +128,10 @@ response = client.messages.create(
 The client sends your plugin's key, along with headers naming your
 instance, plugin, agent, and run. Each call counts toward the run's
 [`max_model_calls`](/sdk/agents-lifecycle/#what-the-platform-does-in-order).
-
-> **Coming soon**: the gateway records those names on each call in its
-> usage ledger, so a run's `run_id` joins it to its LLM calls, and keeps
-> them from Anthropic.
+The gateway records the instance, plugin, agent, and `run_id` with each
+call in its usage ledger, and removes those headers before the request
+goes to Anthropic. The ledger is a record Canvas keeps; your plugin
+can't query it.
 
 The gateway meters every call against your organization's inference
 account. `gateway.model`
@@ -141,9 +148,15 @@ Let these errors propagate out of `run()`. The platform retries a run
 when the gateway is unreachable, rate-limited (429), or returns a
 server error, up to twice (30 and then 60 seconds later) before
 recording it as failed, and records a refusal as a failed run without
-retrying it. If your plugin's `INFERENCE_GATEWAY_URL`
-or `INFERENCE_GATEWAY_KEY` isn't set, the run fails before your agent is
-instantiated.
+retrying it.
+
+The run fails with `error_kind="LLM_NOT_CONFIGURED"`, before your agent
+is instantiated, when:
+
+- your plugin's `INFERENCE_GATEWAY_URL` or `INFERENCE_GATEWAY_KEY`
+  isn't set;
+- `INFERENCE_GATEWAY_URL` is an address other than Canvas's inference
+  gateway.
 
 ## Manifest declaration
 

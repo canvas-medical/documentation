@@ -244,8 +244,9 @@ URL for you.
 
 Lock a note on a test patient. Within a few seconds the agent runs on
 the worker, reads the chart, and stages protocol cards for the follow-up
-it found. Lock another note on the same patient and it updates those
-cards instead of repeating them.
+it found. Lock another note on the same patient and the next run sees
+those cards. It updates a card rather than staging a second one when
+the model reuses that card's `card_key`.
 
 ## Next steps
 

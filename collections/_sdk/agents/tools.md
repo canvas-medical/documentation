@@ -206,8 +206,26 @@ def _get_visit_pattern(arguments, *, ctx):
 ```
 
 A tool's name must be 1 to 64 letters, digits, `_`, or `-`, and its
-`input_schema` an object schema, as the Messages API requires; any other
-raises `ValueError` when the tool registers.
+`input_schema` an object schema, as the Messages API requires. Registering
+a tool also raises `ValueError` when:
+
+- its name is already registered on the registry;
+- its `input_schema` has a top-level `anyOf`, `oneOf`, or `allOf`,
+  which the Messages API refuses;
+- the schema uses a keyword that isn't JSON Schema's, such as a
+  misspelled `maximun`;
+- the schema names a `format` the SDK doesn't check, or a `$ref` that
+  doesn't resolve inside the schema.
+
+The SDK checks each call's arguments against the schema. It caps every
+free-text string at 10,000 characters unless the schema sets its own
+`maxLength`, `enum`, or `const`. A string with a `pattern` or `format`
+is capped at 2,048 characters.
+
+`standard_tools` is read-only: registering a tool on it raises
+`RuntimeError`. Register your tools on your plugin's own
+`ToolRegistry`, and adopt the standard tools with
+`tools.extend(standard_tools)`.
 
 The SDK's `get_patient_demographics` is registered this way for
 exactly this reason — it returns one dict, not a list, so it doesn't
@@ -231,8 +249,11 @@ from typing import Any
 def my_tool(arguments: dict, *, ctx: dict) -> Any: ...
 ```
 
-- `arguments` — the model's `tool_use.input` dict. The model chose
-  these values from the input schema. Validate as needed before use.
+- `arguments` — the model's `tool_use.input` dict. The SDK checks it
+  against the tool's `input_schema` before calling the tool. A call
+  that doesn't match goes back to the model as an error, so it can try
+  again. Your tool still has to check what a schema can't, such as
+  whether an id the model passes belongs to the run's patient.
 - `ctx` — the platform's per-run context, built from the run's subject.
   The model never sees this. Its keys:
   - `patient_id` — string UUID of the patient the run is about, checked

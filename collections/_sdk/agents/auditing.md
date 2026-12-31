@@ -52,6 +52,10 @@ Captured today:
   usage ledger: model, token counts by cache class, and cost, against
   your organization's inference account. It retains no request or
   response bodies.
+- **LLM call attribution**: the ledger also records the instance,
+  plugin, agent, and `run_id` behind each call. Canvas can join a run to
+  its LLM calls by that `run_id`. Canvas holds the ledger, and your
+  plugin can't read it.
 - **Effect audit**: each effect the agent returns is applied like any
   other plugin effect and recorded in Canvas's security audit trail.
   Those events name the clinician whose action started the run, your
@@ -71,12 +75,6 @@ the run, so agent code can neither skip nor alter them. The tool-call
 envelope comes from `run_tool_loop`, so an agent that calls the model
 without it has none. The model-call count comes from the gateway's
 client.
-
-Coming soon:
-
-- **LLM call attribution**: the gateway's usage ledger records the
-  instance, plugin, agent, and `run_id` behind each call, so the
-  `run_id` also joins a run to its LLM calls.
 
 The skeleton is the safety net. Even if your plugin captured zero
 domain audit data, the platform's records answer: how many times did

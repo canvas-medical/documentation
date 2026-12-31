@@ -149,12 +149,19 @@ def test_the_advisor_stages_a_card_for_new_follow_up():
     assert [call.name for call in run.tool_calls] == ["find_conditions", "add_or_update_protocol_card"]
 ```
 
-Without a `requester`, the run is Canvas Bot's, as one a handler starts,
-and permissions don't limit it. Pass `requester=RunRequester(staff_id=...)`
-to test a run a staff member started, and `capabilities=[Capability.REVENUE]` to test one the
-platform granted a capability. Give the requester `permissions=` to test
-what a staff member without some permission sees: `prepare_agent` hides
-the tools they could not use, as the platform does.
+Without a `requester`, the test runs as Canvas Bot, and permissions
+don't limit it. On the platform, only a run no user is behind runs as
+Canvas Bot, such as one from a webhook or an API-key route. A run a
+handler starts acts for the staff member whose action raised the event.
+Locking a note in the [Quick Start](/sdk/agents-quick-start/) starts a
+run for whoever locked it.
+
+When staff actions trigger your agent, pass
+`requester=RunRequester(staff_id=..., permissions=...)` in its tests,
+since a test without one misses permission failures. With a requester,
+`prepare_agent` hides the tools they could not use, as the platform
+does. Pass `capabilities=[Capability.REVENUE]` to test a
+run the platform granted a capability.
 
 `run.effects` is what the tool grant keeps, not what the platform would
 apply: the harness doesn't run the platform's checks on returned

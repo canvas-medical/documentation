@@ -37,10 +37,13 @@ class MyAgent(AgentPlugin):
 When a handler returns a `RunAgentEffect`, the following happens. Each
 step is platform-driven:
 
-1. **Check the run's subject.** The patient must exist, the note must
-   belong to that patient, a user who is not staff, such as a patient
-   acting in the portal, may only name their own patient record, and a
-   staff member's patient groups must let them see the patient.
+1. **Check the run's subject.** The patient must exist, and the note
+   must belong to that patient. A user who is not staff, such as a
+   patient acting in the portal, may only name their own patient record.
+   A staff member needs the patient view permission
+   (`api.view_patient`), and their patient groups must let them see the
+   patient. A note that a plugin restricts from the requester is
+   refused.
    The staff member whose action started the run becomes the run's
    requester, and the run [acts for them](#acting-for-the-requester). An effect with no Canvas user behind it, such as one from
    a SimpleAPI route with API-key authentication or a webhook, runs as
@@ -74,8 +77,9 @@ step is platform-driven:
    agents.
 5. **Build the `LLMGateway`** from your plugin's `INFERENCE_GATEWAY_URL`
    and `INFERENCE_GATEWAY_KEY` variables, attributed to your
-   plugin, this agent, and this run. If either is unset, the run stops
-   here with `error_kind="LLM_NOT_CONFIGURED"`.
+   plugin, this agent, and this run. If either is unset, or
+   `INFERENCE_GATEWAY_URL` is an address other than Canvas's inference
+   gateway, the run stops here with `error_kind="LLM_NOT_CONFIGURED"`.
 6. **Instantiate your subclass** (`agent_class()` with no arguments).
 7. **Set `agent.subject`, `agent.requester`, and `agent.capabilities`**
    to the checked subject, the requester with their permissions, and the
@@ -99,13 +103,18 @@ step is platform-driven:
     agent.
 12. **Call `save_state(scope_key, result.state)`** with the updated
     state from your `AgentRunResult`.
-13. **Call `on_run_end(result)`** (optional hook).
+13. **Call `on_run_end(result)`** (optional hook). It fires before the
+    platform checks and applies the effects, so the run can still fail
+    after it.
 14. **Filter and stamp the emitted effects.** Any effect whose type no
     granted tool stages is dropped. The rest are stamped with
     provenance (`plugin_name`, `handler_name` set to the agent class,
     `actor`, `source`).
 15. **Check and apply the effects.** Every effect must be one the
-    requester could make in the chart; if any is not, the run fails with
+    requester could make in the chart. In a run about a patient, every
+    effect may change only that patient (see
+    [Effects every run is held to](#effects-every-run-is-held-to)). If
+    any effect fails either check, the run fails with
     `error_kind="PERMISSION_DENIED"` and none of its effects apply.
     Otherwise they apply in order, all or none, through the same
     pipeline as any plugin effect. Each is checked again just before it
@@ -221,7 +230,9 @@ triggered it, acts for them: it may do what they could do in the chart.
 The platform checks this in three places:
 
 - **Patients:** the run's patient must be one their patient groups let
-  them see, and every effect may touch only patients they can see.
+  them see. A run about that patient may change only that patient, even
+  when the requester can see others (see
+  [Effects every run is held to](#effects-every-run-is-held-to)).
 - **Tools:** a tool declares the permission the chart checks for the
   same action with `required_permissions`, and the capability it needs
   with `required_capabilities`. The platform hides tools the requester
@@ -249,8 +260,6 @@ Each effect needs what the chart's own path for the action needs:
   or provider must name the requester; one that names someone else is
   refused. One that names no one is recorded as made by the requester.
   Canvas Bot is the author only in a run no user started.
-- An effect that asks to apply later (`delay_seconds`) is refused, so a
-  run's changes apply with the run or not at all.
 
 The [tools catalog](/sdk/agents-tools/) lists each tool's requirements.
 
@@ -263,9 +272,10 @@ record; every other effect is clinician work and is refused.
 
 A run no user started, such as one from a webhook or an
 API-key route, runs as Canvas Bot and acts with your plugin's authority,
-as a handler's effects do, except that it cannot commit a command or add
-a lab report, which need a user's approval, or return an effect the
-chart has no counterpart for. A superuser's run is not limited by
+as a handler's effects do. It's still held to
+[Effects every run is held to](#effects-every-run-is-held-to). It also
+can't commit a command, add a lab report, or propose a change, since
+those need a user's approval. A superuser's run is not limited by
 permissions.
 
 Declare what your own tool needs the same way, so it is hidden from
@@ -282,6 +292,31 @@ requesters who could not use it:
 def close_task(arguments, *, ctx):
     ...
 ```
+
+### Effects every run is held to
+
+These limits apply to every run, whoever started it, Canvas Bot
+included. An effect that breaks one fails the whole run with
+`error_kind="PERMISSION_DENIED"`, and none of the run's effects apply.
+
+- **One patient per run.** A run about a patient may change only that
+  patient. An effect on any other patient fails the run, even when the
+  requester can see that patient. A run about a claim is held to the
+  claim's patient the same way. A run with no patient, such as one on a
+  `STAFF`, `KEY`, or `AGENT` scope, isn't limited this way.
+- **No delayed effects.** An effect that asks to apply later
+  (`delay_seconds`) is refused, so a run's changes apply with the run or
+  not at all.
+- **One patient per banner or card.** A banner alert or protocol card
+  that names its patients with `patient_filter` is refused. Name the
+  patient instead.
+- **No supervising provider.** A note that names a supervising provider
+  is refused. A person sets supervision in the chart.
+- **Card buttons only draft.** A protocol card whose button does
+  anything other than originate a draft command is refused, including a
+  button that commits the command it drafts.
+- **Only effects with a chart counterpart.** An effect type the chart
+  has no counterpart for is refused.
 
 ### Capabilities
 
@@ -647,7 +682,7 @@ subclass to capture observability data without polluting `run()`.
 | Hook | When it fires | What it receives |
 |---|---|---|
 | `on_run_start(scope_key)` | After instantiation, before `load_state` | The scope_key for this run |
-| `on_run_end(result)` | After `save_state` succeeds | The `AgentRunResult` |
+| `on_run_end(result)` | After `save_state` succeeds, before the platform checks and applies the run's effects | The `AgentRunResult` |
 | `on_run_error(exc)` | If any of `load_state` / `run` / `save_state` raises | The exception |
 | `on_turn(turn_index)` | Before each model call `run_tool_loop` makes | The turn number, from 0 |
 
@@ -657,8 +692,10 @@ def on_run_start(self, scope_key):
     self._started = time.perf_counter()
 
 def on_run_end(self, result):
+    # The effects haven't applied yet, so "returned" isn't the run's outcome:
+    # read AgentRun.status for that once the run finishes.
     duration_ms = int((time.perf_counter() - self._started) * 1000)
-    MyAuditLog.objects.create(scope_key=self._scope_key, duration_ms=duration_ms, status="ok")
+    MyAuditLog.objects.create(scope_key=self._scope_key, duration_ms=duration_ms, status="returned")
 
 def on_run_error(self, exc):
     MyAuditLog.objects.create(scope_key=self._scope_key, status="error", error=type(exc).__name__)
@@ -666,6 +703,12 @@ def on_run_error(self, exc):
 
 Hook failures are caught and logged by the platform — a broken
 observability path can't crash the underlying run.
+
+`on_run_end` fires before the platform checks and applies the run's
+effects, so a run can still fail after it, such as with
+`PERMISSION_DENIED`. Record what the run returned there, and read the
+final outcome from the run's
+[`AgentRun.status`](/sdk/agents-auditing/#reading-run-records).
 
 See [Auditing](/sdk/agents-auditing/) for the recommended split
 between platform-owned and plugin-owned audit data.
