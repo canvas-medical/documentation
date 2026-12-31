@@ -7,7 +7,7 @@ hidden: false
 
 The `ShareReceiptToPortal` effect sends a payment [Receipt](/sdk/data-receipt/#receipt) to its patient's portal. The patient then gets the receipt in Canvas, without staff downloading and sending it. Pair it with the [`PATIENT_RECEIPT_CREATED`](/sdk/events/#patient_receipt_created) event to choose which receipts go to the portal as Canvas creates them.
 
-The patient is the person who paid. Once the receipt is sent:
+The receipt's patient is the one who paid or, for a payment posted straight to a claim, the claim's patient. Once the receipt is sent:
 
 - It shows in the patient's portal Messaging thread, for the patient and for contacts with portal access who can see the patient's messages. Its PDF opens for those with billing access.
 - The patient, when they have a portal login of their own, gets a sign-in link at each email address and phone number that allows automated contact.
