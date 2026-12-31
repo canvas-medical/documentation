@@ -25824,6 +25824,7 @@ The interview responses for an interview can be accessed with the `interview_res
 ##  Questionnaire results 
 A `QuestionnaireResult` holds what a questionnaire produced in an interview: its narrative, its score, its code, and whether it's abnormal. Reach results from an interview, a questionnaire, or a patient through their `questionnaire_results` attribute.
 An interview whose questionnaire Canvas scores typically has one result. Canvas records it when the interview's command is committed, by scoring the patient's answers. Canvas doesn't record a result for a questionnaire it doesn't score, but a plugin can record one with the [CreateQuestionnaireResult](/sdk/effect-questionnaires/#creating-a-questionnaire-result) effect.
+A Questionnaire Builder edit doesn't carry the scoring function over to the new version it publishes. The Questionnaire Builder has no scoring setting, so the new version's `scoring_function_name` is empty, even when the version it replaces had one. Canvas doesn't score that version. A scored instrument such as the PHQ-9 or GAD-7 keeps saving answers, but Canvas records no result for it and raises no error. A version whose `source` is `questionnaire_builder` and whose `scoring_function_name` is empty records no results until an administrator sets its scoring function again.
 The `narrative` is the text Canvas displays to users as the interview's result in its command, for example `Score of 7`. Nearly every result has one. `score` is `None` when Canvas couldn't score the answers, for example when a scored question was left unanswered, and it can be `None` on a result a plugin records. Read `narrative` when you want what the provider saw.
 To read the results that count, the same ones Canvas shows on the chart, use `committed()`. It returns the results whose interview is committed and not entered in error:
     ```python
@@ -25859,7 +25860,7 @@ For versions that existed before Canvas began recording `plugin_name`, Canvas fi
   - Versions of a form that a Questionnaire Builder edit renamed.
 ###  By how it was created 
 `source` records how a questionnaire version was created, as one of the QuestionnaireSource values. Canvas records it on every new version. It names the route that produced the version, such as a plugin install, a CreateQuestionnaire effect, or a Questionnaire Builder edit.
-`source` describes only the version it's on. A new version never copies it from the version it replaces, and an archived version keeps its own value. This is where `source` differs from `plugin_name`, which a Questionnaire Builder edit carries over from the version it replaces. So when someone edits your plugin's form in the Questionnaire Builder, the new version has your plugin's `plugin_name` and the `source` `questionnaire_builder`.
+`source` describes only the version it's on. A new version never copies it from the version it replaces, and an archived version keeps its own value. This is where `source` differs from `plugin_name`, which a Questionnaire Builder edit carries over from the version it replaces. So when someone edits your plugin's form in the Questionnaire Builder, the new version has your plugin's `plugin_name` and the `source` `questionnaire_builder`. The edit doesn't carry over the scoring function, so the new version has an empty `scoring_function_name` and Canvas records no results for it.
 To follow a questionnaire from its first version to its latest, read the `source` of each of its versions, oldest first. The current version has the questionnaire's name. When a new version replaces one, Canvas archives the earlier version and adds ` (v)` to its name, such as `Tobacco (v42)`, where the number is that version's `dbid`. So match both names:
     ```python
     from canvas_sdk.v1.data.questionnaire import Questionnaire
@@ -25996,7 +25997,7 @@ name | String
 expected_completion_time | Float  
 can_originate_in_charting | Boolean  
 use_case_in_charting | String — one of the use cases below  
-scoring_function_name | String  
+scoring_function_name | String. See Questionnaire results  
 scoring_code_system | String  
 scoring_code | String  
 code_system | String  
