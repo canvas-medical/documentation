@@ -210,7 +210,7 @@ note_viewers = Staff.objects.filter(permissions__permission="api.view_note")
 
 In plugin tests, grant a permission with `StaffPermissionFactory`:
 
-```python?partial=true
+```python
 from canvas_sdk.test_utils.factories import StaffFactory, StaffPermissionFactory
 
 
