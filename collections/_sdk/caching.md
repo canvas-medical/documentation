@@ -69,7 +69,7 @@ On a Canvas instance, the plugin cache is a table in the instance's database. Ev
 - **Values:** values are serialized and stored in the database. The SDK sets no size limit per entry, but the cache is meant for small values.
 - **Configuration:** a plugin can't change these limits.
 
-Because any entry can be removed before it expires, treat a missing key as a normal case and be able to rebuild the value. Don't keep anything in the cache that your plugin's correctness depends on, such as "already sent this message" markers or idempotency records. Store those in [Custom Data](/sdk/custom-data/) instead.
+Because any entry can be removed before it expires, treat a missing key as a normal case and be able to rebuild the value. Don't keep anything in the cache that your plugin's correctness depends on. That includes a lock that marks work as in progress, an "already sent this message" marker, or an idempotency record. If the cache removes a lock while its work is still running, another run can start alongside it. Store that kind of state in [Custom Data](/sdk/custom-data/) instead.
 
 ---
 
