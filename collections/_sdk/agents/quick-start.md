@@ -114,6 +114,11 @@ class LongitudinalCareAdvisor(AgentPlugin):
         result = self.run_tool_loop(
             gateway, system=SYSTEM_PROMPT, messages=messages, max_turns=MAX_TURNS
         )
+        if result.stopped != "end_turn":
+            # The loop ran out of turns or model calls before the model finished
+            # its review. Return no cards rather than a partial review; the next
+            # locked note runs the review again.
+            return AgentRunResult(state=state, effects=[])
 
         return AgentRunResult(state=state, effects=result.effects)
 
@@ -136,7 +141,10 @@ that make model calls of their own need.
 model with the agent's granted tools, runs each tool call through
 `self.tools`, sends the results back, and repeats until the model ends
 its turn or `max_turns` is reached. A failed tool call goes back to the
-model as an error so it can try again, rather than ending the run. See
+model as an error so it can try again, rather than ending the run.
+Reaching `max_turns` isn't an error either: the loop returns, and
+`result.stopped` says why it stopped. This agent returns its cards only
+when the model ended its turn, so a review cut short stages nothing. See
 [Lifecycle](/sdk/agents-lifecycle/#running-the-model-with-run_tool_loop)
 for everything it handles.
 
@@ -238,9 +246,9 @@ canvas install my_plugin --host <your-instance> \
   --secret INFERENCE_GATEWAY_KEY=<your-gateway-key>
 ```
 
-Set `INFERENCE_GATEWAY_URL` to the address of the gateway that issued
-your key. When Canvas Platform deploys the plugin instead, it sets the
-URL for you.
+Set `INFERENCE_GATEWAY_URL` to the address of Canvas's inference
+gateway, `https://inference.canvasmedical.com`. When Canvas Platform
+deploys the plugin instead, it sets the URL for you.
 
 Lock a note on a test patient. Within a few seconds the agent runs on
 the worker, reads the chart, and stages protocol cards for the follow-up

@@ -93,14 +93,16 @@ plugin holds its own gateway key and the gateway's address, as two
 [Manifest declaration](#manifest-declaration)):
 
 - `INFERENCE_GATEWAY_KEY`, with `"sensitive": true`: the plugin's gateway key.
-- `INFERENCE_GATEWAY_URL`: the address of the gateway that issued the key.
+- `INFERENCE_GATEWAY_URL`: the address of the gateway that issued the
+  key, `https://inference.canvasmedical.com`.
 
 Gateway keys are issued per organization in Canvas Platform, each with
 its own spending limit; your Canvas team can issue one for your plugin.
 When Canvas Platform deploys or configures your plugin, it sets
 `INFERENCE_GATEWAY_URL` for you, so a key always reaches the gateway it
 was issued for. When you install the plugin with the Canvas CLI instead,
-set both values yourself.
+set both values yourself, with `INFERENCE_GATEWAY_URL` set to
+`https://inference.canvasmedical.com`.
 
 Before each run, the platform builds the `LLMGateway` it passes to
 `run()` from your plugin's `INFERENCE_GATEWAY_URL` and
@@ -136,7 +138,10 @@ can't query it.
 The gateway meters every call against your organization's inference
 account. `gateway.model`
 defaults to `claude-sonnet-4-6`; pass any model your organization has
-enabled. A failed call raises `GatewayError`, which `canvas_sdk.agents`
+enabled. Canvas Platform shows the models your organization allows
+alongside its inference keys. A call to a model that isn't enabled
+raises `GatewayError` with a `status_code` of 404. A run that lets it
+propagate fails with `error_kind="LLM_REFUSED"`, without a retry. A failed call raises `GatewayError`, which `canvas_sdk.agents`
 exports, in place of the Anthropic SDK's error types. It carries the
 gateway's `status_code` (`None` when no answer came), an `error_type`
 such as `rate_limit_error`, `timeout`, or `connection_error`, and the

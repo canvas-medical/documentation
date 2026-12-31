@@ -1133,6 +1133,9 @@ effects_module:
     url: /sdk/effect-tasks/
     description: Create or update tasks.
 data_module:
+  - title: "AgentRun"
+    url: /sdk/data-agent-run/
+    description: The platform's record of each agent run, with its subjects, tool calls, and proposals.
   - title: "AllergyIntolerance"
     url: /sdk/data-allergy-intolerance/
     description: Harmful or undesired physiological responses associated with exposure to a substance.

@@ -266,7 +266,9 @@ The [tools catalog](/sdk/agents-tools/) lists each tool's requirements.
 A run a patient started holds no staff permissions. It is offered only
 the tools registered with `for_patients=True`, and no standard tool is,
 so a patient-facing agent reads and writes through tools you write for
-it. Its effects may change only the patient's own records, and it may
+it. Only `@tools.tool` and `register` take `for_patients`:
+`filter_search_tool`, `originate_command_tool`, and `add_effect_tool`
+don't, so write each patient-facing tool with `@tools.tool`. Its effects may change only the patient's own records, and it may
 return only a drafted message from the patient, a log line, and a usage
 record; every other effect is clinician work and is refused.
 
@@ -543,8 +545,8 @@ result = self.run_tool_loop(
     gateway,
     system=SYSTEM_PROMPT,
     messages=messages,          # the conversation so far, ending with the turn to answer
-    max_turns=8,                # optional; also max_tokens, model, history_chars, cache_system,
-                                # output_schema, effort
+    max_turns=8,                # optional, 8 by default; also max_tokens (4,096 by default),
+                                # model, history_chars, cache_system, output_schema, effort
 )
 result.text       # the model's last reply, stripped
 result.messages   # messages plus every new turn, as JSON-safe dicts you can store
@@ -553,6 +555,23 @@ result.turns      # how many model calls it made
 result.stopped    # "end_turn", "max_turns", "call_limit", or "unexpected"
 result.calls      # every tool call, in order: ToolCall(name, arguments, result, ok)
 ```
+
+Reaching `max_turns` or the run's model-call limit isn't an error. The
+loop returns normally, with `result.stopped` set to `"max_turns"` or
+`"call_limit"`, and `result.effects` holds whatever the tools staged
+before it stopped. Decide whether those effects are worth returning,
+for example by returning them only when the model finished:
+
+```python?partial=true
+result = self.run_tool_loop(gateway, system=SYSTEM_PROMPT, messages=messages)
+if result.stopped != "end_turn":
+    # Cut short: keep the conversation, but stage nothing half-done.
+    return AgentRunResult(state=state, effects=[])
+return AgentRunResult(state=state, effects=result.effects)
+```
+
+An agent whose tools each stage a complete change on their own, such as
+one card per finding, can return the partial effects instead.
 
 `result.calls` hands your code what the tools were given and returned.
 `result.last_call(name)` is the latest successful call to one tool. A

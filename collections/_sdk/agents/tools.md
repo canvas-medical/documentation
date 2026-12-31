@@ -174,6 +174,12 @@ tools.add_effect_tool(
   belongs to `ctx["patient_id"]` in `pre_build` and raise otherwise, as
   the SDK's task, assessment, and stop-medication tools do.
 
+None of the three helpers takes `for_patients`. Write a tool for a run
+a patient started, such as from the portal, with
+[`@tools.tool`](#escape-hatch-toolstool) or `register` and
+`for_patients=True` (see
+[Acting for the requester](/sdk/agents-lifecycle/#acting-for-the-requester)).
+
 Neither helper accepts a field that would set what the run supplies: a
 field named, or mapped with `command_field`, onto an injected kwarg
 (`patient_id` by default for `add_effect_tool`, the note for
@@ -392,7 +398,13 @@ SPECS = [
 ]
 
 
-@tools.tool(name="chart_overview", description="...", input_schema={"type": "object"})
+@tools.tool(
+    name="chart_overview",
+    description="...",
+    input_schema={"type": "object"},
+    # A tool that runs sub-agents is never given to a sub-agent.
+    categories=("composition",),
+)
 def chart_overview(arguments, *, ctx):
     return run_subagents(
         SPECS,
@@ -406,6 +418,13 @@ def chart_overview(arguments, *, ctx):
 - A sub-agent's tools are its `allowed_tool_names` intersected with the
   agent's grant, and keep the grant's approval, so fanning out never
   widens what the agent may do.
+- A run fans out one level. A sub-agent can't run sub-agents of its
+  own: `run_subagent` and `run_subagents` raise `ValueError` when a
+  sub-agent's tool calls them. Tag a tool that runs sub-agents with
+  `categories=("composition",)`, as above. It's then left out of every
+  sub-agent's tools, so the sub-agent's model is never offered it.
+- A `SubAgentSpec` gives its sub-agent `max_turns=4` and
+  `max_tokens=2048` per model call unless you set them.
 - Effects a sub-agent's tools stage go into the run's effects, like the
   agent's own.
 - Every sub-agent's model calls count toward the run's

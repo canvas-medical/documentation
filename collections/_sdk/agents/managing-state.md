@@ -57,7 +57,22 @@ the agent reads the patient from `self.subject` and the clinician from
 ```python?partial=true
 from django.db.models import DO_NOTHING, ForeignKey, JSONField, UniqueConstraint
 
+from canvas_sdk.agents import AgentPlugin, AgentRunResult, AgentState, window_messages
+from canvas_sdk.v1.data import ModelExtension, Patient, Staff
 from canvas_sdk.v1.data.base import CustomModel
+from my_plugin.agents.chat_tools import tools as _registered_tools
+
+SYSTEM_PROMPT = "You answer a clinician's questions about the patient's chart."
+
+
+# Plugin-private proxies of the SDK models, for this plugin's foreign keys.
+# See Extending SDK Models.
+class PatientProxy(Patient, ModelExtension):
+    pass
+
+
+class StaffProxy(Staff, ModelExtension):
+    pass
 
 
 class Conversation(CustomModel):
@@ -95,6 +110,10 @@ class ChatAgent(AgentPlugin):
         )
 ```
 
+`PatientProxy` and `StaffProxy` are plugin-private proxies of the SDK's
+`Patient` and `Staff`, so the foreign keys need no namespaced
+`related_name`. See
+[Extending SDK Models](/sdk/custom-data-extending-sdk-models/#approach-1-via-proxy-recommended).
 The unique constraint keeps one row per patient and clinician even if
 two saves race, and `update_or_create` writes to that row.
 
@@ -150,6 +169,188 @@ keeping the latest question; it still returns the full history for you
 to store. Store it through `window_messages` too, as above, so the
 saved conversation stays bounded as well. If you call the model
 yourself, `window_messages(messages)` does the same trimming.
+
+### Example: a chat in the chart
+
+A chat in the chart has three parts:
+
+- a route that starts a run and answers at once;
+- the agent above;
+- a route the chat pane polls until the reply is saved.
+
+The clinician's question goes to the run as `trigger_payload`, and the
+reply comes back through the saved conversation. This version of the
+model and agent also stores the latest reply and the run that wrote it.
+The poll route uses them to tell whether the reply answers this
+question:
+
+```python?partial=true
+from django.db.models import DO_NOTHING, ForeignKey, JSONField, TextField, UniqueConstraint
+
+from canvas_sdk.agents import AgentPlugin, AgentRunResult, AgentState, window_messages
+from canvas_sdk.v1.data import ModelExtension, Patient, Staff
+from canvas_sdk.v1.data.base import CustomModel
+from my_plugin.agents.chat_tools import tools as _registered_tools
+
+SYSTEM_PROMPT = "You answer a clinician's questions about the patient's chart."
+
+
+class PatientProxy(Patient, ModelExtension):
+    pass
+
+
+class StaffProxy(Staff, ModelExtension):
+    pass
+
+
+class Conversation(CustomModel):
+    """One row per patient and clinician: the history, and the latest reply."""
+
+    class Meta:
+        constraints = [UniqueConstraint(fields=["patient", "staff"], name="conversation_patient_staff")]
+
+    patient = ForeignKey(PatientProxy, to_field="dbid", on_delete=DO_NOTHING)
+    staff = ForeignKey(StaffProxy, to_field="dbid", on_delete=DO_NOTHING)
+    messages = JSONField(default=list)
+    last_run_id = TextField(default="")
+    last_reply = TextField(default="")
+
+
+class ChatAgent(AgentPlugin):
+    tools = _registered_tools
+
+    def load_state(self, scope_key):
+        conversation = Conversation.objects.filter(
+            patient__id=self.subject.patient_id, staff__id=self.requester.staff_id
+        ).first()
+        return AgentState(data={"messages": list(conversation.messages) if conversation else []})
+
+    def run(self, state, gateway, trigger_payload):
+        messages = [*state.data["messages"], {"role": "user", "content": trigger_payload["user_message"]}]
+        result = self.run_tool_loop(gateway, system=SYSTEM_PROMPT, messages=messages)
+        state.data["messages"] = window_messages(result.messages)
+        state.data["reply"] = result.text
+        return AgentRunResult(state=state, effects=result.effects)
+
+    def save_state(self, scope_key, state):
+        Conversation.objects.update_or_create(
+            patient=PatientProxy.objects.get(id=self.subject.patient_id),
+            staff=StaffProxy.objects.get(id=self.requester.staff_id),
+            defaults={
+                "messages": state.data["messages"],
+                "last_run_id": str(self.run_id),
+                "last_reply": state.data["reply"],
+            },
+        )
+```
+
+The routes authenticate the signed-in staff member with
+`StaffSessionAuthMixin`. `POST /chat` checks the patient and returns the
+`RunAgentEffect` with a `202 Accepted` and the run's id. Before it
+queues the run, the platform checks again that the staff member can see
+the patient. `GET /chat/runs/<run_id>` reads the platform's record of the
+run from the signed-in staff member's own runs. Once the run has
+succeeded, it returns the reply:
+
+```python?partial=true
+from http import HTTPStatus
+from uuid import UUID
+
+from canvas_sdk.effects.agent import RunAgentEffect
+from canvas_sdk.effects.simple_api import JSONResponse
+from canvas_sdk.handlers.simple_api import SimpleAPI, StaffSessionAuthMixin, api
+from canvas_sdk.v1.data import AgentRun, AgentRunStatus, Patient
+from my_plugin.agents.chat import Conversation
+
+PLUGIN_NAME = "my_plugin"
+CHAT_AGENT = "my_plugin.agents.chat:ChatAgent"
+# The statuses a run ends in; until then the chat pane keeps polling.
+FINISHED = {
+    AgentRunStatus.SUCCEEDED,
+    AgentRunStatus.FAILED,
+    AgentRunStatus.REFUSED,
+    AgentRunStatus.ABANDONED,
+    AgentRunStatus.GAVE_UP,
+}
+
+
+def error(message, status_code):
+    return [JSONResponse({"error": message}, status_code=status_code)]
+
+
+class ChatAPI(StaffSessionAuthMixin, SimpleAPI):
+    PREFIX = "/chat"
+
+    @api.post("")
+    def ask(self):
+        body = self.request.json()
+        if not isinstance(body, dict):
+            return error("send a JSON object", HTTPStatus.BAD_REQUEST)
+        patient_id = str(body.get("patient_id") or "")
+        message = str(body.get("message") or "").strip()
+        if not message:
+            return error("send a message", HTTPStatus.BAD_REQUEST)
+        if not Patient.objects.filter(id=patient_id).exists():
+            return error("no such patient", HTTPStatus.NOT_FOUND)
+        run = RunAgentEffect(
+            agent_id=CHAT_AGENT,
+            scope=RunAgentEffect.Scope.PATIENT_AND_STAFF,
+            patient_id=patient_id,
+            trigger_payload={"user_message": message},
+        )
+        return [
+            JSONResponse({"run_id": str(run.run_id)}, status_code=HTTPStatus.ACCEPTED),
+            run.apply(),
+        ]
+
+    @api.get("/runs/<run_id>")
+    def run_status(self):
+        try:
+            run_id = UUID(self.request.path_params["run_id"])
+        except ValueError:
+            return error("run_id must be a run's id", HTTPStatus.BAD_REQUEST)
+        staff_id = self.request.headers["canvas-logged-in-user-id"]
+        record = AgentRun.objects.filter(
+            id=run_id, plugin_name=PLUGIN_NAME, staff__id=staff_id
+        ).first()
+        if record is None:
+            return error("no such run", HTTPStatus.NOT_FOUND)
+        answer = {"status": record.status, "done": record.status in FINISHED}
+        if record.status == AgentRunStatus.SUCCEEDED:
+            conversation = Conversation.objects.filter(
+                patient__id=record.patient.id, staff__id=staff_id, last_run_id=str(run_id)
+            ).first()
+            answer["reply"] = conversation.last_reply if conversation else ""
+        elif record.status in FINISHED:
+            answer["error_kind"] = record.error_kind
+        return [JSONResponse(answer)]
+```
+
+The chat pane posts the question, then polls the run until it is done:
+
+```javascript
+async function ask(patientId, message) {
+  const base = "/plugin-io/api/my_plugin/chat";
+  const started = await fetch(base, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ patient_id: patientId, message }),
+  });
+  const { run_id } = await started.json();
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const run = await (await fetch(`${base}/runs/${run_id}`)).json();
+    if (run.done) return run;  // run.reply on success, run.error_kind otherwise
+  }
+}
+```
+
+A run that hasn't started waits its turn on the scope, so a second
+question queued behind the first is answered after it. To show that the
+run is working while the pane polls, open its progress channel (see
+[Showing a run's progress](/sdk/agents-lifecycle/#showing-a-runs-progress)).
+When a run fails, the [run troubleshooting table](/sdk/agents-auditing/#troubleshooting-failed-runs)
+says what its `error_kind` means.
 
 The snapshot pattern is also where **prompt caching** pays off most
 — the system prompt, tool definitions, and the prefix of the message

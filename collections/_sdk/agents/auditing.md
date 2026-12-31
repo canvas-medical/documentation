@@ -93,8 +93,8 @@ how you keep signatures and audit logs.
 
 ### Reading run records
 
-`AgentRun`, `AgentRunSubject`, and `AgentRunToolCall` are data models in
-`canvas_sdk.v1.data`. A run's record has the `run_id` its
+[`AgentRun`, `AgentRunSubject`, and `AgentRunToolCall`](/sdk/data-agent-run/)
+are data models in `canvas_sdk.v1.data`. A run's record has the `run_id` its
 `RunAgentEffect` generated, so a handler can return that id to a UI and
 the UI can follow the run:
 
@@ -123,13 +123,49 @@ record.tool_calls.values_list("name", "ok")
 Inside a run, the agent has its record's id as `self.run_id`.
 
 A change an agent [proposed for approval](/sdk/agents-lifecycle/#approve-before-write)
-is an `AgentRunProposal`, reachable from its run as `record.proposals`.
+is an [`AgentRunProposal`](/sdk/data-agent-run/#agentrunproposal),
+reachable from its run as `record.proposals`.
 A plugin reads the run records and proposals of its own agents.
 It records the tool and arguments that proposed it, the effect types of
 the changes that apply together on approval (`effect_types`, in order),
 the staff member who decides it, its `status`, when it was decided
 (`decided_at`), and the requester's `reason` for a denial or the cause of
 a failure.
+
+### Troubleshooting failed runs
+
+A run that didn't do what you expected leaves its reason on its
+`AgentRun` record: its `status`, its `error_kind`, and its `error`, a
+short description. Read them from the record, as above.
+
+| `error_kind` | Cause | Retried | What to do |
+|---|---|---|---|
+| `LLM_NOT_CONFIGURED` | `INFERENCE_GATEWAY_URL` or `INFERENCE_GATEWAY_KEY` isn't set, or the URL isn't Canvas's inference gateway | No; the run fails before your agent is instantiated | Set both [plugin variables](/sdk/agents/#credentials), with the URL `https://inference.canvasmedical.com` |
+| `LLM_UNAVAILABLE` | The gateway or Anthropic was unreachable, rate-limited (429), or returned a server error | Up to twice, 30 and then 60 seconds later; the run shows as `queued` while it waits | Nothing, if a retry succeeds. A run that still fails is `failed`; start it again later |
+| `LLM_REFUSED` | The gateway refused the call. Causes include a spending limit (402), a model your organization hasn't enabled (404), a bad key (401), and a request it doesn't serve (400) | No | Read the [plugin logs](/sdk/plugin-logs/) for the gateway's message, then fix the model, key, or request |
+| `PERMISSION_DENIED` | An effect the run returned is one its requester couldn't make, or [breaks a limit every run is held to](/sdk/agents-lifecycle/#effects-every-run-is-held-to) | No; none of the run's effects apply | `error` names each refused effect and why. Hide the tool from requesters who can't use it with `required_permissions`, or keep the effect on the run's patient |
+| `TOO_MANY_EFFECTS` | The run returned more than 500 effects | No; none apply, and its state isn't saved | Split the work across more runs |
+| `AGENT_NOT_LOADED` | The plugin runner hasn't loaded the agent: it's still starting, the plugin is disabled, or the agent was refused | While the runner starts, for up to 10 minutes; at once otherwise | Check that the plugin is enabled and the agent is listed under `components.agents` in its manifest |
+| `AGENT_LOCKED` | Another run held the run's scope too long | Yes, with backoff, then once more when the hold expires; then the run is `gave_up` | Choose a narrower [scope](/sdk/agents-lifecycle/#concurrency), or shorten the runs that hold it |
+| `RUNNER_BUSY` | The instance was running its share of agent runs too long | Yes, with backoff; then the run is `gave_up` | Start the run again later, or spread batch work out |
+| `EXTENDED_RUNS_BUSY` | Other runs that asked for more than 10 minutes held the plugin runner's places for them too long | Yes, with backoff; then the run is `gave_up` | Lower `run_seconds` if the work allows, or start the run again later |
+
+Some failures leave `error_kind` empty:
+
+- **An exception in your agent's code**, or a run that ran out of time,
+  is `failed` or `abandoned` with no `error_kind`. The
+  [plugin logs](/sdk/plugin-logs/) carry the exception.
+- **A refused run**, such as one whose subject failed a check, is
+  `refused`, and `error` says which check.
+- **An effect that failed to apply** fails the run with no effects
+  applied, and `error` names the exception type.
+
+An effect the run returned that no granted tool stages is dropped, not
+refused: the run still succeeds. The [plugin logs](/sdk/plugin-logs/)
+name each dropped effect, and the record's `effects_dropped` counts them.
+
+A run that's retried goes from `running` back to `queued` while it
+waits, so don't treat `queued` after `running` as a new run.
 
 ## Plugin-owned audit (semantic)
 
