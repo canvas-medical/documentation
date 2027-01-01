@@ -1077,7 +1077,7 @@ class UnassignSettledClaimsHandler(BaseHandler):
 
 ## UpdateClaimLineItem
 
-The `UpdateClaimLineItem` effect allows you to update the `charge` field and `linked_diagnosis_codes` on a specified claim line item.
+The `UpdateClaimLineItem` effect allows you to update the `charge`, the NDC values, and the `linked_diagnosis_codes` on a specified claim line item.
 
 Build an `UpdateClaimLineItem` with the attributes below, then return its `apply()` from your handler.
 
@@ -1091,12 +1091,24 @@ Updates the claim line item.
 - If `linked_diagnosis_codes` is provided, validates that all [ClaimLineItemDiagnosisCode](/sdk/data-claim/#claimlineitemdiagnosiscode) IDs correspond to existing diagnosis codes on the claim line item
 - The `linked_diagnosis_codes` list represents the complete set of diagnosis codes that will be linked to the claim line item when the effect is applied. Any diagnosis codes not included in this list will be unlinked. If you wish to add a new code to the existing linked codes, you must first retrieve the current list and include all codes you want to remain linked: `list(claim_line_item.diagnosis_codes.filter(linked=True).values_list("id", flat=True)) + [new_code_id]`
 
+#### NDC values
+
+- `ndc_code` can be hyphenated (4-4-2, 5-3-2, 5-4-1, or 5-4-2 digits) or 11 digits with no hyphens. It is saved as 11 digits. A 10-digit NDC with no hyphens is refused, because nothing says which segment is short.
+- `ndc_dosage` and `ndc_measure` are checked when the effect is created, so a wrong type, a dosage of 0, or a unit that isn't an `NDCMeasure` value raises a `ValidationError` in the plugin. Units are case-sensitive: `ML` is accepted and `mL` is not.
+- `ndc_code` is checked when Canvas applies the effect. If it is refused, none of the effect's changes are saved, and the plugin's logs give the reason.
+- A value left as `None` is not changed.
+- An `ndc_code` of `""` clears the NDC, dosage, and measure together.
+- The values stay on the claim line item when the note is locked again.
+
 ### Attributes
 
 | Attribute                | Type                | Description                                                                                                          | Required |
 | ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- |
 | `claim_line_item_id`     | `UUID` or `str`     | Identifier for the claim line item                                                                                   | Yes      |
 | `charge`                 | `float`             | The charge amount to update on the claim line item                                                                   | No       |
+| `ndc_code`               | `str`               | NDC of the drug product billed, hyphenated or 11 digits                                                              | No       |
+| `ndc_dosage`             | `Decimal`           | Quantity of the drug billed, above 0 and with at most 15 digits                                                      | No       |
+| `ndc_measure`            | `NDCMeasure` or `str`| Unit of `ndc_dosage`: an [NDCMeasure](/sdk/data-vaccine/#ndcmeasure) or its value, such as `ML`                                        | No       |
 | `linked_diagnosis_codes` | `list[UUID or str]` | List of [ClaimLineItemDiagnosisCode](/sdk/data-claim/#claimlineitemdiagnosiscode) IDs to link to the claim line item | No       |
 
 ### Example Usage
@@ -1133,6 +1145,22 @@ class MyHandler(BaseHandler):
         if self.event.context["state"] == "LKD":
             return self.update_all_items(500.00)
         return []
+```
+
+Setting the NDC values.
+
+```python?partial=true
+from decimal import Decimal
+
+from canvas_sdk.effects.claim_line_item import UpdateClaimLineItem
+from canvas_sdk.v1.data import NDCMeasure
+
+UpdateClaimLineItem(
+    claim_line_item_id=claim_line_item.id,
+    ndc_code="00006-4047-41",
+    ndc_dosage=Decimal("1.5"),
+    ndc_measure=NDCMeasure.MILLILITER,
+).apply()
 ```
 
 Linking and un-linking diagnosis codes.
