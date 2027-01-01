@@ -38,6 +38,7 @@ You can also access `PayorSpecificCharge`s from the `ChargeDescriptionMaster` mo
 
 | Field Name     | Type                            |
 | -------------- | ------------------------------- |
+| id             | UUID                            |
 | dbid           | Integer                         |
 | created        | DateTime                        |
 | modified       | DateTime                        |
@@ -49,6 +50,8 @@ You can also access `PayorSpecificCharge`s from the `ChargeDescriptionMaster` mo
 | end_date       | Date                            |
 | code_system    | [CDMCodeSystem](#cdmcodesystem) |
 | ndc_code       | String                          |
+| ndc_dosage     | String                          |
+| ndc_measure    | String                          |
 | transactor_charges | QuerySet[[PayorSpecificCharge](/sdk/data-payor-specific-charge/#payorspecificcharge)] |
 | vaccines       | QuerySet[[Vaccine](/sdk/data-vaccine/#vaccine)] |
 | authorizations | QuerySet[[Authorization](/sdk/data-authorization/#authorization)] |
