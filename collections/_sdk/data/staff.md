@@ -151,6 +151,43 @@ staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
 url = staff.signature_url
 ```
 
+## Checking ID.me identity verification
+
+When a staff member verifies their identity with ID.me, Canvas records the verification as a [`StaffIdentityVerification`](#staffidentityverification). Use these records to find out whether a prescriber has verified their identity, and when.
+
+For how prescribers verify in Canvas, see [Verifying Your Identity with ID.me](https://help.canvasmedical.com/articles/2418476962-verifying-your-identity-with-id-me) in the Canvas Help Center. For how administrators prepare staff records and follow each prescriber's status, see [Verifying Prescriber Identity with ID.me](https://help.canvasmedical.com/articles/7242198818-verifying-prescriber-identity-with-id-me-administrators).
+
+A staff member can verify more than once, so a staff member with at least one verification is verified. The `identity_verifications` accessor lists the newest `verified_at` first, so `first()` returns the latest verification, or `None` if the staff member has never verified:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+from logger import log
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+latest = staff.identity_verifications.first()
+if latest:
+    log.info(f"Verified with ID.me on {latest.verified_at}")
+else:
+    log.info("Not verified with ID.me")
+```
+
+To list every staff member with at least one verification in one query, filter `Staff` on the accessor:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+verified_staff = Staff.objects.filter(identity_verifications__isnull=False).distinct()
+```
+
+When the name ID.me verified differs from the staff member's name in Canvas, the verification still counts, and its `name_mismatch` is `True`. Filter on it to find staff whose name in Canvas may need updating:
+
+```python
+from canvas_sdk.v1.data.staff import Staff
+
+staff_to_update = Staff.objects.filter(identity_verifications__name_mismatch=True).distinct()
+```
+
 ## Reading the auth groups a role assigns
 
 A [Role](#role) is a role defined on your instance, such as a registered nurse or a physician. Each role can have role groups, and each [RoleGroup](#rolegroup) lists the [auth groups](#authgroup) Canvas adds a staff member to when they're given that role. When the role is taken away, Canvas removes those auth groups unless another of the staff member's roles also assigns them. Auth groups given to a staff member directly, outside any role, stay when their roles change, unless the change also removes that group. Changes to a role's groups apply to the staff who already hold it. Canvas gives an auth group added to the role to every holder. It takes an auth group removed from the role from each holder whose other roles don't assign it.
@@ -176,6 +213,52 @@ from canvas_sdk.v1.data import AuthGroup
 group = AuthGroup.objects.get(name="Nurses")
 roles = {role_group.role.name for role_group in group.role_groups.select_related("role")}
 ```
+
+## Checking a staff member's permissions
+
+A Canvas permission is named `app_label.codename`, for example `api.view_note`. To check whether a staff member holds one, call `has_permission` with the full name. It returns `True` or `False`:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+
+if staff.has_permission("api.view_note"):
+    ...
+```
+
+How `has_permission` decides:
+
+- A staff member holds the permissions of their [auth groups](#authgroup) and any granted to their login directly. An active superuser holds every permission.
+- A staff member with no login, or whose login or staff record is deactivated, holds no permissions.
+- A name Canvas doesn't have, such as a misspelled one, returns `False` without an error.
+- Each call runs one query against the current grants, so a change to the staff member's groups applies to the next call.
+
+Each permission a staff member holds is a [StaffPermission](#staffpermission) record. To list a staff member's permissions, or to find the staff who hold a permission:
+
+```python
+from canvas_sdk.v1.data import Staff
+
+staff = Staff.objects.get(id="4150cd20de8a470aa570a852859ac87e")
+permissions = set(staff.permissions.values_list("permission", flat=True))
+
+note_viewers = Staff.objects.filter(permissions__permission="api.view_note")
+```
+
+In plugin tests, grant a permission with `StaffPermissionFactory`:
+
+```python
+from canvas_sdk.test_utils.factories import StaffFactory, StaffPermissionFactory
+
+
+def test_staff_can_view_notes() -> None:
+    staff = StaffFactory.create()
+    StaffPermissionFactory.create(staff=staff, permission="api.view_note")
+
+    assert staff.has_permission("api.view_note")
+```
+
+`StaffPermissionFactory` doesn't check that the staff member is active, as Canvas does, so a test with a deactivated staff member still finds the permission.
 
 ## Attributes
 
@@ -238,6 +321,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 | addresses                    | [StaffAddress](#staffaddress)[]                                                                 |                                                                                                                                                     |
 | photos                       | [StaffPhoto](#staffphoto)[]                                                                     |                                                                                                                                                     |
 | roles                        | [StaffRole](#staffrole)[]                                                                       |                                                                                                                                                     |
+| permissions                  | [StaffPermission](#staffpermission)[]                                                           | The permissions the staff member holds                                                                                                              |
 | licenses                     | [StaffLicense](#stafflicense)[]                                                                 |                                                                                                                                                     |
 | lab_account_numbers          | [StaffLabAccountNumber](/sdk/data-lab-partner-and-test/#stafflabaccountnumber)[]                | The staff lab account numbers linked to this staff member. Doesn't include those set to apply to all staff at a location                         |
 | letters                      | [Letter](/sdk/data-letter/#letter)[]                                                            |                                                                                                                                                     |
@@ -264,6 +348,7 @@ roles = {role_group.role.name for role_group in group.role_groups.select_related
 | prescription_change_requests | [PrescriptionChangeRequest](/sdk/data-prescription-change-request/#prescriptionchangerequest)[] |                                                                                                                                                     |
 | google_calendar_busy_blocks  | [GoogleCalendarBusyBlock](/sdk/data-google-calendar/#googlecalendarbusyblock)[]                 |                                                                                                                                                     |
 | google_calendar_connection   | [GoogleCalendarConnection](/sdk/data-google-calendar/#googlecalendarconnection)                 |                                                                                                                                                     |
+| identity_verifications       | [StaffIdentityVerification](#staffidentityverification)[]                                       |                                                                                                                                                     |
 | full_name                    | String (computed)                                                                               | The staff member's first and last name, for example `Larry Weed`                                                                                    |
 | credentialed_name            | String (computed)                                                                               | The staff member's full name suffixed with their topmost credential abbreviation, for example `Larry Weed MD`                                       |
 | top_clinical_role            | [StaffRole](#staffrole) (computed)                                                              | The staff member's highest-ranking clinical role, selected by privilege level when they hold more than one, or `None` if they have no clinical role |
@@ -406,6 +491,16 @@ The join between a [RoleGroup](#rolegroup) and an [AuthGroup](#authgroup). Reach
 | role_group | [RoleGroup](#rolegroup) |
 | group      | [AuthGroup](#authgroup) |
 
+### StaffPermission
+
+A permission a staff member holds, one record per staff member and permission, however many auth groups grant it.
+
+| Field Name | Type            | Description                                                                                  |
+| ---------- | --------------- | -------------------------------------------------------------------------------------------- |
+| dbid       | Integer         | A key only. Look records up by `staff` and `permission`, because a lookup by `dbid` is slow. |
+| staff      | [Staff](#staff) |                                                                                              |
+| permission | String          | The permission as `app_label.codename`, for example `api.view_note`                          |
+
 ### StaffExternalIdentifier
 
 | Field Name      | Type            |
@@ -464,6 +559,18 @@ for metadata in staff.metadata.all():
 `PatientMetadata`. The `(staff, key)` pair is unique, so a given key has at most
 one value per staff member; use the [`StaffMetadata` effect](/sdk/effect-staff-metadata/)
 to upsert it from a plugin.
+
+### StaffIdentityVerification
+
+| Field Name    | Type            | Description                                                                                                                |
+| ------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| dbid          | Integer         |                                                                                                                            |
+| created       | DateTime        |                                                                                                                            |
+| modified      | DateTime        |                                                                                                                            |
+| staff         | [Staff](#staff) | The staff member who verified their identity                                                                               |
+| verified_at   | DateTime        | When the staff member completed the ID.me verification                                                                     |
+| policy_scope  | String          | The ID.me policy, or assurance level, the verification met, for example `http://idmanagement.gov/ns/assurance/ial/2/aal/2` |
+| name_mismatch | Boolean         | `True` when the name ID.me verified differs from the staff member's name in Canvas                                         |
 
 ## Enumeration types
 

@@ -748,6 +748,9 @@ sdk:
 sdk_overview:
   - title: "Introduction"
     url: /sdk/
+  - title: "Agent Development Kit"
+    url: /sdk/agents/
+    identifier: sdk_agents
   - title: "Caching Module"
     url: /sdk/caching/
   - title: "Canvas Manifest"
@@ -872,7 +875,23 @@ integrations:
     url: /sdk/example-sendgrid_email/
   - title: "Twilio SMS/MMS"
     url: /sdk/example-twilio_sms_mms/
-  
+
+sdk_agents:
+  - title: "Quick Start"
+    url: /sdk/agents-quick-start/
+  - title: "Lifecycle"
+    url: /sdk/agents-lifecycle/
+  - title: "Managing State"
+    url: /sdk/agents-managing-state/
+  - title: "Tools"
+    url: /sdk/agents-tools/
+  - title: "Prompts"
+    url: /sdk/agents-prompts/
+  - title: "Testing"
+    url: /sdk/agents-testing/
+  - title: "Auditing"
+    url: /sdk/agents-auditing/
+
 sdk_handlers:
   - title: "Action Buttons"
     url: /sdk/handlers-action-buttons/
@@ -1095,6 +1114,9 @@ effects_module:
   - title: "ServiceProvider"
     url: /sdk/effect-service-provider/
     description: Create, update, and soft-deactivate providers in a customer-managed provider directory.
+  - title: "Share Receipt to Portal"
+    url: /sdk/effect-share-receipt-to-portal/
+    description: Send a payment receipt to the patient's portal Messaging thread.
   - title: "Staff External ID"
     url: /sdk/effect-staff-external-identifier/
     description: Create, update, or delete an external identifier for a staff member.
@@ -1111,6 +1133,9 @@ effects_module:
     url: /sdk/effect-tasks/
     description: Create or update tasks.
 data_module:
+  - title: "AgentRun"
+    url: /sdk/data-agent-run/
+    description: The platform's record of each agent run, with its subjects, tool calls, and proposals.
   - title: "AllergyIntolerance"
     url: /sdk/data-allergy-intolerance/
     description: Harmful or undesired physiological responses associated with exposure to a substance.
