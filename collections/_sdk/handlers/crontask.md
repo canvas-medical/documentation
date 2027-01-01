@@ -57,6 +57,42 @@ Here's what this scheduled task would output in the logs:
 
 `INFO 2024-07-18 18:47:00,000 The current time is 2024-07-18T18:47:00.000000+00:00`
 
+## Overlapping and duplicate runs
+
+Canvas sends one [CRON](/sdk/events/#other-events) event at the start of
+every minute, with that minute as its `target`. Each `CronTask` runs
+`execute()` when the minute matches its `SCHEDULE`. A run that takes a long
+time behaves like this:
+
+- **The same minute doesn't run twice at once.** If Canvas dispatches a minute
+  again while that minute's run is still in progress, it skips the second run.
+- **A failed run isn't retried.** Canvas doesn't run a minute again after its
+  run fails or is cut off. The next matching minute runs as scheduled.
+- **Runs for different minutes can overlap.** Canvas doesn't wait for one run
+  to finish before it starts the next. If `execute()` takes longer than the
+  time between its scheduled runs, the next run can start while the previous
+  one is still going.
+- **Effects are applied after every handler for the minute returns.** Canvas
+  applies the effects of a minute's run once every `CronTask` that responds to
+  the event has returned. A handler that raises an exception loses only its own
+  effects. A run that ends before every handler returns, for example at the
+  12-hour time limit on a run, applies none of its effects.
+
+Write `execute()` so that an overlapping or repeated run does no harm:
+
+- Check current state before you return effects, and skip work that an earlier
+  run already did.
+- Keep your own lock or marker, such as a flag in an
+  [AttributeHub](/sdk/custom-data-attribute-hubs/) or a row in a
+  [CustomModel](/sdk/custom-data-custom-models/). Skip the run while another
+  run holds it. The
+  [run lock](/guides/using-attribute-hubs-for-plugin-state/#run-lock) in
+  Using AttributeHubs for Plugin State shows this pattern.
+
+A shorter `execute()` is also less likely to overlap the next run.
+[Keep your handler fast](/sdk/handlers-basehandler/#keep-your-handler-fast)
+explains how to move slow work off the synchronous path.
+
 <br/>
 <br/>
 <br/>
