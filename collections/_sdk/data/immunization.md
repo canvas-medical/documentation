@@ -162,6 +162,8 @@ flu_vaccines = ConsolidatedImmunization.objects.for_patient(patient_id).find(Inf
 | note                          | [Note](/sdk/data-note/#note)                   |
 | assessment                    | [Assessment](/sdk/data-assessment/#assessment) |
 | status                        | [ImmunizationStatus](#immunizationstatus)      |
+| vaccine                       | [Vaccine](/sdk/data-vaccine/#vaccine)          |
+| lot                           | [VaccineLot](/sdk/data-vaccine/#vaccinelot)    |
 | lot_number                    | String                                          |
 | manufacturer                  | String                                          |
 | exp_date_original             | String                                          |
@@ -180,6 +182,10 @@ flu_vaccines = ConsolidatedImmunization.objects.for_patient(patient_id).find(Inf
 | created                       | DateTime                                        |
 | modified                      | DateTime                                        |
 | codings                       | [ImmunizationCoding](#immunizationcoding)[]    |
+
+`vaccine` and `lot` are the product given, recorded when the [Immunize](/sdk/commands/#immunize) command is
+committed. `lot` is `None` when the lot number was typed in and isn't one of that vaccine's lots. Both are `None`
+on an uncommitted immunization, and on those committed before these fields were added.
 
 ### ImmunizationCoding
 
