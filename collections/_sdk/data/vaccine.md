@@ -88,24 +88,37 @@ print([(lot.lot_number, lot.on_hand_inventory) for lot in in_stock])
 
 ### Vaccine
 
-| Field Name | Type                                                                                              |
-|------------|---------------------------------------------------------------------------------------------------|
-| id         | UUID                                                                                              |
-| dbid       | Integer                                                                                           |
-| created    | DateTime                                                                                          |
-| modified   | DateTime                                                                                          |
-| payer      | [Transactor](/sdk/data-coverage/#transactor)                                                      |
-| charges    | QuerySet[[ChargeDescriptionMaster](/sdk/data-charge-description-master/#chargedescriptionmaster)] |
-| cvx_code   | String                                                                                            |
-| name       | String                                                                                            |
-| short_name | String                                                                                            |
-| inventory  | String                                                                                            |
-| ndc_code   | String                                                                                            |
-| mvx_code   | [VaccineManufacturer](#vaccinemanufacturer)                                                       |
-| route      | String                                                                                            |
-| active     | Boolean                                                                                           |
-| units      | Integer                                                                                           |
-| lots       | QuerySet[[VaccineLot](#vaccinelot)]                                                               |
+| Field Name  | Type                                                                                              |
+|-------------|---------------------------------------------------------------------------------------------------|
+| id          | UUID                                                                                              |
+| dbid        | Integer                                                                                           |
+| created     | DateTime                                                                                          |
+| modified    | DateTime                                                                                          |
+| payer       | [Transactor](/sdk/data-coverage/#transactor)                                                      |
+| charges     | QuerySet[[ChargeDescriptionMaster](/sdk/data-charge-description-master/#chargedescriptionmaster)] |
+| cvx_code    | String                                                                                            |
+| name        | String                                                                                            |
+| short_name  | String                                                                                            |
+| inventory   | String                                                                                            |
+| ndc_code    | String                                                                                            |
+| ndc_dosage  | String                                                                                            |
+| ndc_measure | String                                                                                            |
+| mvx_code    | [VaccineManufacturer](#vaccinemanufacturer)                                                       |
+| route       | String                                                                                            |
+| active      | Boolean                                                                                           |
+| units       | Integer                                                                                           |
+| lots        | QuerySet[[VaccineLot](#vaccinelot)]                                                               |
+
+`ndc_dosage` is the quantity of the drug in one dose, as a number such as `2` or `0.5`.
+`ndc_measure` is the unit of that quantity, as one of these codes:
+
+- `ML`: milliliter
+- `UN`: unit
+- `GR`: gram
+- `F2`: international unit
+- `ME`: milligram
+
+Both are blank when the vaccine has none recorded.
 
 A vaccine may appear more than once for the same `cvx_code` — instances commonly carry a
 payer-specific entry alongside a general one. Use `payer` to tell them apart.
