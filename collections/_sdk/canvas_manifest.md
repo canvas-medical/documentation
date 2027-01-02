@@ -78,7 +78,7 @@ Canvas runs only the handlers and applications the manifest lists. A handler cla
 | `origins` | object | No | Legacy form of `url_permissions`. |
 | `custom_data` | object | No | The custom data namespace the plugin uses. See [Custom data](#custom-data). |
 | `catalog` | object | No | The plugin's listing in the Canvas Platform plugin catalog. See [Catalog](#catalog). |
-| `dependencies` | array | No, except in a bundle | Other plugins Canvas Platform installs with this one, each pinned to an exact version or a compatible release. See [Dependencies and bundles](#dependencies-and-bundles). |
+| `dependencies` | array | No, except in a bundle | Other plugins Canvas Platform installs with this one, each pinned to an exact version, a compatible release, or a range. See [Dependencies and bundles](#dependencies-and-bundles). |
 | `bundle` | boolean | No | `true` for a plugin made only of its `dependencies` and its catalog listing. Defaults to `false`. See [Dependencies and bundles](#dependencies-and-bundles). |
 | `references` | array of strings | No | Links to related documentation or resources. |
 | `diagram` | string or boolean | No | Path to an architecture or workflow diagram, or `false`. |
@@ -424,7 +424,7 @@ An `OVERVIEW.md` file beside `CANVAS_MANIFEST.json` in the package folder is the
 
 ## Dependencies and bundles
 
-A plugin that needs other plugins on the same instance names them in `dependencies`. When you deploy it with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform installs each dependency before the plugins that need it, at the highest version on the dependency's `main` that every pin on it accepts. A compatible release pin leaves out prereleases.
+A plugin that needs other plugins on the same instance names them in `dependencies`. When you deploy it with [`canvas deploy`](/sdk/canvas_cli/#canvas-deploy), Canvas Platform installs each dependency before the plugins that need it, at the highest version on the dependency's `main` that every pin on it accepts. A compatible release or range pin leaves out prereleases.
 
 A dependency doesn't make its code importable: a plugin can still import only its own package. Declare a dependency when your plugin relies on what another plugin provides on the instance, such as the APIs one of its applications serves, so that plugin is installed and enabled wherever yours is.
 
@@ -443,22 +443,25 @@ Each entry has exactly these three fields, all required:
 |-------|------|-------------|
 | `name` | string | The dependency's manifest [`name`](#top-level-fields), such as `acme__intake_form`. |
 | `publisher` | string | The slug of the Canvas Platform organization that publishes the dependency, as [`canvas login`](/sdk/canvas_cli/#signing-in-to-canvas-platform) lists it, such as `acme` for `Acme Health (acme)`. |
-| `version` | string | The versions of the dependency this plugin works with: one exact version or a compatible release. See [Version pins](#version-pins). |
+| `version` | string | The versions of the dependency this plugin works with: one exact version, a compatible release, or a range. See [Version pins](#version-pins). |
 
 A plugin can't depend on itself or list the same dependency twice, and a dependency can't be a [bundle](#bundles).
 
 Each dependency must already be on Canvas Platform at a version its pin accepts. Its publisher puts each release there, without deploying it to an instance, with [`canvas deploy --push-only`](/sdk/canvas_cli/#canvas-deploy), adding `--snapshot` for a plugin inside a larger repository such as a monorepo.
 
+A plugin stays installed and enabled on an instance while another plugin there depends on it. Before you uninstall a plugin with [`canvas uninstall`](/sdk/canvas_cli/#canvas-uninstall), uninstall the plugins on that instance that depend on it. Before you disable it with [`canvas disable`](/sdk/canvas_cli/#canvas-disable), disable the plugins that depend on it. Enable a plugin's dependencies before you enable it with [`canvas enable`](/sdk/canvas_cli/#canvas-enable). If you change them in another order, Canvas Platform refuses the change. Its message names the plugins in the way and what to do first.
+
 ### Version pins
 
-A dependency's `version` takes one of two forms:
+A dependency's `version` takes one of these forms:
 
 - **An exact version**, such as `"1.16.0"`, installs that version. Write it in its normal form: `"v1.16.0"` fails validation, and the error gives the form to write instead.
 - **A compatible release**, `~=` followed by a version with at least two parts, accepts any version in its range. `"~=1.16"` accepts 1.16 or later, below 2.0. `"~=0.1.1"` accepts 0.1.1 or later, below 0.2.
+- **A range**, a `>=` lower bound, a comma, then a `<` upper bound, accepts any version at or above the lower bound and below the upper bound. `">=2.0.10,<3"` accepts 2.0.10 or later, below 3. Write the lower bound first, with no space after the comma. Write each bound in its normal form, with the lower bound below the upper bound. Use a range when a compatible release can't express the versions you need, such as 2.0.10 or later within major version 2.
 
-Other forms, such as `">=1.16"`, `"==1.16.0"`, `"1.*"`, `"~=1"`, or a comma-separated range, fail validation.
+Other forms fail validation. These include `">=1.16"` or `"<3"` alone, `">1.16"`, `"<=2.0"`, `"==1.16.0"`, `"!=1.16.0"`, `"1.*"`, and `"~=1"`. A range with the upper bound first or more than two bounds fails too.
 
-Version your plugins with [semantic versioning](#versioning-your-plugin) so these pins work: a compatible release stays within one major version, so a new major version reaches only plugins whose pin names it.
+Version your plugins with [semantic versioning](#versioning-your-plugin) so these pins work. A compatible release stays within one major version, and so does a range whose upper bound is the next major version. A new major version then reaches only plugins whose pin names it.
 
 When several plugins pin the same dependency, they move to its new major version together. Release a version of each that pins the new major version, then deploy those releases in one deployment with [`canvas deploy --plugin`](/sdk/canvas_cli/#deploying-released-plugins-together).
 
@@ -489,7 +492,11 @@ A bundle lists several plugins that Canvas Platform deploys together under one c
 }
 ```
 
+Only the bundle has a catalog listing, so leave `catalog` out of the manifest of each plugin it names. A plugin can be part of only one of its publisher's bundles.
+
 Deploy a bundle with `canvas deploy`, like any other plugin. `canvas install` can't install one.
+
+Uninstalling a bundle with [`canvas uninstall`](/sdk/canvas_cli/#canvas-uninstall) uninstalls the plugins its newest version names that come from the bundle's publisher. It keeps any of them that another installed plugin still depends on.
 
 ## Tags
 
