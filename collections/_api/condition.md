@@ -8,7 +8,7 @@ sections:
         name: Condition
         article: "a"
         description: >-
-          <aside class="alert alert__wrapper alert__warning" role="alert"><div class="alert__icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm0-384c13.3 0 24 10.7 24 24v112c0 13.3-10.7 24-24 24s-24-10.7-24-24V152c0-13.3 10.7-24 24-24zm-32 224a32 32 0 1 1 64 0 32 32 0 1 1-64 0z"/></svg></div><div class="alert__content">The Diagnose command is planned for retirement in a future release, in favor of Assess. An active Condition created through this endpoint is recorded with a Diagnose command, or with an Assess command when your instance records Diagnose as Assess. To move off Diagnose ahead of its retirement, <a href="https://canvas-medical.help.usepylon.com/">contact Canvas Support</a> to turn that on. See <a href="/product-updates/important-dates/">Important Dates</a>.</div></aside>
+          <aside class="alert alert__wrapper alert__warning" role="alert"><div class="alert__icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm0-384c13.3 0 24 10.7 24 24v112c0 13.3-10.7 24-24 24s-24-10.7-24-24V152c0-13.3 10.7-24 24-24zm-32 224a32 32 0 1 1 64 0 32 32 0 1 1-64 0z"/></svg></div><div class="alert__content">The Diagnose command is planned for retirement in a future release, in favor of Assess. An active Condition created through this endpoint is recorded with a Diagnose command. When your instance records Diagnose as Assess, it is recorded with an Assess or Add Condition command instead, depending on its category. To move off Diagnose ahead of its retirement, <a href="https://canvas-medical.help.usepylon.com/">contact Canvas Support</a> to turn that on. See <a href="/product-updates/important-dates/">Important Dates</a>.</div></aside>
 
           A clinical condition, problem, diagnosis, or other event, situation, issue, or clinical concept that has risen to a level of concern.<br><br>
           [https://hl7.org/fhir/us/core/STU6.1/StructureDefinition-us-core-condition-encounter-diagnosis.html](https://hl7.org/fhir/us/core/STU6.1/StructureDefinition-us-core-condition-encounter-diagnosis.html)<br>
@@ -49,7 +49,7 @@ sections:
                   description: The valueId field is used for the Note extension and will be the note's unique identifier.
           - name: clinicalStatus
             description_for_all_endpoints: The clinical status of the condition.
-            create_description: If clinicalStatus is active, the Condition is added as a Diagnose command, or as an Assess command when your instance records Diagnose as Assess. If it is not active, the Condition is added as a Past Medical History command.
+            create_description: If clinicalStatus is active, the Condition is added as a Diagnose command. When your instance records Diagnose as Assess, it is added as an Assess or Add Condition command instead, depending on its category. If it is not active, the Condition is added as a Past Medical History command.
             required_in: create, update
             type: json
             attributes:
@@ -269,7 +269,7 @@ sections:
           - name: note
             exclude_in: update
             description: Additional information about the Condition. This note only appears in the Canvas UI for resolved conditions.
-            create_description: Additional information about the Condition, up to 1,000 characters. This note only appears in the Canvas UI for resolved conditions. When your instance records Diagnose as Assess, the note of an active Condition becomes the Assess narrative.
+            create_description: Additional information about the Condition, up to 1,000 characters. This note only appears in the Canvas UI for resolved conditions. When your instance records Diagnose as Assess, the note of an active Condition becomes the Assess narrative, or the Add Condition comment.
             type: array[json]
             attributes:
                 - name: text
@@ -310,7 +310,12 @@ sections:
             **Recording Diagnose as Assess**<br><br>
             As part of the rollout retiring the Diagnose command, this endpoint records conditions as described below. To use this behavior now, ahead of the rollout, [contact Canvas Support](https://canvas-medical.help.usepylon.com/). It also keeps integrations that resend conditions from adding duplicates, and it changes how plugins' Diagnose commands are recorded; see [Diagnose](/sdk/commands/#diagnose). With it on, creates work as follows:<br><br>
             **A code the patient already has:** If the patient already has an active or resolved condition with the same ICD-10 code, the request returns `422` with the ID of that condition, and nothing is written. Codes are compared ignoring dots and case. Use the existing condition instead of creating another.<br><br>
-            **A new active condition:** The Condition is recorded with a committed `Assess` command in the note. The Assess narrative is the Condition's `note` text, and its onset date is `onsetDateTime`. The condition keeps the category and domain sent in `category`: `problem-list-item`, `encounter-diagnosis`, or `health-concern`, plus a domain such as `sdoh` for a problem list item or health concern. Plugins receive Assess command events for the command.<br><br>
+            **A new active condition:** The `category` you send, and whether you send a note or encounter, decide whether the condition is assessed in a visit:<br><br>
+            - `encounter-diagnosis`: recorded with a committed `Assess` command, in the note you send or in a new data import note.<br>
+            - `problem-list-item`, or no `encounter-diagnosis` or `health-concern` category: with a note or encounter, recorded with a committed `Assess` command in that note. With neither, recorded with a committed `Add Condition` command in a new data import note.<br>
+            - `health-concern`: recorded with a committed `Add Condition` command, in the note you send or in a new data import note, even when you also send `encounter-diagnosis`.<br><br>
+            An `Assess` takes the Condition's `note` text as its narrative and `onsetDateTime` as its onset date, and plugins receive [Assess command events](/sdk/events/#assess-command). An `Add Condition` adds the condition to the chart without assessing it. It takes the `note` text as its comment and `onsetDateTime` as its approximate date of onset, and plugins receive [Add Condition command events](/sdk/events/#add-condition-command) rather than [`CONDITION_ASSESSED`](/sdk/events/#conditions). Either way, the condition keeps the category and domain sent in `category`, such as `sdoh` for a problem list item or health concern, and reads return them.<br><br>
+            To have a condition assessed in a visit, send `encounter-diagnosis`, or send `problem-list-item` with a note or encounter.<br><br>
             **A retired ICD-10 code:** If the Condition is active and its ICD-10 code was retired before the note's date of service, the request returns `422` and nothing is written. The date of service is that of the note you send, or the time of ingestion when you send none. A code is accepted through its last valid day. Send the code that replaced it instead.<br><br>
             **A new resolved condition:** The Condition is added as a `Past Medical History` command, as it is with the setting off.
           example_request: condition-create-request
