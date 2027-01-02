@@ -186,6 +186,7 @@ The following effects are available to be applied in Canvas.
 |---|---|
 | AUTOCOMPLETE_SEARCH_RESULTS | Can be used to modify search results by re-ordering or adding text annotations to individual result records. To see how you can put this to use, check out [this guide](/guides/customize-search-results/). |
 | PATIENT_PROFILE__ADD_PHARMACY__POST_SEARCH_RESULTS | Can be used to modify pharmacy results when adding pharmacies in the patient profile. |
+| PATIENT_NOTE_HEADER_ASSIGNEE__POST_SEARCH_RESULTS | Can be used to reorder or hide the staff and teams in the note header "Assigned to" dropdown. Check out [Note Header Assignee Options](/sdk/layout-effect/#note-header-assignee-options). |
 
 
 ### Annotations
