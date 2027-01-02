@@ -101,11 +101,30 @@ Represents a single insurance plan from the eligibility response.
 | `plan_network_id`       | `str` or `None` | Network identifier for the plan.                                            |
 | `group_number`          | `str` or `None` | Group number for the plan.                                                  |
 | `drug_formulary_number` | `str` or `None` | Drug formulary identifier.                                                  |
-| `coverage_id`           | `str` or `None` | [Coverage](/sdk/data-coverage/#coverage) identifier.                        |
+| `coverage_id`           | `str` or `None` | The plan's coverage list ID (`REF*CLI`).                                    |
+| `copay_id`              | `str` or `None` | The plan's copay list ID (`REF*IG`).                                        |
+| `alternatives_id`       | `str` or `None` | The plan's alternatives list ID (`REF*ALS`).                                |
+| `formulary_files`       | `dict[str, str]` | The plan's [Formulary & Benefit v60 file IDs](#formulary-file-ids), keyed by file type code. Empty when the response names no files. |
 | `description`           | `str` or `None` | Human-readable description of the plan.                                     |
 | `rejected`              | `bool`          | `True` if the eligibility check was rejected for this plan.                 |
 | `reject_reason`         | `str` or `None` | Reason for rejection, if applicable.                                        |
 | `service_types`         | `list[str]`     | List of service types covered (e.g., "MEDICAL", "RX").                      |
+
+##### Formulary file IDs
+
+A PBM publishes its formularies to Surescripts as NCPDP Formulary & Benefit (F&B) v60 files, one for each kind of rule. `formulary_files` names the files that hold the patient's plan. Each key is a two-letter file type code, such as:
+
+- `FS`: formulary status
+- `AT`: alternative product triggers
+- `AG`: alternative product groups
+- `PA`: prior authorization
+- `QL`: quantity limits
+- `AL`: age limits
+- `PS`: product-specific copay
+
+A key is missing when the response gives no ID for that file. The `FS` value is the same as `drug_formulary_number`, and the `AT` value is the same as `alternatives_id`.
+
+A PBM that hasn't moved to F&B v60 sends one consolidated ID per list instead of one ID per file. For these plans, each file type a list covers maps to that list's ID: `coverage_id` for the coverage files such as `PA` and `QL`, `copay_id` for `PS`, and `alternatives_id` for `AG`. Several keys can then share one value.
 
 #### Response Handler Example
 
