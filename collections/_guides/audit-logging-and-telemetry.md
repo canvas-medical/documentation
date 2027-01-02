@@ -117,6 +117,12 @@ read `N/A`.
 For a staff account created or a change to staff access, the report names the administrator
 who made the change.
 
+For a condition or appointment change, the report names a user who had that
+patient's chart open at the time. A chart counts as open from when a user
+opens it until that user opens another chart. When several users had it open, the report
+names the one who opened it most recently. When no one had it open, the report names the
+record's author.
+
 {% include alert.html type="warning" content="Audit Report access is permission-based. If you need access, your internal administrators can work with Canvas support to assign it to the appropriate groups." %}
 
 ### Read-only replica database
