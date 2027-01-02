@@ -25,7 +25,9 @@ An effect run later with [`set_async`](/sdk/effects/#async-execution) has no out
 
 ## Units
 
-`unit` must be one of the units the plugin's installed manifest lists in `catalog.pricing`, matched without regard to case or repeated whitespace. A record in any other unit, or in `token`, is discarded and logged, since the inference gateway meters tokens on its own. Units are recorded on every instance; the instance's stage decides what is charged.
+`unit` must be one of the units the plugin's installed manifest lists in `catalog.pricing` or [`usage_units`](/sdk/canvas_manifest/#top-level-fields), matched without regard to case or repeated whitespace. A record in any other unit, or in `token`, is discarded and logged, since the inference gateway meters tokens on its own. Units are recorded on every instance; the instance's stage decides what is charged.
+
+A plugin in a [bundle](/sdk/canvas_manifest/#bundles) records the units its bundle's listing prices, so it names them in `usage_units`.
 
 ## Methods
 
@@ -37,7 +39,7 @@ Records the usage.
 
 | Name | Type | Description | Required |
 |---|---|---|---|
-| `unit` | `str` | A unit from the plugin's manifest `catalog.pricing`, at most 40 characters. | Yes |
+| `unit` | `str` | A unit from the plugin's manifest `catalog.pricing` or `usage_units`, at most 40 characters. | Yes |
 | `key` | `str` | Names the work being counted, so the same work is counted once. 1 to 256 characters. | Yes |
 | `quantity` | `int` | How many units the work comes to, from 1 to 10,000. Defaults to 1. | No |
 
