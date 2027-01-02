@@ -134,12 +134,12 @@ You can put your organization's identity on the portal without building anything
 - **Logo** — your organization's logo is shown on the login page and throughout the portal. It's configured on your Canvas organization; until you provide one, the default Canvas logo appears. Work with Canvas to set it.
 - **Banner message** — `PATIENT_APP_BANNER` sets a short greeting above the login card.
 - **Email sender for patient messages** — message and notification emails to patients are sent with **your organization's name** as the sender, from the address in your organization's `defaultEmail` setting (default `do-not-reply@canvasmedical.com`). You can change that address; using your own domain may require sender authentication set up with Canvas.
+- **Email sender for sign-in and verification emails**: portal login emails show the patient's practice location as the sender. They're sent from the location's email address, or from `defaultEmail` when the location has none. Contact verification emails come from the same sender as patient messages. A plugin can [customize a login email's subject and wording](/sdk/patient-portal/#customize-the-login-email).
 
 What stays **Canvas-driven** and isn't branded per organization:
 
 - **The portal URL** — patients sign in at `https://<your-instance>.canvasmedical.com/app/`.
 - **The login flow** — the sign-in and verification steps are Canvas's. A theme plugin can restyle the login page's colors, font, and wording (see [Theme the portal](#theme-the-portal)), but not the steps themselves.
-- **Sign-in & verification emails** — these are sent from a fixed `no-reply@canvasmedical.com` (a separate path from the patient-message sender above), so they can't be rebranded.
 
 {% include alert.html type="info" content="Want your own domain and login flow end to end? That's Path 3 — build your own app and use Canvas as the backend." %}
 
